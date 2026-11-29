@@ -431,6 +431,12 @@
 
       canEditDocument = Boolean(isSuperAdmin || isAuthor);
 
+      // FULL-PAGE HTML MODE (Imported Gemini / standalone HTML site)
+      if (data.renderMode === "html_page") {
+        await enterHtmlPageMode(data, canEditDocument);
+        return;
+      }
+
       setupDocTypeUI();
 
       // STUDENT EXERCISE FLOW:
@@ -540,6 +546,343 @@
       console.error("Error loading document:", err);
       showToast("Error loading document: " + err.message, "error");
       renderEditorLoadError(docId, err.message);
+    }
+  }
+
+  // =========================================================================
+  // Full-Page HTML Viewer Mode (Replaces BlockNote for imported HTML sites)
+  // =========================================================================
+  let currentHtmlRawContent = "";
+  let htmlViewerBound = false;
+
+  function prepareSandboxedHtml(rawHtml) {
+    if (!rawHtml) return "";
+    // Lightweight safety shim so sandboxed iframes (opaque origin) don't crash if the generated
+    // Gemini site calls localStorage/sessionStorage to save quiz state or theme preferences.
+    const storageShim = `<script>(function(){try{var k="__q_test__";window.localStorage.setItem(k,"1");window.localStorage.removeItem(k);}catch(e){var makeMem=function(){var m={};return{getItem:function(k){return Object.prototype.hasOwnProperty.call(m,k)?m[k]:null;},setItem:function(k,v){m[String(k)]=String(v);},removeItem:function(k){delete m[String(k)];},clear:function(){m={};},key:function(i){return Object.keys(m)[i]||null;},get length(){return Object.keys(m).length;}};};try{Object.defineProperty(window,"localStorage",{value:makeMem(),configurable:true});}catch(_){}try{Object.defineProperty(window,"sessionStorage",{value:makeMem(),configurable:true});}catch(_){}}})();<\/script>`;
+
+    if (/<head[^>]*>/i.test(rawHtml)) {
+      return rawHtml.replace(/<head[^>]*>/i, (m) => `${m}\n${storageShim}`);
+    }
+    if (/<html[^>]*>/i.test(rawHtml)) {
+      return rawHtml.replace(/<html[^>]*>/i, (m) => `${m}\n<head>${storageShim}</head>`);
+    }
+    return `<!DOCTYPE html><html><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1.0">${storageShim}</head><body>${rawHtml}</body></html>`;
+  }
+
+  async function enterHtmlPageMode(data, canEdit) {
+    document.body.classList.add("html-page-mode");
+
+    // Hide BlockNote-specific controls in the top bar
+    const hideIds = [
+      "editor-history-group",
+      "btn-view-submissions",
+      "btn-submit-exercise",
+      "btn-highlighter-mode",
+      "btn-teacher-pen",
+      "btn-create-pinned-note",
+      "editor-more-dropdown-wrap",
+      "btn-save-doc",
+      "pinned-notes-sidebar",
+      "mobile-pinned-notes-trigger"
+    ];
+    hideIds.forEach((id) => {
+      const el = document.getElementById(id);
+      if (el) el.style.display = "none";
+    });
+
+    const viewerEl = document.getElementById("html-page-viewer");
+    const loadingEl = document.getElementById("html-page-loading");
+    const iframeEl = document.getElementById("html-page-iframe");
+    const actionsEl = document.getElementById("html-viewer-actions");
+    const docTitleEl = document.getElementById("html-viewer-doc-title");
+    const btnReplace = document.getElementById("btn-html-replace");
+    const btnShare = document.getElementById("btn-html-share");
+    const btnFullscreen = document.getElementById("btn-html-fullscreen");
+    const restorePill = document.getElementById("html-fullscreen-restore");
+    const btnRestoreBar = document.getElementById("btn-html-restore-bar");
+    const btnRestoreBack = document.getElementById("btn-html-restore-back");
+
+    const isTeacherOrAdmin = Boolean(
+      isSuperAdminUser(currentProfile, currentUser) ||
+      (currentProfile && currentProfile.role === "teacher")
+    );
+
+    const docTitle = data.title || "Interactive Page";
+    document.title = `${docTitle} – Quill-Q`;
+    if (docTitleEl) {
+      docTitleEl.textContent = docTitle;
+      docTitleEl.title = docTitle;
+      docTitleEl.classList.remove("view-hidden");
+    }
+    if (actionsEl) actionsEl.classList.remove("view-hidden");
+    if (btnReplace) btnReplace.classList.toggle("view-hidden", !(canEdit && isTeacherOrAdmin));
+    if (viewerEl) viewerEl.classList.remove("view-hidden");
+    if (loadingEl) loadingEl.classList.remove("view-hidden");
+    if (btnRestoreBack && backBtn) btnRestoreBack.href = backBtn.href;
+
+    renderAuthorBadge(loadedDocumentData);
+    syncTopBarSpacer();
+
+    // Load HTML content (inline in Firestore or fetched from R2 URL)
+    let rawHtml = "";
+    try {
+      if (typeof data.htmlContent === "string" && data.htmlContent.trim()) {
+        rawHtml = data.htmlContent;
+      } else if (data.htmlUrl) {
+        const res = await fetch(data.htmlUrl);
+        if (!res.ok) throw new Error(`Could not fetch HTML page (${res.status})`);
+        rawHtml = await res.text();
+      } else {
+        throw new Error("This page has no HTML content stored.");
+      }
+    } catch (err) {
+      console.error("Error loading HTML page:", err);
+      if (loadingEl) {
+        loadingEl.innerHTML = `<div style="text-align:center;padding:24px;"><p style="font-weight:600;margin-bottom:8px;">Could not load HTML page</p><p style="opacity:0.75;font-size:0.9rem;">${escapeHtml(err.message || "Unknown error")}</p></div>`;
+      }
+      return;
+    }
+
+    currentHtmlRawContent = rawHtml;
+    if (iframeEl) {
+      iframeEl.onload = () => {
+        if (loadingEl) loadingEl.classList.add("view-hidden");
+      };
+      iframeEl.srcdoc = prepareSandboxedHtml(rawHtml);
+      // Safety fallback to hide spinner in case onload fires before listener or fast
+      setTimeout(() => {
+        if (loadingEl) loadingEl.classList.add("view-hidden");
+      }, 1500);
+    }
+
+    if (htmlViewerBound) return;
+    htmlViewerBound = true;
+
+    // 1. Hide Top Bar / Fullscreen Toggle
+    function setFullscreenMode(enabled) {
+      document.body.classList.toggle("html-page-fullscreen", enabled);
+      if (restorePill) restorePill.classList.toggle("view-hidden", !enabled);
+    }
+
+    if (btnFullscreen) {
+      btnFullscreen.addEventListener("click", () => setFullscreenMode(true));
+    }
+    if (btnRestoreBar) {
+      btnRestoreBar.addEventListener("click", () => setFullscreenMode(false));
+    }
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape" && document.body.classList.contains("html-page-fullscreen")) {
+        setFullscreenMode(false);
+      }
+    });
+
+    // 2. Share Page Link
+    if (btnShare) {
+      btnShare.addEventListener("click", async () => {
+        const appBase = window.location.href.split("?")[0].split("#")[0].replace(/\/[^/]*$/, "");
+        const classParam = currentClassId ? `&class=${encodeURIComponent(currentClassId)}` : "";
+        const originParam = `&origin=${encodeURIComponent(appBase)}`;
+        const shareUrl = `https://quill-push-dispatcher.dodchadam.workers.dev/share?subject=${encodeURIComponent(currentSubject.id)}${classParam}&docId=${encodeURIComponent(currentDocId)}${originParam}`;
+        const shareTitle = `${(loadedDocumentData && loadedDocumentData.title) || "Study Guide"} – Quill-Q`;
+        const shareText = (loadedDocumentData && loadedDocumentData.excerpt) || "View this interactive page on Quill-Q";
+
+        if (navigator.share) {
+          try {
+            await navigator.share({ title: shareTitle, text: shareText, url: shareUrl });
+            return;
+          } catch (err) {
+            if (err && err.name === "AbortError") return;
+          }
+        }
+        try {
+          await navigator.clipboard.writeText(shareUrl);
+          showToast("Share link copied to clipboard!", "success");
+        } catch (err) {
+          window.prompt("Copy share link:", shareUrl);
+        }
+      });
+    }
+
+    // 4. Update / Replace HTML Modal (Author & Admin)
+    const replaceModal = document.getElementById("html-replace-modal");
+    const replaceClose = document.getElementById("html-replace-modal-close");
+    const replaceCancel = document.getElementById("html-replace-cancel");
+    const replaceForm = document.getElementById("html-replace-form");
+    const replaceTitleInput = document.getElementById("html-replace-title");
+    const replaceExcerptInput = document.getElementById("html-replace-excerpt");
+    const replaceDropzone = document.getElementById("html-replace-dropzone");
+    const replaceFileInput = document.getElementById("html-replace-file-input");
+    const replaceFilePill = document.getElementById("html-replace-file-pill");
+    const replaceFileName = document.getElementById("html-replace-file-name");
+    const replaceFileSize = document.getElementById("html-replace-file-size");
+    const replaceFileClear = document.getElementById("html-replace-file-clear");
+    const replaceSubmitBtn = document.getElementById("html-replace-submit");
+    const replaceSubmitText = document.getElementById("html-replace-submit-text");
+
+    let pendingReplaceHtml = "";
+    let pendingReplaceFileName = "";
+    let isUpdatingHtml = false;
+
+    function clearReplaceFile() {
+      pendingReplaceHtml = "";
+      pendingReplaceFileName = "";
+      if (replaceFileInput) replaceFileInput.value = "";
+      if (replaceFilePill) replaceFilePill.classList.add("view-hidden");
+      if (replaceDropzone) replaceDropzone.classList.remove("has-file");
+    }
+
+    function openReplaceModal() {
+      if (!replaceModal || !loadedDocumentData) return;
+      clearReplaceFile();
+      if (replaceTitleInput) replaceTitleInput.value = loadedDocumentData.title || "";
+      if (replaceExcerptInput) replaceExcerptInput.value = loadedDocumentData.excerpt || "";
+      replaceModal.classList.remove("view-hidden");
+    }
+
+    function closeReplaceModal() {
+      if (isUpdatingHtml || !replaceModal) return;
+      replaceModal.classList.add("view-hidden");
+    }
+
+    function handleReplaceFile(file) {
+      if (!file) return;
+      const isHtml = /\.html?$/i.test(file.name) || (file.type && file.type.includes("html"));
+      if (!isHtml) {
+        showToast("Please select an .html or .htm file.", "error");
+        return;
+      }
+      if (file.size > 10 * 1024 * 1024) {
+        showToast("HTML file is too large (max 10 MB).", "error");
+        return;
+      }
+      const reader = new FileReader();
+      reader.onload = () => {
+        pendingReplaceHtml = String(reader.result || "");
+        pendingReplaceFileName = file.name;
+        if (replaceFileName) replaceFileName.textContent = file.name;
+        if (replaceFileSize) {
+          replaceFileSize.textContent = file.size < 1024 * 1024
+            ? `${(file.size / 1024).toFixed(1)} KB`
+            : `${(file.size / (1024 * 1024)).toFixed(2)} MB`;
+        }
+        if (replaceFilePill) replaceFilePill.classList.remove("view-hidden");
+        if (replaceDropzone) replaceDropzone.classList.add("has-file");
+      };
+      reader.readAsText(file);
+    }
+
+    if (btnReplace) btnReplace.addEventListener("click", openReplaceModal);
+    if (replaceClose) replaceClose.addEventListener("click", closeReplaceModal);
+    if (replaceCancel) replaceCancel.addEventListener("click", closeReplaceModal);
+    if (replaceFileClear) replaceFileClear.addEventListener("click", clearReplaceFile);
+    if (replaceModal) {
+      replaceModal.addEventListener("click", (e) => {
+        if (e.target === replaceModal) closeReplaceModal();
+      });
+    }
+    if (replaceFileInput) {
+      replaceFileInput.addEventListener("change", () => {
+        if (replaceFileInput.files && replaceFileInput.files[0]) {
+          handleReplaceFile(replaceFileInput.files[0]);
+        }
+      });
+    }
+    if (replaceDropzone) {
+      ["dragenter", "dragover"].forEach((evt) => {
+        replaceDropzone.addEventListener(evt, (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          replaceDropzone.classList.add("is-dragover");
+        });
+      });
+      ["dragleave", "drop"].forEach((evt) => {
+        replaceDropzone.addEventListener(evt, (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          replaceDropzone.classList.remove("is-dragover");
+        });
+      });
+      replaceDropzone.addEventListener("drop", (e) => {
+        const files = e.dataTransfer && e.dataTransfer.files;
+        if (files && files[0]) handleReplaceFile(files[0]);
+      });
+    }
+
+    if (replaceForm) {
+      replaceForm.addEventListener("submit", async (e) => {
+        e.preventDefault();
+        if (isUpdatingHtml || !db || !currentDocId) return;
+
+        const newTitle = (replaceTitleInput ? replaceTitleInput.value : "").trim() || loadedDocumentData.title || "Untitled Web Page";
+        const newExcerpt = (replaceExcerptInput ? replaceExcerptInput.value : "").trim();
+
+        isUpdatingHtml = true;
+        if (replaceSubmitBtn) replaceSubmitBtn.disabled = true;
+        if (replaceSubmitText) replaceSubmitText.textContent = "Saving...";
+
+        try {
+          const updatePayload = {
+            title: newTitle,
+            excerpt: newExcerpt,
+            lastEditorId: currentUser.uid,
+            lastEditorName: currentProfile?.displayName || currentUser.displayName || "Student",
+            lastEditorAvatar: currentProfile?.photoURL || currentProfile?.avatarUrl || currentUser?.photoURL || "assets/avatar.jpg",
+            updatedAt: firebase.firestore.FieldValue.serverTimestamp()
+          };
+
+          if (pendingReplaceHtml) {
+            const htmlBytes = new Blob([pendingReplaceHtml]).size;
+            updatePayload.htmlSize = htmlBytes;
+            updatePayload.htmlFileName = pendingReplaceFileName || "page.html";
+
+            if (htmlBytes <= 700 * 1024) {
+              updatePayload.htmlContent = pendingReplaceHtml;
+              updatePayload.htmlUrl = firebase.firestore.FieldValue.delete();
+            } else {
+              if (replaceSubmitText) replaceSubmitText.textContent = "Uploading HTML...";
+              const uploadEndpoint = ((window.firebaseConfig && window.firebaseConfig.pushEndpoint) || "https://quill-push-dispatcher.dodchadam.workers.dev").replace(/\/+$/, "") + "/upload";
+              const fd = new FormData();
+              fd.append("file", new Blob([pendingReplaceHtml], { type: "text/html;charset=utf-8" }), pendingReplaceFileName || "page.html");
+              const res = await fetch(uploadEndpoint, { method: "POST", body: fd });
+              if (!res.ok) throw new Error(`Upload failed (${res.status})`);
+              const uploaded = await res.json();
+              if (!uploaded || !uploaded.url) throw new Error("Upload did not return a URL.");
+              updatePayload.htmlUrl = uploaded.url;
+              updatePayload.htmlContent = firebase.firestore.FieldValue.delete();
+            }
+          }
+
+          await getSubjectCollectionDocRef().collection("documents").doc(currentDocId).update(updatePayload);
+
+          loadedDocumentData.title = newTitle;
+          loadedDocumentData.excerpt = newExcerpt;
+          if (docTitleEl) {
+            docTitleEl.textContent = newTitle;
+            docTitleEl.title = newTitle;
+          }
+          document.title = `${newTitle} – Quill-Q`;
+
+          if (pendingReplaceHtml) {
+            currentHtmlRawContent = pendingReplaceHtml;
+            if (iframeEl) {
+              iframeEl.srcdoc = prepareSandboxedHtml(pendingReplaceHtml);
+            }
+          }
+
+          isUpdatingHtml = false;
+          if (replaceSubmitBtn) replaceSubmitBtn.disabled = false;
+          if (replaceSubmitText) replaceSubmitText.textContent = "Save Changes";
+          closeReplaceModal();
+          showToast("HTML page updated!", "success");
+        } catch (err) {
+          console.error("Error updating HTML page:", err);
+          showToast("Update failed: " + (err.message || err), "error");
+          isUpdatingHtml = false;
+          if (replaceSubmitBtn) replaceSubmitBtn.disabled = false;
+          if (replaceSubmitText) replaceSubmitText.textContent = "Save Changes";
+        }
+      });
     }
   }
 
@@ -2452,6 +2795,18 @@
           if (match && match.title) {
             titleInput.value = match.title;
             document.title = `${match.title} – Quill-Q`;
+          }
+          if (match && match.renderMode === "html_page") {
+            document.body.classList.add("html-page-mode");
+            const viewerEl = document.getElementById("html-page-viewer");
+            const loadingEl = document.getElementById("html-page-loading");
+            const titleEl = document.getElementById("html-viewer-doc-title");
+            if (viewerEl) viewerEl.classList.remove("view-hidden");
+            if (loadingEl) loadingEl.classList.remove("view-hidden");
+            if (titleEl && match.title) {
+              titleEl.textContent = match.title;
+              titleEl.classList.remove("view-hidden");
+            }
           }
         }
       } catch (e) {}

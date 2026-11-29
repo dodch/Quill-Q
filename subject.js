@@ -51,6 +51,12 @@
     return false;
   }
 
+  function canImportHtmlPages() {
+    if (isSuperAdminUser(currentProfile, currentUser)) return true;
+    if (currentProfile && currentProfile.role === "teacher") return true;
+    return false;
+  }
+
   function getQueryParam(key) {
     const params = new URLSearchParams(window.location.search);
     return params.get(key);
@@ -196,13 +202,38 @@
   }
 
   function updateCreateBtn() {
-    if (!btnCreateDoc) return;
     const isExercise = activeTab === "exercises";
     const classParam = currentClassId ? `&class=${encodeURIComponent(currentClassId)}` : "";
-    btnCreateDoc.href = `editor.html?subject=${encodeURIComponent(currentSubjectId)}${classParam}&action=new&type=${isExercise ? "exercise" : "doc"}`;
-    if (btnCreateLabel) {
-      btnCreateLabel.textContent = isExercise ? "Create Exercise" : "Create Document";
+    const editorHref = `editor.html?subject=${encodeURIComponent(currentSubjectId)}${classParam}&action=new&type=${isExercise ? "exercise" : "doc"}`;
+    const allowHtmlImport = canImportHtmlPages();
+
+    const menuItemDoc = document.getElementById("menu-item-create-doc");
+    const menuItemImport = document.getElementById("menu-item-import-html");
+    const menuItemTitle = document.getElementById("menu-item-create-title");
+    const menuItemSub = document.getElementById("menu-item-create-sub");
+    const menuItemIcon = document.getElementById("menu-item-create-icon");
+    const chevron = btnCreateDoc ? btnCreateDoc.querySelector(".create-btn-chevron") : null;
+
+    if (btnCreateDoc) {
+      btnCreateDoc.dataset.editorHref = editorHref;
     }
+    if (btnCreateLabel) {
+      btnCreateLabel.textContent = allowHtmlImport
+        ? "Create"
+        : (isExercise ? "Create Exercise" : "Create Document");
+    }
+    if (chevron) {
+      chevron.style.display = allowHtmlImport ? "" : "none";
+    }
+    if (menuItemImport) {
+      menuItemImport.classList.toggle("view-hidden", !allowHtmlImport);
+    }
+
+    if (menuItemDoc) menuItemDoc.href = editorHref;
+    if (menuItemTitle) menuItemTitle.textContent = isExercise ? "Create Exercise" : "Create Document";
+    if (menuItemSub) menuItemSub.textContent = isExercise ? "Interactive worksheet in editor" : "Write in the Quill-Q editor";
+    if (menuItemIcon) menuItemIcon.className = isExercise ? "fi fi-rr-edit" : "fi fi-rr-file-edit";
+
     if (searchInput) {
       searchInput.placeholder = isExercise 
         ? "Search exercises, practice worksheets, tasks..." 
@@ -281,6 +312,16 @@
       const title = doc.title || "Untitled Document";
       const excerpt = doc.excerpt || "Empty document...";
       const isExercise = doc.docType === "exercise";
+      const isHtmlPage = doc.renderMode === "html_page";
+      const badgeClass = isHtmlPage
+        ? (isExercise ? "doc-badge-html doc-badge-exercise" : "doc-badge-html")
+        : (isExercise ? "doc-badge-exercise" : "");
+      const badgeIcon = isHtmlPage
+        ? "fi-rr-globe"
+        : (isExercise ? "fi-rr-edit" : "fi-rr-file-edit");
+      const badgeLabel = isHtmlPage
+        ? (isExercise ? "Interactive Exercise" : "Full Page")
+        : (isExercise ? "Exercise" : "Notes");
       const authorName = doc.authorName || "Student";
       const authorRole = doc.authorRole || "Student";
       const authorAvatar = doc.authorAvatar || doc.authorPhotoURL || "assets/avatar.jpg";
@@ -292,9 +333,9 @@
 
       card.innerHTML = `
         <div class="doc-card-top">
-          <span class="doc-card-badge ${isExercise ? 'doc-badge-exercise' : ''}">
-            <i class="fi ${isExercise ? 'fi-rr-edit' : 'fi-rr-file-edit'}"></i>
-            <span>${isExercise ? 'Exercise' : 'Notes'}</span>
+          <span class="doc-card-badge ${badgeClass}">
+            <i class="fi ${badgeIcon}"></i>
+            <span>${badgeLabel}</span>
           </span>
           <div class="doc-card-actions">
             <button type="button" class="doc-btn-icon doc-btn-share" data-doc-id="${doc.id}" title="Share Document" aria-label="Share document">
@@ -559,6 +600,7 @@
         title: d.title,
         excerpt: d.excerpt,
         docType: d.docType,
+        renderMode: d.renderMode || null,
         authorId: d.authorId,
         authorName: d.authorName,
         authorRole: d.authorRole,
@@ -785,9 +827,373 @@
     window.setInterval(applyTheme, 60000);
   }
 
+  // =========================================================================
+  // Full-Page HTML Import (Gemini "Download code" / Standalone HTML sites)
+  // =========================================================================
+  function parseHtmlMetadata(htmlText, fallbackFilename) {
+    let title = "";
+    let excerpt = "";
+    try {
+      const parser = new DOMParser();
+      const doc = parser.parseFromString(htmlText, "text/html");
+      const titleEl = doc.querySelector("title");
+      if (titleEl && titleEl.textContent) {
+        title = titleEl.textContent.trim().replace(/\s+/g, " ");
+      }
+      if (!title) {
+        const h1 = doc.querySelector("h1");
+        if (h1 && h1.textContent) {
+          title = h1.textContent.trim().replace(/\s+/g, " ");
+        }
+      }
+      const metaDesc = doc.querySelector('meta[name="description"]');
+      if (metaDesc && metaDesc.getAttribute("content")) {
+        excerpt = metaDesc.getAttribute("content").trim().replace(/\s+/g, " ");
+      }
+      if (!excerpt) {
+        const paragraphs = doc.querySelectorAll("p, h2");
+        for (const p of paragraphs) {
+          const txt = (p.textContent || "").trim().replace(/\s+/g, " ");
+          if (txt.length >= 24) {
+            excerpt = txt;
+            break;
+          }
+        }
+      }
+    } catch (e) {}
+
+    if (!title && fallbackFilename) {
+      title = fallbackFilename.replace(/\.(html?|txt)$/i, "").replace(/[-_]+/g, " ").trim();
+    }
+    return {
+      title: title.slice(0, 140),
+      excerpt: excerpt.slice(0, 180)
+    };
+  }
+
+  function formatByteSize(bytes) {
+    if (!bytes || bytes < 1024) return `${bytes || 0} B`;
+    if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+    return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+  }
+
+  function initHtmlImportModal() {
+    const createMenuWrap = document.getElementById("create-menu-wrap");
+    const createMenu = document.getElementById("create-action-menu");
+    const btnOpen = document.getElementById("menu-item-import-html");
+    const modal = document.getElementById("html-import-modal");
+    const btnClose = document.getElementById("html-import-modal-close");
+    const btnCancel = document.getElementById("html-import-cancel");
+    const form = document.getElementById("html-import-form");
+    const tabFile = document.getElementById("html-tab-file");
+    const tabPaste = document.getElementById("html-tab-paste");
+    const paneFile = document.getElementById("html-pane-file");
+    const panePaste = document.getElementById("html-pane-paste");
+    const dropzone = document.getElementById("html-dropzone");
+    const fileInput = document.getElementById("html-file-input");
+    const filePill = document.getElementById("html-file-pill");
+    const filePillName = document.getElementById("html-file-pill-name");
+    const filePillSize = document.getElementById("html-file-pill-size");
+    const filePillClear = document.getElementById("html-file-pill-clear");
+    const codeTextarea = document.getElementById("html-code-textarea");
+    const titleInput = document.getElementById("html-import-title");
+    const excerptInput = document.getElementById("html-import-excerpt");
+    const typeSelect = document.getElementById("html-import-type");
+    const submitBtn = document.getElementById("html-import-submit");
+    const submitText = document.getElementById("html-import-submit-text");
+
+    if (!modal || !form) return;
+
+    function toggleCreateMenu(forceOpen) {
+      if (!createMenu || !btnCreateDoc) return;
+      const shouldOpen = typeof forceOpen === "boolean"
+        ? forceOpen
+        : createMenu.classList.contains("view-hidden");
+      createMenu.classList.toggle("view-hidden", !shouldOpen);
+      btnCreateDoc.setAttribute("aria-expanded", String(shouldOpen));
+      btnCreateDoc.classList.toggle("is-menu-open", shouldOpen);
+    }
+
+    if (btnCreateDoc && createMenu) {
+      btnCreateDoc.addEventListener("click", (e) => {
+        e.stopPropagation();
+        if (!canImportHtmlPages()) {
+          const targetHref = btnCreateDoc.dataset.editorHref || (document.getElementById("menu-item-create-doc")?.href) || "editor.html";
+          window.location.href = targetHref;
+          return;
+        }
+        toggleCreateMenu();
+      });
+      document.addEventListener("click", (e) => {
+        if (createMenuWrap && !createMenuWrap.contains(e.target) && !e.target.closest("#create-action-menu")) {
+          toggleCreateMenu(false);
+        }
+      });
+      document.addEventListener("keydown", (e) => {
+        if (e.key === "Escape" && !createMenu.classList.contains("view-hidden")) {
+          toggleCreateMenu(false);
+        }
+      });
+    }
+
+    let importMode = "file"; // "file" | "paste"
+    let loadedFileHtml = "";
+    let loadedFileName = "";
+    let isPublishing = false;
+
+    function setMode(mode) {
+      importMode = mode;
+      const isFile = mode === "file";
+      if (tabFile) {
+        tabFile.classList.toggle("active", isFile);
+        tabFile.setAttribute("aria-selected", String(isFile));
+      }
+      if (tabPaste) {
+        tabPaste.classList.toggle("active", !isFile);
+        tabPaste.setAttribute("aria-selected", String(!isFile));
+      }
+      if (paneFile) paneFile.classList.toggle("view-hidden", !isFile);
+      if (panePaste) panePaste.classList.toggle("view-hidden", isFile);
+    }
+
+    function clearSelectedFile() {
+      loadedFileHtml = "";
+      loadedFileName = "";
+      if (fileInput) fileInput.value = "";
+      if (filePill) filePill.classList.add("view-hidden");
+      if (dropzone) dropzone.classList.remove("has-file");
+    }
+
+    function openModal() {
+      if (!canImportHtmlPages()) {
+        showToast("Only teachers and administrators can import full HTML pages.", "error");
+        return;
+      }
+      clearSelectedFile();
+      if (codeTextarea) codeTextarea.value = "";
+      if (titleInput) titleInput.value = "";
+      if (excerptInput) excerptInput.value = "";
+      if (typeSelect) typeSelect.value = activeTab === "exercises" ? "exercise" : "document";
+      setMode("file");
+      modal.classList.remove("view-hidden");
+    }
+
+    function closeModal() {
+      if (isPublishing) return;
+      modal.classList.add("view-hidden");
+    }
+
+    function handleHtmlFile(file) {
+      if (!file) return;
+      const isHtml = /\.html?$/i.test(file.name) || (file.type && file.type.includes("html"));
+      if (!isHtml) {
+        showToast("Please select an .html or .htm file.", "error");
+        return;
+      }
+      if (file.size > 10 * 1024 * 1024) {
+        showToast("HTML file is too large (max 10 MB).", "error");
+        return;
+      }
+      const reader = new FileReader();
+      reader.onload = () => {
+        loadedFileHtml = String(reader.result || "");
+        loadedFileName = file.name;
+        if (filePillName) filePillName.textContent = file.name;
+        if (filePillSize) filePillSize.textContent = formatByteSize(file.size);
+        if (filePill) filePill.classList.remove("view-hidden");
+        if (dropzone) dropzone.classList.add("has-file");
+
+        const meta = parseHtmlMetadata(loadedFileHtml, file.name);
+        if (titleInput && !titleInput.value.trim() && meta.title) {
+          titleInput.value = meta.title;
+        }
+        if (excerptInput && !excerptInput.value.trim() && meta.excerpt) {
+          excerptInput.value = meta.excerpt;
+        }
+      };
+      reader.onerror = () => {
+        showToast("Could not read the selected file.", "error");
+      };
+      reader.readAsText(file);
+    }
+
+    if (btnOpen) {
+      btnOpen.addEventListener("click", () => {
+        toggleCreateMenu(false);
+        openModal();
+      });
+    }
+    if (btnClose) btnClose.addEventListener("click", closeModal);
+    if (btnCancel) btnCancel.addEventListener("click", closeModal);
+    modal.addEventListener("click", (e) => {
+      if (e.target === modal) closeModal();
+    });
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape" && !modal.classList.contains("view-hidden")) {
+        closeModal();
+      }
+    });
+
+    if (tabFile) tabFile.addEventListener("click", () => setMode("file"));
+    if (tabPaste) tabPaste.addEventListener("click", () => setMode("paste"));
+    if (filePillClear) filePillClear.addEventListener("click", clearSelectedFile);
+
+    if (fileInput) {
+      fileInput.addEventListener("change", () => {
+        if (fileInput.files && fileInput.files[0]) {
+          handleHtmlFile(fileInput.files[0]);
+        }
+      });
+    }
+
+    if (dropzone) {
+      ["dragenter", "dragover"].forEach((evt) => {
+        dropzone.addEventListener(evt, (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          dropzone.classList.add("is-dragover");
+        });
+      });
+      ["dragleave", "drop"].forEach((evt) => {
+        dropzone.addEventListener(evt, (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          dropzone.classList.remove("is-dragover");
+        });
+      });
+      dropzone.addEventListener("drop", (e) => {
+        const files = e.dataTransfer && e.dataTransfer.files;
+        if (files && files[0]) {
+          handleHtmlFile(files[0]);
+        }
+      });
+    }
+
+    if (codeTextarea) {
+      codeTextarea.addEventListener("paste", () => {
+        setTimeout(() => {
+          const val = codeTextarea.value.trim();
+          if (!val) return;
+          const meta = parseHtmlMetadata(val, "");
+          if (titleInput && !titleInput.value.trim() && meta.title) {
+            titleInput.value = meta.title;
+          }
+          if (excerptInput && !excerptInput.value.trim() && meta.excerpt) {
+            excerptInput.value = meta.excerpt;
+          }
+        }, 30);
+      });
+    }
+
+    form.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      if (isPublishing || !db || !currentUser) return;
+
+      const rawHtml = (importMode === "file" ? loadedFileHtml : (codeTextarea ? codeTextarea.value : "")).trim();
+      if (!rawHtml) {
+        showToast(importMode === "file" ? "Please upload an .html file first." : "Please paste your HTML code first.", "error");
+        return;
+      }
+
+      const title = (titleInput ? titleInput.value : "").trim() || "Untitled Web Page";
+      const parsedMeta = parseHtmlMetadata(rawHtml, loadedFileName);
+      const excerpt = (excerptInput ? excerptInput.value : "").trim() || parsedMeta.excerpt || "Interactive full-page HTML study guide.";
+      const docType = (typeSelect ? typeSelect.value : "document") === "exercise" ? "exercise" : "document";
+
+      isPublishing = true;
+      if (submitBtn) submitBtn.disabled = true;
+      if (submitText) submitText.textContent = "Publishing...";
+
+      try {
+        const htmlBytes = new Blob([rawHtml]).size;
+        let htmlContent = null;
+        let htmlUrl = null;
+
+        // Store directly in Firestore when <= 700 KB (fast & offline-ready), else upload to R2
+        if (htmlBytes <= 700 * 1024) {
+          htmlContent = rawHtml;
+        } else {
+          if (submitText) submitText.textContent = "Uploading large HTML...";
+          const uploadEndpoint = ((window.firebaseConfig && window.firebaseConfig.pushEndpoint) || "https://quill-push-dispatcher.dodchadam.workers.dev").replace(/\/+$/, "") + "/upload";
+          const htmlBlob = new Blob([rawHtml], { type: "text/html;charset=utf-8" });
+          const fd = new FormData();
+          fd.append("file", htmlBlob, loadedFileName || "page.html");
+          const res = await fetch(uploadEndpoint, { method: "POST", body: fd });
+          if (!res.ok) {
+            const errJson = await res.json().catch(() => ({}));
+            throw new Error(errJson.error || `Upload failed (${res.status})`);
+          }
+          const uploaded = await res.json();
+          if (!uploaded || !uploaded.url) {
+            throw new Error("Upload did not return a file URL.");
+          }
+          htmlUrl = uploaded.url;
+        }
+
+        const docPath = (currentClassId && currentClassId !== "2ang-aff")
+          ? `${currentClassId}_${currentSubjectId}`
+          : currentSubjectId;
+
+        const payload = {
+          title,
+          excerpt,
+          docType,
+          renderMode: "html_page",
+          htmlSize: htmlBytes,
+          htmlFileName: loadedFileName || "page.html",
+          subjectId: currentSubjectId,
+          classId: currentClassId || (currentProfile ? currentProfile.classId : "2ang-aff") || "2ang-aff",
+          authorId: currentUser.uid,
+          authorName: currentProfile?.displayName || currentUser.displayName || "Student",
+          authorRole: currentProfile?.role || "student",
+          authorAvatar: currentProfile?.photoURL || currentProfile?.avatarUrl || currentUser?.photoURL || "assets/avatar.jpg",
+          createdAt: firebase.firestore.FieldValue.serverTimestamp(),
+          updatedAt: firebase.firestore.FieldValue.serverTimestamp()
+        };
+
+        if (htmlContent !== null) {
+          payload.htmlContent = htmlContent;
+        } else if (htmlUrl) {
+          payload.htmlUrl = htmlUrl;
+        }
+
+        const newDocRef = await db.collection("subjects").doc(docPath).collection("documents").add(payload);
+
+        // Broadcast background push notification to class devices
+        if (typeof broadcastPushNotification === "function") {
+          const isEx = docType === "exercise";
+          const classQ = currentClassId ? `&class=${encodeURIComponent(currentClassId)}` : "";
+          const subObj = typeof getSubjectById === "function" ? getSubjectById(currentSubjectId, currentClassId) : null;
+          const subName = (subObj && subObj.name) || currentSubjectId;
+          broadcastPushNotification({
+            title: isEx ? `🌐 New Interactive Exercise: ${title}` : `🌐 New Study Guide: ${title}`,
+            body: `${subName} • Added by ${payload.authorName}`,
+            url: `editor.html?subject=${encodeURIComponent(currentSubjectId)}${classQ}&docId=${encodeURIComponent(newDocRef.id)}`,
+            targetView: "subject"
+          });
+        }
+
+        isPublishing = false;
+        if (submitBtn) submitBtn.disabled = false;
+        if (submitText) submitText.textContent = "Publish Full Page";
+        closeModal();
+
+        const classParam = currentClassId ? `&class=${encodeURIComponent(currentClassId)}` : "";
+        window.location.href = `editor.html?subject=${encodeURIComponent(currentSubjectId)}${classParam}&docId=${encodeURIComponent(newDocRef.id)}`;
+      } catch (err) {
+        console.error("Failed to publish HTML page:", err);
+        showToast("Failed to publish page: " + (err.message || err), "error");
+        isPublishing = false;
+        if (submitBtn) submitBtn.disabled = false;
+        if (submitText) submitText.textContent = "Publish Full Page";
+      }
+    });
+  }
+
   // Initialization lifecycle
   document.addEventListener("DOMContentLoaded", () => {
     initSubjectReadingTheme();
+    initHtmlImportModal();
     // Bind Tab Switching Events
     if (tabBtnDocs) {
       tabBtnDocs.addEventListener("click", () => switchTab("docs"));

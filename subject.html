@@ -25,7 +25,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700&family=Patrick+Hand&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="https://cdn-uicons.flaticon.com/2.6.0/uicons-solid-rounded/css/uicons-solid-rounded.css" />
   <link rel="stylesheet" href="https://cdn-uicons.flaticon.com/2.6.0/uicons-regular-rounded/css/uicons-regular-rounded.css" />
-  <link rel="stylesheet" href="styles.min.css?v=85" />
+  <link rel="stylesheet" href="styles.min.css?v=89" />
 
   <style>
     html, body {
@@ -82,7 +82,8 @@
         will-change: transform !important;
       }
 
-      #btn-create-document #btn-create-label {
+      #btn-create-document #btn-create-label,
+      #btn-create-document .create-btn-chevron {
         display: none !important;
       }
 
@@ -102,6 +103,20 @@
       #btn-create-document:active {
         transform: translateY(2px) scale(0.95) !important;
         box-shadow: 1px 2px 0px #1a1816 !important;
+      }
+
+      .create-menu-wrap {
+        display: contents !important;
+      }
+
+      .create-action-menu {
+        position: fixed !important;
+        right: 20px !important;
+        bottom: calc(96px + env(safe-area-inset-bottom, 0px)) !important;
+        top: auto !important;
+        left: auto !important;
+        z-index: 999999 !important;
+        transform-origin: bottom right !important;
       }
 
       /* Keep empty state button normal */
@@ -168,11 +183,31 @@
       </div>
 
       <div class="docs-action-right">
-        <!-- Prominent Create CTA (Switches between Doc and Exercise based on tab) -->
-        <a href="editor.html" class="btn-create-doc" id="btn-create-document">
-          <i class="fi fi-sr-add"></i>
-          <span id="btn-create-label">Create Document</span>
-        </a>
+        <!-- Unified Create Dropdown Button (Create Document/Exercise + Import HTML) -->
+        <div class="create-menu-wrap" id="create-menu-wrap">
+          <button type="button" class="btn-create-doc" id="btn-create-document" aria-haspopup="true" aria-expanded="false">
+            <i class="fi fi-sr-add"></i>
+            <span id="btn-create-label">Create</span>
+            <i class="fi fi-rr-angle-small-down create-btn-chevron" aria-hidden="true"></i>
+          </button>
+
+          <div class="create-action-menu view-hidden" id="create-action-menu" role="menu">
+            <a href="editor.html" class="create-menu-item" id="menu-item-create-doc" role="menuitem">
+              <span class="create-menu-icon icon-doc"><i class="fi fi-rr-edit" id="menu-item-create-icon"></i></span>
+              <span class="create-menu-text">
+                <strong id="menu-item-create-title">Create Document</strong>
+                <small id="menu-item-create-sub">Write in the Quill-Q editor</small>
+              </span>
+            </a>
+            <button type="button" class="create-menu-item" id="menu-item-import-html" role="menuitem">
+              <span class="create-menu-icon icon-html"><i class="fi fi-rr-browser"></i></span>
+              <span class="create-menu-text">
+                <strong>Import HTML Page</strong>
+                <small>Display a full downloaded site</small>
+              </span>
+            </button>
+          </div>
+        </div>
       </div>
     </div>
 
@@ -187,6 +222,83 @@
         <p class="doc-card-excerpt">Connecting to Quill-Q secure repository...</p>
       </div>
     </main>
+  </div>
+
+  <!-- Modal: Import Full-Page HTML Site (e.g. Gemini Download Code) -->
+  <div class="task-modal-backdrop view-hidden" id="html-import-modal" style="z-index: 99998;">
+    <div class="task-modal-card html-import-modal-card" role="dialog" aria-modal="true" aria-labelledby="html-import-modal-title">
+      <div class="task-modal-header">
+        <h3 class="task-modal-title" id="html-import-modal-title">
+          <i class="fi fi-rr-browser" style="margin-right: 6px; vertical-align: -2px;"></i>Import Full HTML Page
+        </h3>
+        <button type="button" class="task-modal-close" id="html-import-modal-close" aria-label="Close modal">&times;</button>
+      </div>
+
+      <form class="task-modal-form" id="html-import-form">
+        <!-- Source Mode Switcher -->
+        <div class="html-import-tabs" role="tablist">
+          <button type="button" class="html-import-tab active" id="html-tab-file" data-mode="file" role="tab" aria-selected="true">
+            <i class="fi fi-rr-cloud-upload"></i> Upload .html File
+          </button>
+          <button type="button" class="html-import-tab" id="html-tab-paste" data-mode="paste" role="tab" aria-selected="false">
+            <i class="fi fi-rr-code-simple"></i> Paste HTML Code
+          </button>
+        </div>
+
+        <!-- File Dropzone Pane -->
+        <div class="html-import-pane" id="html-pane-file">
+          <label class="html-dropzone" id="html-dropzone" for="html-file-input">
+            <input type="file" id="html-file-input" accept=".html,.htm,text/html" hidden />
+            <div class="html-dropzone-icon"><i class="fi fi-rr-file-code"></i></div>
+            <div class="html-dropzone-title" id="html-dropzone-title">Drop your downloaded .html file here</div>
+            <div class="html-dropzone-sub" id="html-dropzone-sub">or click to browse (works with Gemini "Download code" exports)</div>
+          </label>
+          <div class="html-file-pill view-hidden" id="html-file-pill">
+            <i class="fi fi-rr-check-circle"></i>
+            <span class="html-file-pill-name" id="html-file-pill-name">study-guide.html</span>
+            <span class="html-file-pill-size" id="html-file-pill-size">42 KB</span>
+            <button type="button" class="html-file-pill-clear" id="html-file-pill-clear" title="Remove file">&times;</button>
+          </div>
+        </div>
+
+        <!-- Paste Code Pane -->
+        <div class="html-import-pane view-hidden" id="html-pane-paste">
+          <textarea
+            class="modal-form-input html-code-textarea"
+            id="html-code-textarea"
+            rows="6"
+            placeholder="Paste full HTML code here (<!DOCTYPE html>...)..."
+            spellcheck="false"
+          ></textarea>
+        </div>
+
+        <div class="modal-form-group">
+          <label class="modal-form-label" for="html-import-title">Page Title</label>
+          <input type="text" class="modal-form-input" id="html-import-title" placeholder="e.g. Complete Financial English Study Guide" required maxlength="140" />
+        </div>
+
+        <div class="modal-form-group">
+          <label class="modal-form-label" for="html-import-excerpt">Short Description <span style="font-weight: 400; opacity: 0.7;">(optional)</span></label>
+          <input type="text" class="modal-form-input" id="html-import-excerpt" placeholder="Auto-extracted from the page..." maxlength="200" />
+        </div>
+
+        <div class="modal-form-group">
+          <label class="modal-form-label" for="html-import-type">Publish Under</label>
+          <select class="modal-form-input" id="html-import-type">
+            <option value="document">Docs (Study Guide / Notes)</option>
+            <option value="exercise">Exercises (Interactive Worksheet / Quiz)</option>
+          </select>
+        </div>
+
+        <div class="task-modal-actions">
+          <button type="button" class="task-btn-cancel" id="html-import-cancel">Cancel</button>
+          <button type="submit" class="task-btn-save" id="html-import-submit">
+            <i class="fi fi-rr-globe" style="margin-right: 4px;"></i>
+            <span id="html-import-submit-text">Publish Full Page</span>
+          </button>
+        </div>
+      </form>
+    </div>
   </div>
 
   <!-- Custom Dialog Modal (Replaces browser alert and confirm) -->
@@ -222,6 +334,6 @@
   <script src="academic-config.js?v=64"></script>
   <script src="subjects-config.js"></script>
   <script src="custom-dialog.js"></script>
-  <script src="subject.js?v=7"></script>
+  <script src="subject.js?v=11"></script>
 </body>
 </html>

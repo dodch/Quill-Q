@@ -55,6 +55,11 @@ export default {
       }
       headers.set("Access-Control-Allow-Origin", "*");
       headers.set("Cache-Control", "public, max-age=31536000, immutable");
+      headers.set("X-Content-Type-Options", "nosniff");
+      const servedType = (headers.get("Content-Type") || "").toLowerCase();
+      if (servedType.includes("text/html") || /\.html?$/i.test(key)) {
+        headers.set("Content-Security-Policy", "sandbox");
+      }
       if (object.httpEtag) headers.set("ETag", object.httpEtag);
       return new Response(object.body, { headers });
     }
@@ -213,12 +218,17 @@ export default {
         }))
       );
 
-      const deliveredCount = results.filter(r => r.status === "fulfilled" && r.value === true).length;
+      const deliveredCount = results.filter(r => r.status === "fulfilled" && r.value && r.value.ok === true).length;
+      const errors = results
+        .filter(r => r.status === "rejected" || !r.value || r.value.ok !== true)
+        .slice(0, 5)
+        .map(r => r.status === "rejected" ? String(r.reason) : (r.value?.error || `HTTP ${r.value?.status}`));
 
       return new Response(JSON.stringify({
         success: true,
         totalSubscribers: tokens.length,
-        delivered: deliveredCount
+        delivered: deliveredCount,
+        ...(errors.length > 0 ? { failedCount: tokens.length - deliveredCount, sampleErrors: errors } : {})
       }), {
         status: 200,
         headers: { "Content-Type": "application/json", ...corsHeaders }
@@ -371,15 +381,24 @@ async function fetchSubscriberTokens(projectId, accessToken, excludeUserId, targ
 async function sendFcmPush(projectId, accessToken, token, { title, body, url, targetView, tag }) {
   const fcmUrl = `https://fcm.googleapis.com/v1/projects/${projectId}/messages:send`;
   const isHttpsLink = (typeof url === "string" && url.startsWith("https://"));
+  let iconBase = "https://dodch.github.io/Quill-Q";
+  if (isHttpsLink) {
+    try {
+      const parsed = new URL(url);
+      iconBase = parsed.origin + parsed.pathname.replace(/\/[^/]*$/, "");
+    } catch (e) {}
+  }
 
   const payload = {
     message: {
       token: token,
       notification: {
         title: title,
-        body: body
+        body: body || ""
       },
       data: {
+        title: title,
+        body: body || "",
         url: url || "./index.html",
         targetView: targetView || "home",
         tag: tag || ("quill-" + Date.now())
@@ -389,8 +408,10 @@ async function sendFcmPush(projectId, accessToken, token, { title, body, url, ta
           Urgency: "high"
         },
         notification: {
-          icon: "assets/icon-192.png",
-          badge: "assets/favicon-32x32-light.png",
+          title: title,
+          body: body || "",
+          icon: `${iconBase}/assets/icon-192.png`,
+          badge: `${iconBase}/assets/favicon-32x32-light.png`,
           tag: tag,
           renotify: true
         },
@@ -408,11 +429,16 @@ async function sendFcmPush(projectId, accessToken, token, { title, body, url, ta
     body: JSON.stringify(payload)
   });
 
-  return res.ok;
+  if (!res.ok) {
+    const errText = await res.text().catch(() => "");
+    return { ok: false, status: res.status, error: errText.slice(0, 300) };
+  }
+  return { ok: true, status: res.status };
 }
 
 function pemToBinary(pem) {
-  const cleaned = pem
+  const cleaned = String(pem || "")
+    .replace(/\\r|\\n/g, "")
     .replace(/-----BEGIN[ A-Z_-]+-----/g, "")
     .replace(/-----END[ A-Z_-]+-----/g, "")
     .replace(/\s+/g, "");

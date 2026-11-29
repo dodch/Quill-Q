@@ -2230,6 +2230,7 @@ async function broadcastPushNotification({ title, body, url, targetView, tag, ta
 }
 
 // Registers this device's FCM push token in Firestore under /users/{uid}/fcmTokens
+let _fcmForegroundBound = false;
 async function registerDeviceFCMToken() {
   if (typeof firebase === "undefined" || typeof firebase.messaging !== "function") return;
   try {
@@ -2241,10 +2242,12 @@ async function registerDeviceFCMToken() {
     let serviceWorkerRegistration = null;
     if ("serviceWorker" in navigator) {
       try {
-        serviceWorkerRegistration = await navigator.serviceWorker.register('./firebase-messaging-sw.js');
-      } catch (e) {
+        await navigator.serviceWorker.register("./firebase-messaging-sw.js");
+      } catch (e) {}
+      try {
+        // Wait until the service worker is active before calling getToken()
         serviceWorkerRegistration = await navigator.serviceWorker.ready;
-      }
+      } catch (e) {}
     }
 
     const currentToken = await messaging.getToken({
@@ -2252,17 +2255,45 @@ async function registerDeviceFCMToken() {
       serviceWorkerRegistration: serviceWorkerRegistration || undefined
     });
 
+    if (!_fcmForegroundBound && typeof messaging.onMessage === "function") {
+      _fcmForegroundBound = true;
+      messaging.onMessage((payload) => {
+        const notif = (payload && payload.notification) || {};
+        const data = (payload && payload.data) || {};
+        const title = notif.title || data.title || "Quill-Q Notification";
+        const body = notif.body || data.body || "";
+        const targetView = data.targetView || "home";
+        const targetUrl = data.url || "./index.html";
+        if (typeof showInAppToast === "function") {
+          showInAppToast({
+            badge: "Notification",
+            title,
+            desc: body,
+            onClick: () => {
+              if (targetUrl && targetUrl.includes("subject.html") || targetUrl.includes("editor.html")) {
+                window.location.href = targetUrl;
+              } else if (targetView && typeof switchView === "function") {
+                switchView(targetView);
+              }
+            }
+          });
+        }
+      });
+    }
+
     const user = currentUser || (typeof firebase !== "undefined" && firebase.auth && firebase.auth().currentUser);
     if (currentToken && user && db) {
       console.log("FCM Device Token acquired successfully:", currentToken);
       const tokenDocId = btoa(currentToken.slice(-32)).replace(/[/+=]/g, "_");
       const userGroup = getUserGroup(currentProfile);
+      const userClassId = (currentProfile && currentProfile.classId) ? currentProfile.classId : "2ang-aff";
       const userRole = currentProfile ? currentProfile.role : "student";
       await db.collection("users").doc(user.uid).collection("fcmTokens").doc(tokenDocId).set({
         token: currentToken,
         userId: user.uid,
         userRole: userRole,
         group: userGroup,
+        classId: userClassId,
         platform: isIOSDevice() ? "ios" : (navigator.userAgent.includes("Android") ? "android" : "desktop"),
         userAgent: navigator.userAgent,
         updatedAt: firebase.firestore.FieldValue.serverTimestamp()

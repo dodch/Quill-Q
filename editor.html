@@ -27,7 +27,7 @@
   <link rel="stylesheet" href="https://cdn-uicons.flaticon.com/2.6.0/uicons-regular-rounded/css/uicons-regular-rounded.css" />
 
   <!-- Stylesheets -->
-  <link rel="stylesheet" href="styles.min.css?v=90" />
+  <link rel="stylesheet" href="styles.min.css?v=93" />
   <link rel="stylesheet" href="libs/blocknote-react.bundle.css?v=3" />
 
   <style>
@@ -179,6 +179,7 @@
           <span class="editor-type-dot">.</span>
           <span id="editor-type-label">exercise</span>
         </span>
+        <span class="html-viewer-doc-title view-hidden" id="html-viewer-doc-title"></span>
       </div>
 
       <!-- Document Author & Editor Badge (Compact Avatar + Floating Tooltip) -->
@@ -198,6 +199,22 @@
     </div>
 
     <div class="editor-bar-right">
+      <!-- Full-Page HTML Viewer Controls (Only shown in html-page-mode) -->
+      <div class="html-viewer-actions view-hidden" id="html-viewer-actions">
+        <button type="button" class="editor-btn-secondary view-hidden" id="btn-html-replace" title="Update HTML code or title">
+          <i class="fi fi-rr-refresh"></i>
+          <span>Update HTML</span>
+        </button>
+        <button type="button" class="editor-btn-secondary" id="btn-html-share" title="Share link to this page" aria-label="Share page">
+          <i class="fi fi-rr-share"></i>
+          <span>Share</span>
+        </button>
+        <button type="button" class="editor-btn-primary" id="btn-html-fullscreen" title="Hide top bar for distraction-free full page" aria-label="Full screen">
+          <i class="fi fi-rr-expand"></i>
+          <span>Full Page</span>
+        </button>
+      </div>
+
       <!-- Undo / Redo Buttons -->
       <div class="editor-history-group" id="editor-history-group" role="group" aria-label="Undo and redo history" style="display: none;">
         <button type="button" class="editor-btn-secondary btn-editor-history" id="btn-editor-undo" title="Undo (Ctrl+Z)" aria-label="Undo" disabled>
@@ -337,6 +354,75 @@
       <!-- MultiPageBlockNoteApp mounts here -->
     </div>
   </main>
+
+  <!-- Full-Page HTML Site Viewer (Replaces BlockNote editor for imported HTML pages) -->
+  <section class="html-page-viewer view-hidden" id="html-page-viewer" aria-label="Full HTML Page Viewer">
+    <div class="html-page-loading view-hidden" id="html-page-loading">
+      <div class="html-page-spinner"></div>
+      <span>Loading full page...</span>
+    </div>
+    <iframe
+      id="html-page-iframe"
+      class="html-page-iframe"
+      title="Imported HTML Page"
+      sandbox="allow-scripts allow-forms"
+      referrerpolicy="no-referrer"
+    ></iframe>
+  </section>
+
+  <!-- Floating Restore Pill (Shown when user hides top bar in Full Page mode) -->
+  <div class="html-fullscreen-restore view-hidden" id="html-fullscreen-restore">
+    <a href="subject.html" class="html-restore-btn" id="btn-html-restore-back" title="Back to Subject">
+      <i class="fi fi-rr-arrow-left"></i>
+    </a>
+    <button type="button" class="html-restore-btn" id="btn-html-restore-bar" title="Show Quill-Q Top Bar">
+      <i class="fi fi-rr-compress"></i>
+      <span>Show Bar</span>
+    </button>
+  </div>
+
+  <!-- Modal: Update Imported HTML Page (Author / Admin only) -->
+  <div class="task-modal-backdrop view-hidden" id="html-replace-modal" style="z-index: 99998;">
+    <div class="task-modal-card html-import-modal-card" role="dialog" aria-modal="true" aria-labelledby="html-replace-modal-title">
+      <div class="task-modal-header">
+        <h3 class="task-modal-title" id="html-replace-modal-title">
+          <i class="fi fi-rr-refresh" style="margin-right: 6px; vertical-align: -2px;"></i>Update HTML Page
+        </h3>
+        <button type="button" class="task-modal-close" id="html-replace-modal-close" aria-label="Close modal">&times;</button>
+      </div>
+      <form class="task-modal-form" id="html-replace-form">
+        <div class="modal-form-group">
+          <label class="modal-form-label" for="html-replace-title">Page Title</label>
+          <input type="text" class="modal-form-input" id="html-replace-title" required maxlength="140" />
+        </div>
+        <div class="modal-form-group">
+          <label class="modal-form-label" for="html-replace-excerpt">Short Description</label>
+          <input type="text" class="modal-form-input" id="html-replace-excerpt" maxlength="200" />
+        </div>
+        <div class="modal-form-group">
+          <label class="modal-form-label">Replace HTML File <span style="font-weight: 400; opacity: 0.7;">(optional — leave empty to keep current HTML)</span></label>
+          <label class="html-dropzone" id="html-replace-dropzone" for="html-replace-file-input">
+            <input type="file" id="html-replace-file-input" accept=".html,.htm,text/html" hidden />
+            <div class="html-dropzone-icon"><i class="fi fi-rr-file-code"></i></div>
+            <div class="html-dropzone-title">Drop a new .html file here</div>
+            <div class="html-dropzone-sub">or click to browse</div>
+          </label>
+          <div class="html-file-pill view-hidden" id="html-replace-file-pill">
+            <i class="fi fi-rr-check-circle"></i>
+            <span class="html-file-pill-name" id="html-replace-file-name"></span>
+            <span class="html-file-pill-size" id="html-replace-file-size"></span>
+            <button type="button" class="html-file-pill-clear" id="html-replace-file-clear" title="Clear">&times;</button>
+          </div>
+        </div>
+        <div class="task-modal-actions">
+          <button type="button" class="task-btn-cancel" id="html-replace-cancel">Cancel</button>
+          <button type="submit" class="task-btn-save" id="html-replace-submit">
+            <span id="html-replace-submit-text">Save Changes</span>
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
 
   <!-- Submissions Drawer (Teacher Only) -->
   <aside class="submissions-drawer view-hidden" id="submissions-drawer" aria-label="Student Submissions">
@@ -554,6 +640,6 @@
   <script src="libs/blocknote-react.bundle.js?v=11"></script>
 
   <!-- BlockNote Standalone Editor Controller -->
-  <script src="editor.js?v=32"></script>
+  <script src="editor.js?v=34"></script>
 </body>
 </html>

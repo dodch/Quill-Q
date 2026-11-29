@@ -139,9 +139,19 @@ service cloud.firestore {
 
     // Unified Subject Documents & Lesson Notes (Class isolated):
     match /subjects/{subjectId}/documents/{docId} {
+      function isHtmlPagePayload(data) {
+        return ('renderMode' in data && data.renderMode == "html_page") ||
+               ('htmlContent' in data) ||
+               ('htmlUrl' in data);
+      }
+
       allow read: if isApprovedUser() && canAccessSubject(subjectId);
-      allow create: if isApprovedUser() && canAccessSubject(subjectId) && request.resource.data.authorId == request.auth.uid;
-      allow update: if isApprovedUser() && canAccessSubject(subjectId) && (resource.data.authorId == request.auth.uid || isSuperAdmin());
+      allow create: if isApprovedUser() && canAccessSubject(subjectId) &&
+        request.resource.data.authorId == request.auth.uid &&
+        (!isHtmlPagePayload(request.resource.data) || isTeacherOrAdmin());
+      allow update: if isApprovedUser() && canAccessSubject(subjectId) &&
+        (resource.data.authorId == request.auth.uid || isSuperAdmin()) &&
+        (!isHtmlPagePayload(request.resource.data) || isTeacherOrAdmin());
       allow delete: if isApprovedUser() && canAccessSubject(subjectId) && (resource.data.authorId == request.auth.uid || isSuperAdmin());
 
       match /submissions/{studentId} {
