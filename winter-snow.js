@@ -57,6 +57,10 @@
     "body.editor-page .a4-rail-track"
   ].join(",");
   const driftState = new WeakMap();
+  const mountedDrifts = new Set();
+  let driftStyleEl = null;
+  let lastDriftDark = null;
+  let themeObserver = null;
   let cachedSurfaces = [];
   let lastSurfaceScan = 0;
 
@@ -117,6 +121,27 @@
     };
   }
 
+  function ensureDriftStyle() {
+    if (driftStyleEl) return;
+    driftStyleEl = document.createElement("style");
+    driftStyleEl.id = "quill-card-drift-style";
+    driftStyleEl.textContent = `
+      .quill-card-drift-canvas {
+        position: absolute;
+        pointer-events: none;
+        z-index: 8;
+        display: none;
+      }
+      html.winter-snow-active .quill-card-drift-canvas {
+        display: block;
+      }
+      @media print {
+        .quill-card-drift-canvas { display: none !important; }
+      }
+    `;
+    document.head.appendChild(driftStyleEl);
+  }
+
   function getOrCreateDrift(el, rectWidth) {
     let state = driftState.get(el);
     const bins = Math.max(24, Math.min(72, Math.round(rectWidth / 6)));
@@ -130,13 +155,26 @@
         const taper = Math.pow(edge, 0.55);
         // Multi-frequency organic snow mound
         const wave =
-          0.52 +
+          0.54 +
           0.22 * Math.sin(u * Math.PI * 3.1 + seed) +
           0.16 * Math.sin(u * Math.PI * 6.7 + seed * 1.7) +
           0.10 * Math.cos(u * Math.PI * 11.3 + seed * 0.6);
-        heights[i] = Math.max(0, taper * (3.2 + wave * 2.8));
+        heights[i] = Math.max(0, taper * (4.2 + wave * 3.8));
       }
-      state = { bins, heights };
+      state = {
+        bins,
+        heights,
+        canvas: state ? state.canvas : null,
+        g: state ? state.g : null,
+        host: state ? state.host : null,
+        external: state ? state.external : false,
+        lastW: 0,
+        lastH: 0,
+        lastTop: null,
+        lastLeft: null,
+        lastDark: null,
+        dirty: true
+      };
       driftState.set(el, state);
     }
     return state;
@@ -145,7 +183,7 @@
   function depositSnow(state, u) {
     const { bins, heights } = state;
     const center = Math.round(u * (bins - 1));
-    const maxH = 9.5;
+    const maxH = 11.5;
     for (let dx = -3; dx <= 3; dx++) {
       const idx = center + dx;
       if (idx <= 1 || idx >= bins - 2) continue;
@@ -153,26 +191,237 @@
       const edge = Math.sin((idx / (bins - 1)) * Math.PI);
       heights[idx] = Math.min(maxH * Math.pow(edge, 0.4), heights[idx] + 0.35 * falloff);
     }
+    state.dirty = true;
+  }
+
+  function renderCardDrift(el, boxWidth, boxHeight, dark) {
+    if (isMobileEditor()) return;
+    ensureDriftStyle();
+    const inset = Math.min(16, boxWidth * 0.12);
+    const driftWidth = Math.max(12, boxWidth - inset * 2);
+    const state = getOrCreateDrift(el, driftWidth);
+    const padTop = 15;
+
+    const cs = window.getComputedStyle(el);
+    const borderTop = parseFloat(cs.borderTopWidth) || 0;
+    const borderLeft = parseFloat(cs.borderLeftWidth) || 0;
+    const containsPaint =
+      cs.contentVisibility === "auto" ||
+      cs.contentVisibility === "hidden" ||
+      (cs.contain && /(paint|strict|content)/.test(cs.contain));
+    const clips =
+      containsPaint ||
+      cs.overflow === "hidden" ||
+      cs.overflowY === "hidden" ||
+      cs.overflow === "clip" ||
+      cs.overflowY === "clip" ||
+      cs.overflowY === "auto" ||
+      cs.overflowY === "scroll";
+
+    const desiredExternal = clips && el.parentNode && el.parentNode !== document.body;
+    const desiredHost = desiredExternal ? el.parentNode : el;
+
+    if (!state.canvas || state.host !== desiredHost || !desiredHost.contains(state.canvas)) {
+      if (state.canvas && state.canvas.parentNode) {
+        state.canvas.parentNode.removeChild(state.canvas);
+      }
+      const hostCs = window.getComputedStyle(desiredHost);
+      if (hostCs.position === "static") {
+        desiredHost.style.position = "relative";
+      }
+      const c = document.createElement("canvas");
+      c.className = "quill-card-drift-canvas";
+      c.setAttribute("aria-hidden", "true");
+      desiredHost.appendChild(c);
+      state.canvas = c;
+      state.g = c.getContext("2d");
+      state.host = desiredHost;
+      state.external = desiredExternal;
+      state.lastTop = null;
+      state.lastLeft = null;
+      state.dirty = true;
+      mountedDrifts.add(el);
+    }
+
+    const cw = Math.round(boxWidth);
+    const ch = Math.round(Math.min(56 + padTop, boxHeight + padTop));
+
+    // Align strictly to the card's outer top/left border using host rect (zero clipping, zero scroll lag)
+    const c = state.canvas;
+    let posTop;
+    let posLeft;
+    if (state.external) {
+      const er = el.getBoundingClientRect();
+      const hr = desiredHost.getBoundingClientRect();
+      posTop = Math.round(er.top - hr.top - padTop);
+      posLeft = Math.round(er.left - hr.left);
+    } else {
+      posTop = -(padTop + borderTop);
+      posLeft = -borderLeft;
+    }
+    if (state.lastTop !== posTop) {
+      c.style.top = posTop + "px";
+      state.lastTop = posTop;
+    }
+    if (state.lastLeft !== posLeft) {
+      c.style.left = posLeft + "px";
+      state.lastLeft = posLeft;
+    }
+    c.style.width = cw + "px";
+
+    if (!state.dirty && state.lastW === cw && state.lastH === ch && state.lastDark === dark) {
+      return;
+    }
+
+    state.lastW = cw;
+    state.lastH = ch;
+    state.lastDark = dark;
+    state.dirty = false;
+
+    const g = state.g;
+    if (!g || cw < 10 || ch < 10) return;
+
+    c.width = cw;
+    c.height = ch;
+    c.style.height = ch + "px";
+    g.clearRect(0, 0, cw, ch);
+
+    const { bins, heights } = state;
+    const step = driftWidth / (bins - 1);
+    const baseTop = padTop + 1;
+    const boxTop = padTop;
+
+    // Snow pile resting cleanly ON TOP of the card's top border
+    g.save();
+    g.beginPath();
+    g.moveTo(inset, baseTop + 1.5);
+    for (let i = 0; i < bins; i++) {
+      const px = inset + i * step;
+      const py = Math.max(0.5, baseTop - heights[i]);
+      if (i === 0) {
+        g.lineTo(px, py);
+      } else {
+        const prevX = inset + (i - 1) * step;
+        const prevY = Math.max(0.5, baseTop - heights[i - 1]);
+        const midX = (prevX + px) * 0.5;
+        const midY = (prevY + py) * 0.5;
+        g.quadraticCurveTo(prevX, prevY, midX, midY);
+      }
+    }
+    g.lineTo(cw - inset, baseTop + 1.5);
+    g.closePath();
+
+    const grad = g.createLinearGradient(0, Math.max(0, baseTop - 10), 0, baseTop + 2);
+    if (dark) {
+      grad.addColorStop(0, "rgba(244, 249, 255, 0.96)");
+      grad.addColorStop(0.55, "rgba(218, 232, 248, 0.91)");
+      grad.addColorStop(1, "rgba(182, 205, 232, 0.8)");
+    } else {
+      grad.addColorStop(0, "rgba(255, 255, 255, 0.98)");
+      grad.addColorStop(0.65, "rgba(242, 248, 255, 0.94)");
+      grad.addColorStop(1, "rgba(214, 229, 245, 0.86)");
+    }
+    g.fillStyle = grad;
+    g.fill();
+
+    // Delicate icy top rim
+    g.strokeStyle = dark ? "rgba(255, 255, 255, 0.42)" : "rgba(186, 208, 232, 0.62)";
+    g.lineWidth = 0.85;
+    g.stroke();
+
+    // Subtle crisp frost glints along the crest
+    for (let k = 2; k < bins - 2; k += 8) {
+      const sx = inset + k * step;
+      const sy = Math.max(1, baseTop - heights[k] + 0.6);
+      g.fillStyle = dark ? "rgba(255, 255, 255, 0.68)" : "rgba(255, 255, 255, 0.82)";
+      g.beginPath();
+      g.arc(sx, sy, 1.0, 0, Math.PI * 2);
+      g.fill();
+    }
+
+    // Realistic windowpane corner frost strictly clipped INSIDE the card's rounded corners
+    const frostSpan = Math.min(44, cw * 0.24);
+    if (frostSpan >= 18 && boxHeight >= 40) {
+      const rad = Math.min(16, boxHeight * 0.35);
+      g.save();
+      g.beginPath();
+      if (typeof g.roundRect === "function") {
+        g.roundRect(0, boxTop, cw, boxHeight, rad);
+      } else {
+        g.rect(0, boxTop, cw, boxHeight);
+      }
+      g.clip();
+
+      const corners = [
+        { x: 0, y: boxTop, dir: 1 },
+        { x: cw, y: boxTop, dir: -1 }
+      ];
+      for (let ci = 0; ci < corners.length; ci++) {
+        const cn = corners[ci];
+        g.strokeStyle = dark ? "rgba(220, 238, 255, 0.2)" : "rgba(148, 184, 222, 0.25)";
+        g.lineWidth = 0.65;
+        g.beginPath();
+        const rays = [
+          { ax: 0.95, ay: 0.14, len: 1.0 },
+          { ax: 0.82, ay: 0.36, len: 0.88 },
+          { ax: 0.62, ay: 0.58, len: 0.78 },
+          { ax: 0.36, ay: 0.80, len: 0.65 },
+          { ax: 0.14, ay: 0.94, len: 0.55 }
+        ];
+        for (let j = 0; j < rays.length; j++) {
+          const ry = rays[j];
+          const ex = cn.x + cn.dir * frostSpan * ry.ax * ry.len;
+          const ey = cn.y + frostSpan * ry.ay * ry.len;
+          g.moveTo(cn.x + cn.dir * 2, cn.y + 2);
+          g.lineTo(ex, ey);
+          const bx = cn.x + cn.dir * frostSpan * ry.ax * ry.len * 0.55;
+          const by = cn.y + frostSpan * ry.ay * ry.len * 0.55;
+          g.moveTo(bx, by);
+          g.lineTo(bx + cn.dir * 5, by - 2);
+          g.moveTo(bx, by);
+          g.lineTo(bx + cn.dir * 1, by + 5);
+        }
+        g.stroke();
+
+        g.fillStyle = dark ? "rgba(232, 244, 255, 0.28)" : "rgba(160, 194, 228, 0.3)";
+        for (let p = 0; p < 12; p++) {
+          const t1 = ((p * 17 + ci * 7) % 11) / 11;
+          const t2 = ((p * 23 + ci * 5) % 13) / 13;
+          const px = cn.x + cn.dir * (4 + t1 * t1 * frostSpan * 0.85);
+          const py = cn.y + (4 + t2 * t2 * frostSpan * 0.78);
+          g.fillRect(px, py, 1.1, 1.1);
+        }
+      }
+      g.restore();
+    }
+    g.restore();
   }
 
   function scanSurfaces(now) {
-    if (now - lastSurfaceScan < 800) return;
+    if (now - lastSurfaceScan < 400) return;
     lastSurfaceScan = now;
     updateSnowmanVisibility();
     updateHolidayDecorVisibility();
+    const dark = isDarkTheme();
+    if (lastDriftDark !== dark) {
+      lastDriftDark = dark;
+      mountedDrifts.forEach((el) => {
+        const st = driftState.get(el);
+        if (st) st.dirty = true;
+      });
+    }
     const nodes = document.querySelectorAll(surfaceSelector);
     const list = [];
     nodes.forEach((el) => {
       if (el.offsetParent === null) return;
       const r = el.getBoundingClientRect();
       if (r.width < 36 || r.height < 30) return;
-      if (document.body && document.body.classList.contains("editor-page") && width <= 768) return;
+      if (isMobileEditor()) return;
+      renderCardDrift(el, r.width, r.height, dark);
       if (r.top < 54 || r.top > height + 20) return;
       const inset = Math.min(16, r.width * 0.12);
       list.push({
         el,
-        boxLeft: r.left,
-        boxTop: r.top,
         boxWidth: r.width,
         boxHeight: r.height,
         left: r.left + inset,
@@ -184,123 +433,13 @@
     cachedSurfaces = list;
   }
 
-  function drawDrifts(dark) {
+  function redrawDirtyDrifts(dark) {
     for (let s = 0; s < cachedSurfaces.length; s++) {
       const surf = cachedSurfaces[s];
-      const state = getOrCreateDrift(surf.el, surf.width);
-      const { bins, heights } = state;
-      const step = surf.width / (bins - 1);
-
-      ctx.save();
-      ctx.beginPath();
-      ctx.moveTo(surf.left, surf.top + 1.5);
-      for (let i = 0; i < bins; i++) {
-        const px = surf.left + i * step;
-        const py = surf.top - heights[i];
-        if (i === 0) {
-          ctx.lineTo(px, py);
-        } else {
-          const prevX = surf.left + (i - 1) * step;
-          const prevY = surf.top - heights[i - 1];
-          const midX = (prevX + px) * 0.5;
-          const midY = (prevY + py) * 0.5;
-          ctx.quadraticCurveTo(prevX, prevY, midX, midY);
-        }
+      const st = driftState.get(surf.el);
+      if (st && st.dirty) {
+        renderCardDrift(surf.el, surf.boxWidth, surf.boxHeight, dark);
       }
-      ctx.lineTo(surf.right, surf.top + 1.5);
-      ctx.closePath();
-
-      const grad = ctx.createLinearGradient(0, surf.top - 9, 0, surf.top + 2);
-      if (dark) {
-        grad.addColorStop(0, "rgba(244, 249, 255, 0.95)");
-        grad.addColorStop(0.55, "rgba(218, 232, 248, 0.9)");
-        grad.addColorStop(1, "rgba(182, 205, 232, 0.78)");
-      } else {
-        grad.addColorStop(0, "rgba(255, 255, 255, 0.98)");
-        grad.addColorStop(0.65, "rgba(242, 248, 255, 0.94)");
-        grad.addColorStop(1, "rgba(214, 229, 245, 0.85)");
-      }
-      ctx.fillStyle = grad;
-      ctx.fill();
-
-      // Delicate icy top rim + subtle frost glints
-      ctx.strokeStyle = dark ? "rgba(255, 255, 255, 0.42)" : "rgba(186, 208, 232, 0.6)";
-      ctx.lineWidth = 0.85;
-      ctx.stroke();
-
-      for (let k = 2; k < bins - 2; k += 7) {
-        const shimmer = Math.sin(time * 2.2 + k * 1.9 + s * 3.1);
-        if (shimmer > 0.72) {
-          const sx = surf.left + k * step;
-          const sy = surf.top - heights[k] + 0.5;
-          ctx.fillStyle = dark
-            ? `rgba(255, 255, 255, ${((shimmer - 0.72) * 3.2).toFixed(2)})`
-            : `rgba(255, 255, 255, ${((shimmer - 0.72) * 2.8).toFixed(2)})`;
-          ctx.beginPath();
-          ctx.arc(sx, sy, 1.15, 0, Math.PI * 2);
-          ctx.fill();
-        }
-      }
-
-      // Realistic windowpane corner frost strictly clipped INSIDE the card's rounded corners
-      const frostSpan = Math.min(44, surf.boxWidth * 0.24);
-      if (frostSpan >= 18 && surf.boxHeight >= 40) {
-        const rad = Math.min(16, surf.boxHeight * 0.35);
-        ctx.save();
-        ctx.beginPath();
-        if (typeof ctx.roundRect === "function") {
-          ctx.roundRect(surf.boxLeft, surf.boxTop, surf.boxWidth, surf.boxHeight, rad);
-        } else {
-          ctx.rect(surf.boxLeft, surf.boxTop, surf.boxWidth, surf.boxHeight);
-        }
-        ctx.clip();
-
-        const corners = [
-          { x: surf.boxLeft, y: surf.boxTop, dir: 1 },
-          { x: surf.boxLeft + surf.boxWidth, y: surf.boxTop, dir: -1 }
-        ];
-        for (let c = 0; c < corners.length; c++) {
-          const cn = corners[c];
-          // Crisp, fine frost-crystal needles hugging the inner corner (no circular halo)
-          ctx.strokeStyle = dark ? "rgba(220, 238, 255, 0.2)" : "rgba(148, 184, 222, 0.25)";
-          ctx.lineWidth = 0.65;
-          ctx.beginPath();
-          const rays = [
-            { ax: 0.95, ay: 0.14, len: 1.0 },
-            { ax: 0.82, ay: 0.36, len: 0.88 },
-            { ax: 0.62, ay: 0.58, len: 0.78 },
-            { ax: 0.36, ay: 0.80, len: 0.65 },
-            { ax: 0.14, ay: 0.94, len: 0.55 }
-          ];
-          for (let j = 0; j < rays.length; j++) {
-            const ry = rays[j];
-            const ex = cn.x + cn.dir * frostSpan * ry.ax * ry.len;
-            const ey = cn.y + frostSpan * ry.ay * ry.len;
-            ctx.moveTo(cn.x + cn.dir * 2, cn.y + 2);
-            ctx.lineTo(ex, ey);
-            // Tiny crystalline side-spurs
-            const bx = cn.x + cn.dir * frostSpan * ry.ax * ry.len * 0.55;
-            const by = cn.y + frostSpan * ry.ay * ry.len * 0.55;
-            ctx.moveTo(bx, by);
-            ctx.lineTo(bx + cn.dir * 5, by - 2);
-            ctx.moveTo(bx, by);
-            ctx.lineTo(bx + cn.dir * 1, by + 5);
-          }
-          ctx.stroke();
-
-          // Fine icy rime speckles tucked inside the corner
-          ctx.fillStyle = dark ? "rgba(232, 244, 255, 0.28)" : "rgba(160, 194, 228, 0.3)";
-          for (let p = 0; p < 12; p++) {
-            const t1 = ((p * 17 + c * 7) % 11) / 11;
-            const t2 = ((p * 23 + c * 5) % 13) / 13;
-            const px = cn.x + cn.dir * (4 + t1 * t1 * frostSpan * 0.85);
-            const py = cn.y + (4 + t2 * t2 * frostSpan * 0.78);
-            ctx.fillRect(px, py, 1.1, 1.1);
-          }
-        }
-        ctx.restore();
-      }
-      ctx.restore();
     }
   }
 
@@ -764,10 +903,6 @@
     scanSurfaces(ts);
     ctx.clearRect(0, 0, width, height);
 
-    if (cachedSurfaces.length > 0) {
-      drawDrifts(dark);
-    }
-
     for (let i = 0; i < flakes.length; i++) {
       const f = flakes[i];
       f.phase += f.swayFreq * stepScale;
@@ -824,6 +959,7 @@
     pointerVx *= 0.82;
     pointerVy *= 0.82;
     ctx.globalAlpha = 1;
+    redrawDirtyDrifts(dark);
 
     rafId = window.requestAnimationFrame(tick);
   }
@@ -1097,6 +1233,21 @@
         rafId = window.requestAnimationFrame(tick);
       }
     });
+    if (!themeObserver && typeof MutationObserver !== "undefined") {
+      themeObserver = new MutationObserver(() => {
+        const dark = isDarkTheme();
+        lastDriftDark = dark;
+        mountedDrifts.forEach((el) => {
+          const st = driftState.get(el);
+          if (st) st.dirty = true;
+        });
+        redrawDirtyDrifts(dark);
+      });
+      themeObserver.observe(document.documentElement, { attributes: true, attributeFilter: ["data-doc-theme"] });
+      if (document.body) {
+        themeObserver.observe(document.body, { attributes: true, attributeFilter: ["data-doc-theme"] });
+      }
+    }
     if (isEnabled) startSnow();
     mountBackgroundMusic();
   }
