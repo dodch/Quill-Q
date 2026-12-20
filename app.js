@@ -3745,6 +3745,49 @@ function initHomeworksManager() {
     });
   }
 
+  // Mobile-only Homeworks FAB & compact menu
+  const fabWrap = document.getElementById("hw-mobile-fab-wrap");
+  const fabBtn = document.getElementById("btn-hw-mobile-fab");
+  const fabAddHw = document.getElementById("btn-fab-add-hw");
+  const fabAddRem = document.getElementById("btn-fab-add-rem");
+
+  const closeFabMenu = () => {
+    if (!fabWrap || !fabBtn) return;
+    fabWrap.classList.remove("is-open");
+    fabBtn.setAttribute("aria-expanded", "false");
+  };
+
+  if (fabBtn && fabWrap) {
+    fabBtn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      const willOpen = !fabWrap.classList.contains("is-open");
+      fabWrap.classList.toggle("is-open", willOpen);
+      fabBtn.setAttribute("aria-expanded", willOpen ? "true" : "false");
+    });
+    document.addEventListener("click", (e) => {
+      if (fabWrap.classList.contains("is-open") && !fabWrap.contains(e.target)) {
+        closeFabMenu();
+      }
+    });
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") closeFabMenu();
+    });
+  }
+  if (fabAddHw) {
+    fabAddHw.addEventListener("click", (e) => {
+      e.preventDefault();
+      closeFabMenu();
+      openModal("homework");
+    });
+  }
+  if (fabAddRem) {
+    fabAddRem.addEventListener("click", (e) => {
+      e.preventDefault();
+      closeFabMenu();
+      openModal("reminder");
+    });
+  }
+
   if (modalClose) modalClose.addEventListener("click", closeModal);
   if (modalCancel) modalCancel.addEventListener("click", closeModal);
   if (modal) {

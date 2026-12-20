@@ -417,6 +417,16 @@
       const r = el.getBoundingClientRect();
       if (r.width < 36 || r.height < 30) return;
       if (isMobileEditor()) return;
+      // Skip flat snowdrifts on circular FAB buttons (e.g. mobile + Create button on subject.html)
+      if (el.id === "btn-create-document" && Math.abs(r.width - r.height) < 8) {
+        const old = driftState.get(el);
+        if (old && old.canvas && old.canvas.parentNode) {
+          old.canvas.parentNode.removeChild(old.canvas);
+          old.canvas = null;
+          mountedDrifts.delete(el);
+        }
+        return;
+      }
       renderCardDrift(el, r.width, r.height, dark);
       if (r.top < 54 || r.top > height + 20) return;
       const inset = Math.min(16, r.width * 0.12);

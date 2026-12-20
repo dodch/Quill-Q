@@ -14692,6 +14692,154 @@ body[data-doc-theme="dark"] .home-quick-badge {
   opacity: 1;
 }
 
+/* Mobile Homeworks Floating Action Button (replaces big Quick Actions box on <= 900px) */
+.hw-mobile-fab-wrap {
+  display: none;
+}
+
+@media (max-width: 900px) {
+  #homeworks-side-wrap {
+    display: none !important;
+  }
+
+  .hw-mobile-fab-wrap {
+    display: none;
+    position: fixed;
+    right: 20px;
+    bottom: 24px;
+    z-index: 95;
+  }
+
+  body:has(#homeworks-side-wrap:not(.view-hidden)) .hw-mobile-fab-wrap {
+    display: block !important;
+  }
+
+  .hw-mobile-fab-btn {
+    width: 56px;
+    height: 56px;
+    border-radius: 50%;
+    border: 1px solid #cf6038;
+    background: #d96b43;
+    color: #ffffff;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0;
+    cursor: pointer;
+    box-shadow: 0 8px 22px rgba(217, 107, 67, 0.36), 0 2px 6px rgba(0, 0, 0, 0.16);
+    transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1), background-color 0.18s ease, box-shadow 0.2s ease;
+  }
+
+  .hw-mobile-fab-btn:hover {
+    background: #cf6038;
+  }
+
+  .hw-mobile-fab-btn:active {
+    transform: scale(0.94);
+  }
+
+  .hw-mobile-fab-wrap.is-open .hw-mobile-fab-btn svg {
+    transform: rotate(45deg);
+  }
+
+  .hw-mobile-fab-btn svg {
+    transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .hw-mobile-fab-menu {
+    position: absolute;
+    right: 0;
+    bottom: 66px;
+    min-width: 192px;
+    padding: 6px;
+    border-radius: 14px;
+    background: #fdfcf8;
+    border: 1px solid #e2dcd0;
+    box-shadow: 0 14px 34px rgba(24, 20, 14, 0.16), 0 2px 8px rgba(24, 20, 14, 0.06);
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    opacity: 0;
+    transform: translateY(8px) scale(0.96);
+    transform-origin: bottom right;
+    pointer-events: none;
+    transition: opacity 0.18s ease, transform 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .hw-mobile-fab-wrap.is-open .hw-mobile-fab-menu {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+    pointer-events: auto;
+  }
+
+  .hw-fab-menu-item {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    width: 100%;
+    padding: 10px 12px;
+    border: none;
+    border-radius: 10px;
+    background: transparent;
+    color: #1f1d1a;
+    font-family: "Inter", system-ui, sans-serif;
+    font-size: 13.5px;
+    font-weight: 600;
+    text-align: left;
+    cursor: pointer;
+    transition: background-color 0.15s ease;
+  }
+
+  .hw-fab-menu-item:hover {
+    background: rgba(28, 25, 23, 0.06);
+  }
+
+  .hw-fab-menu-icon {
+    width: 28px;
+    height: 28px;
+    border-radius: 8px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: #f0ebe0;
+    color: #4f483f;
+    flex-shrink: 0;
+  }
+
+  .hw-fab-menu-item.is-primary .hw-fab-menu-icon {
+    background: rgba(217, 107, 67, 0.14);
+    color: #d96b43;
+  }
+
+  body[data-doc-theme="dark"] .hw-mobile-fab-menu {
+    background: #22201d;
+    border-color: #36322b;
+    box-shadow: 0 16px 38px rgba(0, 0, 0, 0.48);
+  }
+
+  body[data-doc-theme="dark"] .hw-fab-menu-item {
+    color: #f0ece3;
+  }
+
+  body[data-doc-theme="dark"] .hw-fab-menu-item:hover {
+    background: rgba(255, 255, 255, 0.06);
+  }
+
+  body[data-doc-theme="dark"] .hw-fab-menu-icon {
+    background: #2e2b26;
+    color: #c7bfb2;
+  }
+
+  body[data-doc-theme="dark"] .hw-fab-menu-item.is-primary .hw-fab-menu-icon {
+    background: rgba(217, 107, 67, 0.2);
+    color: #f0926c;
+  }
+
+  #view-homeworks {
+    padding-bottom: 84px;
+  }
+}
+
 /* 10. Minimalist Subjects View (No icons, soft pastel colors, clean Quick Notes) */
 #view-subjects .subjects-view-header {
   margin-bottom: 20px !important;
