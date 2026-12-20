@@ -42,11 +42,8 @@
     ".home-quick-card",
     "#sticky-homework-note.sticky-home-view",
     "#view-chat .chat-input-wrapper",
-    "#view-subjects .bento-subject-card:nth-child(1)",
-    "#view-subjects .bento-subject-card:nth-child(3)",
-    "#view-subjects .bento-subject-card:nth-child(4)",
-    "body.subject-hub-page .doc-card:nth-child(1)",
-    "body.subject-hub-page .doc-card:nth-child(3)",
+    "#view-subjects .bento-subject-card",
+    "body.subject-hub-page .doc-card",
     "body.subject-hub-page #btn-create-document",
     "#homeworks-side-wrap .hw-side-card",
     "#view-homeworks .hw-task-card",
@@ -397,6 +394,15 @@
     g.restore();
   }
 
+  function removeCardDrift(el) {
+    const old = driftState.get(el);
+    if (old && old.canvas && old.canvas.parentNode) {
+      old.canvas.parentNode.removeChild(old.canvas);
+      old.canvas = null;
+      mountedDrifts.delete(el);
+    }
+  }
+
   function scanSurfaces(now) {
     if (now - lastSurfaceScan < 400) return;
     lastSurfaceScan = now;
@@ -411,7 +417,7 @@
       });
     }
     const nodes = document.querySelectorAll(surfaceSelector);
-    const list = [];
+    const candidates = [];
     nodes.forEach((el) => {
       if (el.offsetParent === null) return;
       const r = el.getBoundingClientRect();
@@ -419,16 +425,44 @@
       if (isMobileEditor()) return;
       // Skip flat snowdrifts on circular FAB buttons (e.g. mobile + Create button on subject.html)
       if (el.id === "btn-create-document" && Math.abs(r.width - r.height) < 8) {
-        const old = driftState.get(el);
-        if (old && old.canvas && old.canvas.parentNode) {
-          old.canvas.parentNode.removeChild(old.canvas);
-          old.canvas = null;
-          mountedDrifts.delete(el);
-        }
+        removeCardDrift(el);
         return;
       }
+      candidates.push({ el, r });
+    });
+
+    const list = [];
+    for (let i = 0; i < candidates.length; i++) {
+      const { el, r } = candidates[i];
+      // Realism check: if ANY visible sibling element in the same container sits directly
+      // above this card (even if it has no snow itself, e.g. Poetry above Writing),
+      // it shelters this card from falling snow so skip its snow pile.
+      let sheltered = false;
+      const parent = el.parentNode;
+      if (parent && parent.children) {
+        const siblings = parent.children;
+        for (let j = 0; j < siblings.length; j++) {
+          const sib = siblings[j];
+          if (sib === el || sib.classList.contains("quill-card-drift-canvas")) continue;
+          if (sib.offsetParent === null) continue;
+          const or = sib.getBoundingClientRect();
+          if (or.width < 24 || or.height < 24) continue;
+          const vertGap = r.top - or.bottom;
+          if (vertGap < -8 || vertGap > 72) continue;
+          const overlapX = Math.min(r.right, or.right) - Math.max(r.left, or.left);
+          if (overlapX > Math.min(r.width, or.width) * 0.35) {
+            sheltered = true;
+            break;
+          }
+        }
+      }
+      if (sheltered) {
+        removeCardDrift(el);
+        continue;
+      }
+
       renderCardDrift(el, r.width, r.height, dark);
-      if (r.top < 54 || r.top > height + 20) return;
+      if (r.top < 54 || r.top > height + 20) continue;
       const inset = Math.min(16, r.width * 0.12);
       list.push({
         el,
@@ -439,7 +473,7 @@
         top: r.top + 1,
         width: r.width - inset * 2
       });
-    });
+    }
     cachedSurfaces = list;
   }
 
