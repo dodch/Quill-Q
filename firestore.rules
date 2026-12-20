@@ -98,6 +98,98 @@ service cloud.firestore {
       match /fcmTokens/{tokenId} {
         allow read, write: if isAuthenticated() && (request.auth.uid == userId || isSuperAdmin());
       }
+
+      // Mochi the Kitten — account-synced pet progress with anti-cheat rules
+      match /pet/{petId} {
+        function validPetKeys(data) {
+          return data.keys().hasOnly([
+            'treats', 'studyMs', 'totalStudyMs', 'fed',
+            'fullness', 'fullnessAt', 'day', 'todayTreats',
+            'chonk', 'chonkAt', 'hasBed', 'bedStudyMs',
+            'coldStartAt', 'updatedAt'
+          ]) && data.keys().hasAll([
+            'treats', 'studyMs', 'totalStudyMs', 'fed',
+            'fullness', 'fullnessAt', 'day', 'todayTreats',
+            'chonk', 'chonkAt', 'hasBed', 'bedStudyMs',
+            'coldStartAt', 'updatedAt'
+          ]);
+        }
+
+        function validPetTypes(data) {
+          return data.treats is int && data.treats >= 0 && data.treats <= 99 &&
+                 data.studyMs is int && data.studyMs >= 0 && data.studyMs <= 600000 &&
+                 data.totalStudyMs is int && data.totalStudyMs >= 0 &&
+                 data.fed is int && data.fed >= 0 &&
+                 data.fullness is number && data.fullness >= 0 && data.fullness <= 100 &&
+                 data.fullnessAt is int && data.fullnessAt >= 0 &&
+                 data.day is string && data.day.size() >= 8 && data.day.size() <= 12 &&
+                 data.todayTreats is int && data.todayTreats >= 0 && data.todayTreats <= 8 &&
+                 data.chonk is int && data.chonk >= 0 && data.chonk <= 8 &&
+                 data.chonkAt is int && data.chonkAt >= 0 &&
+                 data.hasBed is bool &&
+                 data.bedStudyMs is int && data.bedStudyMs >= 0 && data.bedStudyMs <= 1800000 &&
+                 data.coldStartAt is int && data.coldStartAt >= 0 &&
+                 data.updatedAt == request.time;
+        }
+
+        function validPetUpdate(prev, next) {
+          let elapsedMs = request.time.toMillis() - prev.updatedAt.toMillis();
+          let maxMs = (elapsedMs > 0 ? elapsedMs : 0) + 15000;
+          let studyDelta = next.totalStudyMs - prev.totalStudyMs;
+          let bedDelta = next.bedStudyMs - prev.bedStudyMs;
+          let fedDelta = next.fed - prev.fed;
+          let treatDelta = next.treats - prev.treats;
+          let maxNewTreats = int((prev.studyMs + studyDelta) / 600000);
+          return
+            // Monotonic real-time bounded study progress
+            studyDelta >= 0 && studyDelta <= maxMs &&
+            bedDelta >= 0 && bedDelta <= maxMs &&
+            // Cannot unlock red socks without completing 30 min (1,800,000 ms) or revert it
+            (next.hasBed == prev.hasBed || (prev.hasBed == false && next.hasBed == true && next.bedStudyMs >= 1800000)) &&
+            // Feeding & treat conservation: cannot mint free treats or fake feeds
+            fedDelta >= 0 &&
+            treatDelta <= maxNewTreats &&
+            (fedDelta + treatDelta) <= maxNewTreats &&
+            // Daily treat cap integrity
+            (next.day == prev.day
+              ? (next.todayTreats >= prev.todayTreats && next.todayTreats <= prev.todayTreats + maxNewTreats)
+              : (next.todayTreats <= maxNewTreats)) &&
+            // Fullness & chonk can only rise when actually feeding
+            next.fullness <= prev.fullness + (fedDelta * 40) + 0.01 &&
+            next.chonk <= prev.chonk + fedDelta &&
+            // Cold timer cannot be cleared or pushed into the future
+            next.coldStartAt <= request.time.toMillis() + 15000 &&
+            (prev.coldStartAt == 0
+              ? (next.coldStartAt == 0 || next.fed >= 1)
+              : (next.coldStartAt == prev.coldStartAt)) &&
+            next.fullnessAt <= request.time.toMillis() + 15000 &&
+            next.chonkAt <= request.time.toMillis() + 15000;
+        }
+
+        allow read: if isAuthenticated() && (request.auth.uid == userId || isSuperAdmin() || isTeacherOrAdmin());
+        allow create: if isSuperAdmin() || (
+          isApprovedUser() && request.auth.uid == userId && petId == "mochi" &&
+          validPetKeys(request.resource.data) &&
+          validPetTypes(request.resource.data) &&
+          request.resource.data.treats == 0 &&
+          request.resource.data.studyMs == 0 &&
+          request.resource.data.totalStudyMs == 0 &&
+          request.resource.data.fed == 0 &&
+          request.resource.data.todayTreats == 0 &&
+          request.resource.data.chonk == 0 &&
+          request.resource.data.hasBed == false &&
+          request.resource.data.bedStudyMs == 0 &&
+          request.resource.data.coldStartAt == 0 &&
+          request.resource.data.fullness <= 70
+        );
+        allow update: if isSuperAdmin() || (
+          isApprovedUser() && request.auth.uid == userId && petId == "mochi" &&
+          validPetKeys(request.resource.data) &&
+          validPetTypes(request.resource.data) &&
+          validPetUpdate(resource.data, request.resource.data)
+        );
+        allow delete: if isSuperAdmin();
+      }
     }
 
     // Shared Homeworks (Class & Group-separated):

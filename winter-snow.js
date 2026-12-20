@@ -20,6 +20,9 @@
   let snowmanStyleEl = null;
   let holidayDecorEl = null;
   let holidayStyleEl = null;
+  let catRootEl = null;
+  let catStyleEl = null;
+  let catIntervals = [];
   let flakes = [];
   let rafId = null;
   let width = 0;
@@ -508,6 +511,2119 @@
     holidayDecorEl.style.display = show ? "block" : "none";
   }
 
+  function updateCatVisibility() {
+    if (!catRootEl) return;
+    const onEditor = Boolean(document.body && document.body.classList.contains("editor-page"));
+    const onSubject = Boolean(document.body && document.body.classList.contains("subject-hub-page"));
+    const onAdmin = Boolean(document.body && document.body.classList.contains("admin-page-body"));
+    const show = isEnabled && kittenDocReady && Boolean(kittenUid) && !onEditor && !onSubject && !onAdmin && !isHtmlPageViewerOpen();
+    catRootEl.style.display = show ? "block" : "none";
+  }
+
+  /* ================= Mochi's Study Treats (kitten study game) ================= */
+  const KITTEN_ADMIN_EMAILS = ["dodchadam@gmail.com", "dotchadam@gmail.com"];
+  let kittenIsAdmin = false;                // Enabled dynamically ONLY for verified admins
+  function isKittenDev() { return kittenIsAdmin; }
+  const KITTEN_KEY_BASE = "quill_kitten_v1";
+  const KITTEN_LOCK_KEY = "quill_kitten_study_lock";
+  const TREAT_MS = 10 * 60 * 1000;          // 10 min of active study = 1 treat
+  const DAILY_TREAT_CAP = 8;                // max treats earnable per day
+  const IDLE_MS = 2 * 60 * 1000;            // no input for 2 min -> paused
+  const STRONG_MS = 6 * 60 * 1000;          // must scroll/type/click at least every 6 min (beats mouse jigglers)
+  const HTML_IDLE_MS = 5 * 60 * 1000;       // full-page viewer: iframe hides input, so allow 5 min
+  const HUNGER_PER_HOUR = 5;                // fullness lost per hour
+  const CHONK_DECAY_MS = 20 * 60 * 1000;    // loses 1 chonk level every 20 min
+  const BED_GOAL_MS = 30 * 60 * 1000;       // 30 min active reading unlocks cozy red socks
+  const KITTEN_SYNC_MS = 60 * 1000;         // flush study progress to Firestore every 60s
+  const KITTEN_NAME = "Mochi";
+  const studyTabId = Math.random().toString(36).slice(2);
+  let kittenCache = null;
+  let kittenUid = null;
+  let kittenUnsub = null;
+  let kittenDocReady = false;
+  let kittenDocExists = false;
+  let kittenDirty = false;
+  let kittenSyncInFlight = false;
+  let kittenLastSyncAt = 0;
+  let kittenAuthBound = false;
+  let qkEls = null;
+  let studyStatus = "none";
+  let studyLastTick = 0;
+  let studyPrevActive = false;
+  let lastStudyInputAt = Date.now();
+  let lastStudyStrongAt = Date.now();
+  let qkToastEl = null;
+  let qkToastTimer = null;
+
+  function kittenKey() {
+    if (kittenUid) return KITTEN_KEY_BASE + "_" + kittenUid;
+    try {
+      const fb = window.firebase;
+      const u = fb && fb.apps && fb.apps.length && fb.auth().currentUser;
+      if (u && u.uid) return KITTEN_KEY_BASE + "_" + u.uid;
+    } catch (e) {}
+    return KITTEN_KEY_BASE;
+  }
+
+  function kittenToday() {
+    const d = new Date();
+    return d.getFullYear() + "-" + (d.getMonth() + 1) + "-" + d.getDate();
+  }
+
+  function defaultKittenState() {
+    const now = Math.floor(Date.now());
+    return {
+      treats: 0,
+      studyMs: 0,
+      totalStudyMs: 0,
+      fed: 0,
+      fullness: 70,
+      fullnessAt: now,
+      day: kittenToday(),
+      todayTreats: 0,
+      chonk: 0,
+      chonkAt: 0,
+      hasBed: false,
+      bedStudyMs: 0,
+      coldStartAt: 0
+    };
+  }
+
+  function normalizeKitten(raw) {
+    const s = (raw && typeof raw === "object") ? Object.assign({}, raw) : {};
+    const now = Math.floor(Date.now());
+    s.treats = Math.max(0, Math.min(99, Math.floor(+s.treats || 0)));
+    s.studyMs = Math.max(0, Math.min(TREAT_MS, Math.floor(+s.studyMs || 0)));
+    s.totalStudyMs = Math.max(0, Math.floor(+s.totalStudyMs || 0));
+    s.fed = Math.max(0, Math.floor(+s.fed || 0));
+    if (typeof s.fullness !== "number" || !isFinite(s.fullness)) {
+      s.fullness = 70;
+      s.fullnessAt = now;
+    }
+    const hrs = Math.max(0, (now - (+s.fullnessAt || now)) / 3600000);
+    s.fullness = Math.max(0, Math.min(100, s.fullness - hrs * HUNGER_PER_HOUR));
+    s.fullnessAt = now;
+    if (s.day !== kittenToday()) {
+      s.day = kittenToday();
+      s.todayTreats = 0;
+    }
+    s.todayTreats = Math.max(0, Math.min(DAILY_TREAT_CAP, Math.floor(+s.todayTreats || 0)));
+    s.chonk = Math.max(0, Math.min(8, Math.floor(+s.chonk || 0)));
+    s.chonkAt = Math.max(0, Math.floor(+s.chonkAt || 0));
+    s.hasBed = Boolean(s.hasBed);
+    s.bedStudyMs = Math.max(0, Math.min(BED_GOAL_MS, Math.floor(+s.bedStudyMs || 0)));
+    s.coldStartAt = Math.max(0, Math.floor(+s.coldStartAt || 0));
+    s.devColdStage = isKittenDev() && typeof s.devColdStage === "number" ? s.devColdStage : -1;
+    if (s.chonk > 0 && s.chonkAt) {
+      const steps = Math.floor((now - s.chonkAt) / CHONK_DECAY_MS);
+      if (steps > 0) {
+        s.chonk = Math.max(0, s.chonk - steps);
+        s.chonkAt = now;
+      }
+    }
+    if (isKittenDev()) s.treats = 99;
+    return s;
+  }
+
+  function loadKitten() {
+    // Once synced with Firestore, always trust the server-backed cache over localStorage
+    if (kittenDocReady && kittenCache) {
+      return normalizeKitten(kittenCache);
+    }
+    let s = null;
+    try { s = JSON.parse(localStorage.getItem(kittenKey()) || "null"); } catch (e) {}
+    return normalizeKitten(s);
+  }
+
+  function getColdStage(s) {
+    if (!s || s.hasBed || s.fed < 1) return 0;
+    if (isKittenDev() && s.devColdStage >= 0) return Math.min(4, s.devColdStage);
+    if (!s.coldStartAt) return 1;
+    const elapsedMin = (Date.now() - s.coldStartAt) / 60000;
+    if (elapsedMin >= 75) return 4; // Fully buried in snow, cannot awaken
+    if (elapsedMin >= 45) return 3; // Sleeping shaking + snow starting to pile up
+    if (elapsedMin >= 20) return 2; // Sad, shivering faster, ignores pets
+    return 1;                       // Just fed first treat: feeling cold
+  }
+
+  function getKittenDocRef() {
+    try {
+      const fb = window.firebase;
+      if (!fb || !fb.apps || !fb.apps.length || typeof fb.firestore !== "function") return null;
+      const u = fb.auth().currentUser;
+      if (!u || !u.uid) return null;
+      return fb.firestore().collection("users").doc(u.uid).collection("pet").doc("mochi");
+    } catch (e) {
+      return null;
+    }
+  }
+
+  function toFirestorePayload(s) {
+    const fb = window.firebase;
+    return {
+      treats: Math.max(0, Math.min(99, Math.floor(+s.treats || 0))),
+      studyMs: Math.max(0, Math.min(TREAT_MS, Math.floor(+s.studyMs || 0))),
+      totalStudyMs: Math.max(0, Math.floor(+s.totalStudyMs || 0)),
+      fed: Math.max(0, Math.floor(+s.fed || 0)),
+      fullness: Math.max(0, Math.min(100, Number((+s.fullness || 0).toFixed(2)))),
+      fullnessAt: Math.max(0, Math.floor(+s.fullnessAt || Date.now())),
+      day: String(s.day || kittenToday()),
+      todayTreats: Math.max(0, Math.min(DAILY_TREAT_CAP, Math.floor(+s.todayTreats || 0))),
+      chonk: Math.max(0, Math.min(8, Math.floor(+s.chonk || 0))),
+      chonkAt: Math.max(0, Math.floor(+s.chonkAt || 0)),
+      hasBed: Boolean(s.hasBed),
+      bedStudyMs: Math.max(0, Math.min(BED_GOAL_MS, Math.floor(+s.bedStudyMs || 0))),
+      coldStartAt: Math.max(0, Math.floor(+s.coldStartAt || 0)),
+      updatedAt: fb.firestore.FieldValue.serverTimestamp()
+    };
+  }
+
+  function syncKittenToFirestore(force) {
+    if (!kittenUid || !kittenDocReady || !kittenCache) return;
+    if (!force && !kittenDirty) return;
+    if (!force && kittenSyncInFlight) return;
+    const ref = getKittenDocRef();
+    if (!ref) return;
+    kittenSyncInFlight = true;
+    kittenDirty = false;
+    kittenLastSyncAt = Date.now();
+    const payload = toFirestorePayload(kittenCache);
+    const op = kittenDocExists ? ref.update(payload) : ref.set(payload);
+    op.then(() => {
+      kittenDocExists = true;
+      kittenSyncInFlight = false;
+    }).catch((err) => {
+      kittenSyncInFlight = false;
+      console.warn("Mochi Firestore sync rejected/failed:", err && err.code ? err.code : err);
+      // Re-pull authoritative state from Firestore so tampered local state is reverted
+      ref.get().then((snap) => {
+        if (snap && snap.exists) {
+          kittenDocExists = true;
+          const serverData = normalizeKitten(snap.data());
+          kittenCache = serverData;
+          try { localStorage.setItem(kittenKey(), JSON.stringify(serverData)); } catch (e) {}
+          renderKittenHud();
+        }
+      }).catch(() => {});
+    });
+  }
+
+  function bindKittenAuth() {
+    if (kittenAuthBound) return;
+    const tryAttach = () => {
+      try {
+        const fb = window.firebase;
+        if (!fb || !fb.apps || !fb.apps.length || typeof fb.auth !== "function" || typeof fb.firestore !== "function") {
+          setTimeout(tryAttach, 250);
+          return;
+        }
+        if (kittenAuthBound) return;
+        kittenAuthBound = true;
+        fb.auth().onAuthStateChanged((user) => {
+          if (kittenUnsub) {
+            try { kittenUnsub(); } catch (e) {}
+            kittenUnsub = null;
+          }
+          kittenDocReady = false;
+          kittenDocExists = false;
+          kittenDirty = false;
+          kittenIsAdmin = false;
+          kittenUid = user && user.uid ? user.uid : null;
+          updateCatVisibility();
+          if (!kittenUid) {
+            kittenCache = defaultKittenState();
+            renderKittenHud();
+            return;
+          }
+          const email = (user.email || "").toLowerCase();
+          if (KITTEN_ADMIN_EMAILS.indexOf(email) !== -1) {
+            kittenIsAdmin = true;
+          } else {
+            fb.firestore().collection("users").doc(kittenUid).get().then((uSnap) => {
+              if (uSnap && uSnap.exists && uSnap.data() && uSnap.data().role === "admin") {
+                kittenIsAdmin = true;
+                renderKittenHud();
+              }
+            }).catch(() => {});
+          }
+          const ref = fb.firestore().collection("users").doc(kittenUid).collection("pet").doc("mochi");
+          kittenUnsub = ref.onSnapshot((snap) => {
+            if (snap && snap.exists) {
+              kittenDocExists = true;
+              kittenDocReady = true;
+              const serverData = normalizeKitten(snap.data());
+              kittenCache = serverData;
+              try { localStorage.setItem(kittenKey(), JSON.stringify(serverData)); } catch (e) {}
+              renderKittenHud();
+              updateCatVisibility();
+            } else {
+              // First time this account opens Mochi: initialize a clean Firestore document
+              kittenDocExists = false;
+              const fresh = defaultKittenState();
+              kittenCache = fresh;
+              kittenDocReady = true;
+              try { localStorage.setItem(kittenKey(), JSON.stringify(fresh)); } catch (e) {}
+              renderKittenHud();
+              updateCatVisibility();
+              ref.set(toFirestorePayload(fresh)).then(() => {
+                kittenDocExists = true;
+              }).catch((err) => {
+                console.warn("Mochi init skipped:", err && err.code ? err.code : err);
+              });
+            }
+          }, (err) => {
+            console.warn("Mochi snapshot error:", err && err.code ? err.code : err);
+            kittenDocReady = false;
+            updateCatVisibility();
+          });
+        });
+      } catch (e) {
+        setTimeout(tryAttach, 400);
+      }
+    };
+    tryAttach();
+  }
+
+  function saveKitten(s, syncNow) {
+    kittenCache = s;
+    try { localStorage.setItem(kittenKey(), JSON.stringify(s)); } catch (e) {}
+    if (kittenUid) {
+      kittenDirty = true;
+      if (syncNow || (Date.now() - kittenLastSyncAt >= KITTEN_SYNC_MS)) {
+        syncKittenToFirestore(Boolean(syncNow));
+      }
+    }
+  }
+
+  function fmtStudy(ms) {
+    const m = Math.floor(ms / 60000);
+    const h = Math.floor(m / 60);
+    return h ? `${h}h ${m % 60}m` : `${m}m`;
+  }
+
+  function showKittenToast(msg) {
+    if (!document.body) return;
+    if (!qkToastEl) {
+      qkToastEl = document.createElement("div");
+      qkToastEl.className = "qk-toast";
+      qkToastEl.setAttribute("role", "status");
+      qkToastEl.setAttribute("aria-live", "polite");
+      document.body.appendChild(qkToastEl);
+    }
+    qkToastEl.textContent = msg;
+    qkToastEl.classList.add("is-visible");
+    clearTimeout(qkToastTimer);
+    qkToastTimer = setTimeout(() => qkToastEl && qkToastEl.classList.remove("is-visible"), 3200);
+  }
+
+  function renderKittenHud() {
+    const s = loadKitten();
+    kittenCache = s;
+    if (!qkEls) return;
+    const onEditor = Boolean(document.body && document.body.classList.contains("editor-page"));
+    const mins = Math.floor(s.studyMs / 60000);
+    const pct = Math.min(100, Math.round((s.studyMs / TREAT_MS) * 100));
+    const hungry = s.fullness < 35;
+    let statusLine;
+    let dot = "";
+    if (onEditor) {
+      if (studyStatus === "studying") { statusLine = `Studying · ${mins}/10 min`; dot = "is-on"; }
+      else if (studyStatus === "idle") { statusLine = `Paused · ${mins}/10 min`; dot = "is-paused"; }
+      else if (studyStatus === "away") { statusLine = "Paused · return to doc"; dot = "is-paused"; }
+      else if (studyStatus === "othertab") { statusLine = "Counting in another tab"; dot = "is-paused"; }
+      else if (studyStatus === "capped") { statusLine = "Daily limit reached"; dot = "is-paused"; }
+      else { statusLine = `${mins}/10 min`; }
+    } else {
+      statusLine = `Open a doc to study · ${mins}/10 min`;
+    }
+    qkEls.dot.className = "qk-dot " + dot;
+    qkEls.statusLine.textContent = hungry ? `${KITTEN_NAME} is hungry · ${statusLine}` : statusLine;
+    qkEls.badge.textContent = String(s.treats);
+    qkEls.badge.classList.toggle("is-visible", s.treats > 0);
+    // Mini bar under bowl: shows fullness when hungry, otherwise study progress toward next treat
+    if (hungry) {
+      qkEls.miniFill.style.width = Math.round(s.fullness) + "%";
+      qkEls.miniFill.className = "qk-mini-fill " + (s.fullness < 12 ? "is-starving" : "is-hungry");
+    } else {
+      qkEls.miniFill.style.width = pct + "%";
+      qkEls.miniFill.className = "qk-mini-fill" + (onEditor && studyStatus === "studying" ? " is-studying" : "");
+    }
+    qkEls.barFill.style.width = Math.round(s.fullness) + "%";
+    qkEls.barFill.className = "qk-bar-fill" + (s.fullness < 12 ? " is-starving" : (hungry ? " is-hungry" : ""));
+    qkEls.studyFill.style.width = pct + "%";
+    qkEls.bowl.setAttribute("data-level", String(Math.min(3, s.treats)));
+    qkEls.bowl.setAttribute("aria-label", `Food bowl, ${s.treats} treats. ${statusLine}.`);
+    const dev = isKittenDev();
+    qkEls.feedBtn.disabled = !dev && (s.treats <= 0 || s.fullness >= 90);
+    qkEls.feedBtn.textContent = dev
+      ? `Feed ${KITTEN_NAME} (Dev ∞)`
+      : (s.treats <= 0
+        ? "Need 1 treat"
+        : (s.fullness >= 90 ? `${KITTEN_NAME} is full` : `Feed ${KITTEN_NAME}`));
+    const devBar = qkEls.modal && qkEls.modal.querySelector("#qk-dev-controls");
+    if (devBar) devBar.style.display = dev ? "flex" : "none";
+    const bond = 1 + Math.floor(s.fed / 5);
+    const chonk = s.chonk || 0;
+    if (qkEls.cat) {
+      // Only show chonky stages after genuine overeating (not a single normal treat!)
+      let tier = 0;
+      if (chonk >= 5) tier = 3;
+      else if (chonk >= 4) tier = 2;
+      else if (chonk >= 3) tier = 1;
+      qkEls.cat.setAttribute("data-chonk", String(tier));
+      qkEls.cat.classList.toggle("is-skinny", s.fullness < 20 && tier === 0);
+      qkEls.cat.classList.toggle("is-hungry-mood", s.fullness < 35);
+    }
+    if (chonk >= 5 && statusLine.indexOf("Chonky") === -1) {
+      qkEls.statusLine.textContent = `${qkEls.statusLine.textContent} · Chonky`;
+    } else if (s.fullness < 20 && statusLine.indexOf("Starving") === -1) {
+      qkEls.statusLine.textContent = `${qkEls.statusLine.textContent} · Thin`;
+    }
+    // Dynamic cold quest state (after first treat until 30m reading unlocks cozy red socks)
+    const coldStage = getColdStage(s);
+    if (qkEls.cat) {
+      qkEls.cat.setAttribute("data-cold", String(coldStage));
+      qkEls.cat.classList.toggle("has-socks", Boolean(s.hasBed));
+      if (coldStage >= 3) {
+        qkEls.cat.classList.add("is-sleeping");
+      } else if (coldStage === 0 && s.hasBed && qkEls.cat.dataset.wasColdSleep === "1") {
+        qkEls.cat.classList.remove("is-sleeping");
+        qkEls.cat.dataset.wasColdSleep = "";
+      }
+      if (coldStage >= 3) qkEls.cat.dataset.wasColdSleep = "1";
+    }
+    if (coldStage === 4) qkEls.statusLine.textContent = `${KITTEN_NAME} is snowed in! Read 30 min for cozy red socks.`;
+    else if (coldStage === 3) qkEls.statusLine.textContent = `${KITTEN_NAME} is freezing asleep! Read 30 min for red socks.`;
+    else if (coldStage === 2) qkEls.statusLine.textContent = `${KITTEN_NAME} is very cold and sad. Read 30 min for red socks.`;
+    else if (coldStage === 1) qkEls.statusLine.textContent = `${KITTEN_NAME} is cold! Read 30 min for cozy red socks.`;
+    // Update navbar Settings menu Mochi shortcut if present
+    const prefsMochiState = document.getElementById("prefs-mochi-state");
+    if (prefsMochiState) {
+      prefsMochiState.textContent = coldStage > 0 ? "Cold" : (hungry ? "Hungry" : `Lv ${bond}`);
+      prefsMochiState.classList.toggle("is-on", hungry || coldStage > 0);
+    }
+    // Render daily missions inside Mochi modal
+    if (qkEls.missions) {
+      const m1Done = s.todayTreats >= 1 || mins >= 10;
+      const m2Done = s.todayTreats >= 2;
+      const m3Done = s.fullness >= 50;
+      const bedMins = Math.floor((s.bedStudyMs || 0) / 60000);
+      const missionRow = (done, title, sub, meta) => `
+        <div class="qk-mission ${done ? "is-done" : ""}">
+          <span class="qk-mission-check">${done ? "✓" : ""}</span>
+          <div class="qk-mission-text">
+            <strong>${title}</strong>
+            <span>${sub}</span>
+          </div>
+          <span class="qk-mission-meta">${meta}</span>
+        </div>
+      `;
+      const bedMission = (s.fed >= 1 || s.hasBed)
+        ? missionRow(s.hasBed, "Cozy red socks", "Read 30 active min to warm Mochi's paws", s.hasBed ? "Wearing" : `${bedMins}/30m`)
+        : "";
+      qkEls.missions.innerHTML = [
+        bedMission,
+        missionRow(m1Done, "Warm-up read", "Read 10 active min in a doc", m1Done ? "Done" : `${mins}/10m`),
+        missionRow(m2Done, "Focus session", "Earn 2 treats today", m2Done ? "Done" : `${Math.min(2, s.todayTreats)}/2`),
+        missionRow(m3Done, "Happy kitty", "Keep fullness at 50% or higher", `${Math.round(s.fullness)}%`)
+      ].join("");
+    }
+    qkEls.stats.innerHTML = `
+      <div><b>${s.treats}</b>Treats</div>
+      <div><b>${s.todayTreats}/${DAILY_TREAT_CAP}</b>Today</div>
+      <div><b>${fmtStudy(s.totalStudyMs)}</b>Total</div>
+      <div><b>${Math.round(s.fullness)}%</b>Full</div>
+      <div><b>Lv ${bond}</b>Bond</div>
+      <div><b>${s.fed}</b>Fed</div>
+    `;
+  }
+
+  function markStudyInput(strong) {
+    const n = Date.now();
+    lastStudyInputAt = n;
+    if (strong) lastStudyStrongAt = n;
+  }
+
+  function holdStudyLock() {
+    const now = Date.now();
+    let l = null;
+    try { l = JSON.parse(localStorage.getItem(KITTEN_LOCK_KEY) || "null"); } catch (e) {}
+    if (!l || l.id === studyTabId || now - l.ts > 9000) {
+      try { localStorage.setItem(KITTEN_LOCK_KEY, JSON.stringify({ id: studyTabId, ts: now })); } catch (e) {}
+      return true;
+    }
+    return false;
+  }
+
+  function releaseStudyLock() {
+    try {
+      const l = JSON.parse(localStorage.getItem(KITTEN_LOCK_KEY) || "null");
+      if (l && l.id === studyTabId) localStorage.removeItem(KITTEN_LOCK_KEY);
+    } catch (e) {}
+  }
+
+  function studyTick() {
+    const nowP = performance.now();
+    const delta = studyLastTick ? Math.min(nowP - studyLastTick, 6000) : 0;
+    studyLastTick = nowP;
+    const now = Date.now();
+    const html = isHtmlPageViewerOpen();
+    const idleLimit = html ? HTML_IDLE_MS : IDLE_MS;
+    const strongLimit = html ? HTML_IDLE_MS : STRONG_MS;
+
+    let status;
+    if (document.visibilityState !== "visible" || !document.hasFocus()) status = "away";
+    else if (now - lastStudyInputAt > idleLimit || now - lastStudyStrongAt > strongLimit) status = "idle";
+    else if (!holdStudyLock()) status = "othertab";
+    else status = "studying";
+
+    const active = status === "studying";
+    if (active && studyPrevActive && delta > 0) {
+      let syncNow = false;
+      const s = loadKitten();
+      s.totalStudyMs += Math.round(delta);
+      // Progress toward Mochi's cozy red socks quest (30 min after first treat)
+      if (s.fed >= 1 && !s.hasBed) {
+        s.bedStudyMs = Math.min(BED_GOAL_MS, (s.bedStudyMs || 0) + Math.round(delta));
+        if (s.bedStudyMs >= BED_GOAL_MS) {
+          s.hasBed = true;
+          s.devColdStage = -1;
+          syncNow = true;
+          showKittenToast(`Cozy red socks unlocked! ${KITTEN_NAME} is warm now.`);
+        }
+      }
+      if (s.todayTreats >= DAILY_TREAT_CAP) {
+        status = "capped";
+      } else {
+        s.studyMs += Math.round(delta);
+        if (s.studyMs >= TREAT_MS) {
+          s.studyMs -= TREAT_MS;
+          s.treats += 1;
+          s.todayTreats += 1;
+          syncNow = true;
+          showKittenToast(`Treat obtained! +1 for ${KITTEN_NAME}`);
+        }
+      }
+      saveKitten(s, syncNow);
+    }
+    studyPrevActive = active;
+    studyStatus = status;
+    renderKittenHud();
+  }
+
+  function startStudyTracker() {
+    bindKittenAuth();
+    window.addEventListener("storage", (e) => {
+      if (e.key && e.key.indexOf(KITTEN_KEY_BASE) === 0 && !kittenDocReady) renderKittenHud();
+    });
+    window.addEventListener("beforeunload", () => {
+      if (kittenDirty) syncKittenToFirestore(true);
+    });
+    document.addEventListener("visibilitychange", () => {
+      if (document.hidden && kittenDirty) syncKittenToFirestore(true);
+    });
+    if (!document.body || !document.body.classList.contains("editor-page")) {
+      setInterval(renderKittenHud, 15000);
+      renderKittenHud();
+      return;
+    }
+    const strong = () => markStudyInput(true);
+    const weak = () => markStudyInput(false);
+    ["keydown", "pointerdown", "wheel", "touchstart"].forEach((ev) => {
+      window.addEventListener(ev, strong, { passive: true, capture: true });
+    });
+    document.addEventListener("scroll", strong, { passive: true, capture: true });
+    window.addEventListener("mousemove", weak, { passive: true });
+    window.addEventListener("focus", studyTick);
+    window.addEventListener("blur", studyTick);
+    document.addEventListener("visibilitychange", studyTick);
+    window.addEventListener("pagehide", releaseStudyLock);
+    setInterval(studyTick, 5000);
+    studyTick();
+  }
+
+  function mountInteractiveCat() {
+    if (!catStyleEl) {
+      catStyleEl = document.createElement("style");
+      catStyleEl.id = "quill-winter-cat-style";
+      catStyleEl.textContent = `
+        #quill-winter-cat {
+          position: fixed;
+          left: 0;
+          right: 0;
+          bottom: 0;
+          height: 220px;
+          pointer-events: none;
+          z-index: 38;
+          overflow: visible;
+          user-select: none;
+          -webkit-user-select: none;
+        }
+        #quill-winter-cat svg {
+          height: 100%;
+          width: 100%;
+          display: block;
+        }
+        /* Light mode: cozy dark charcoal kitten with cream eyes */
+        #quill-winter-cat polygon,
+        #quill-winter-cat path {
+          fill: #2c2824;
+        }
+        #quill-winter-cat polygon.qcat-eyes {
+          fill: #f7e4b5;
+        }
+        /* Dark mode: soft warm-white kitten with dark eyes */
+        html[data-doc-theme="dark"] #quill-winter-cat polygon,
+        html[data-doc-theme="dark"] #quill-winter-cat path,
+        body[data-doc-theme="dark"] #quill-winter-cat polygon,
+        body[data-doc-theme="dark"] #quill-winter-cat path {
+          fill: #f2efe9;
+        }
+        html[data-doc-theme="dark"] #quill-winter-cat polygon.qcat-eyes,
+        body[data-doc-theme="dark"] #quill-winter-cat polygon.qcat-eyes {
+          fill: #1b1916;
+        }
+        #quill-winter-cat .qcat_wrapper {
+          position: absolute;
+          bottom: 0;
+          left: 0;
+          right: 0;
+          height: 0;
+        }
+        #quill-winter-cat .qcat {
+          position: absolute;
+          bottom: 14px;
+          left: 110px;
+          height: 27px;
+          width: 54px;
+          transition: left 1.45s cubic-bezier(0.25, 0.46, 0.45, 0.94);
+          transform-origin: center;
+          background: transparent;
+          filter: drop-shadow(0 3px 6px rgba(0, 0, 0, 0.14));
+        }
+        html[data-doc-theme="dark"] #quill-winter-cat .qcat,
+        body[data-doc-theme="dark"] #quill-winter-cat .qcat {
+          filter: drop-shadow(0 4px 10px rgba(0, 0, 0, 0.42));
+        }
+        #quill-winter-cat .qcat-body {
+          position: absolute;
+          height: 27px;
+          width: 54px;
+        }
+        #quill-winter-cat .face_left .qcat-body {
+          animation: qcatTurnLeft forwards 0.5s;
+        }
+        #quill-winter-cat .face_right .qcat-body {
+          animation: qcatTurnRight forwards 0.5s;
+        }
+        @keyframes qcatTurnLeft {
+          0%, 100% { transform: scale(1); }
+          50% { transform: scale(0.5, 1); }
+        }
+        @keyframes qcatTurnRight {
+          0%, 100% { transform: scale(1); }
+          50% { transform: scale(0.5, 1); }
+        }
+        #quill-winter-cat .qcat_head {
+          position: absolute;
+          height: 36px;
+          width: 44px;
+          right: -9px;
+          top: -27px;
+          transition: top 0.45s ease, right 0.35s ease;
+          z-index: 2;
+        }
+        #quill-winter-cat .first_pose .qcat_head,
+        #quill-winter-cat .face_left .qcat_head {
+          right: 20px;
+        }
+        #quill-winter-cat .qcat-tail {
+          position: absolute;
+          top: -23px;
+          height: 33px;
+          width: 14px;
+          animation: qcatTailRight 2.2s infinite ease-in-out;
+          transform-origin: bottom right;
+        }
+        @keyframes qcatTailRight {
+          0%, 100% { left: -4px; transform: rotate(0deg) scale(1); }
+          50% { left: -9px; transform: rotate(-42deg) scale(-1, 1); }
+        }
+        #quill-winter-cat .first_pose .qcat-tail,
+        #quill-winter-cat .face_left .qcat-tail {
+          left: 41px;
+          animation: qcatTailLeft 2.2s infinite ease-in-out;
+        }
+        @keyframes qcatTailLeft {
+          0%, 100% { left: 41px; transform: rotate(0deg) scale(1); }
+          50% { left: 36px; transform: rotate(42deg) scale(-1, 1); }
+        }
+        #quill-winter-cat .qcat-leg {
+          position: absolute;
+          height: 18px;
+          width: 9px;
+          transform-origin: top center;
+        }
+        #quill-winter-cat .qcat-front-legs,
+        #quill-winter-cat .qcat-back-legs {
+          position: absolute;
+          height: 27px;
+          transition: 0.65s;
+        }
+        #quill-winter-cat .qcat-front-legs { width: 27px; right: 0; }
+        #quill-winter-cat .qcat-back-legs { width: 22px; left: 0; }
+        #quill-winter-cat .face_left .qcat-leg svg { transform: scale(-1, 1); }
+        #quill-winter-cat .face_right .qcat-front-legs { right: 0; }
+        #quill-winter-cat .first_pose .qcat-front-legs,
+        #quill-winter-cat .face_left .qcat-front-legs { right: 27px; }
+        #quill-winter-cat .face_right .qcat-back-legs { left: 0; }
+        #quill-winter-cat .first_pose .qcat-back-legs,
+        #quill-winter-cat .face_left .qcat-back-legs { left: 32px; }
+        #quill-winter-cat .qcat-one,
+        #quill-winter-cat .qcat-three { bottom: -14px; right: 0; }
+        #quill-winter-cat .qcat-two,
+        #quill-winter-cat .qcat-four { bottom: -14px; left: 0; }
+        #quill-winter-cat .qcat-one.walk,
+        #quill-winter-cat .qcat-three.walk { animation: qcatWalk 0.3s infinite; }
+        #quill-winter-cat .qcat-two.walk,
+        #quill-winter-cat .qcat-four.walk { animation: qcatWalkAlt 0.3s infinite; }
+        @keyframes qcatWalk {
+          0%, 100% { transform: rotate(-10deg); }
+          50% { transform: rotate(10deg); }
+        }
+        @keyframes qcatWalkAlt {
+          0%, 100% { transform: rotate(10deg); }
+          50% { transform: rotate(-10deg); }
+        }
+        #quill-winter-cat .qcat_wrapper.jump {
+          animation: qcatJump forwards 0.95s ease-in-out;
+        }
+        @keyframes qcatJump {
+          0%, 100% { transform: translateY(0); }
+          50% { transform: translateY(-135px); }
+        }
+        #quill-winter-cat .qcat_wrapper.jump .qcat-one { animation: qcatWalk 0.3s infinite; }
+        #quill-winter-cat .qcat_wrapper.jump .qcat-two { animation: qcatWalkAlt 0.3s infinite; }
+        #quill-winter-cat .qcat_wrapper.jump .qcat-three,
+        #quill-winter-cat .qcat_wrapper.jump .qcat-four { animation: none; }
+        #quill-winter-cat .qcat_wrapper.jump .qcat.face_right .qcat-back-legs { transform: rotate(45deg); }
+        #quill-winter-cat .qcat_wrapper.jump .qcat.face_left .qcat-back-legs { transform: rotate(-45deg); }
+        #quill-winter-cat .qcat_wrapper.jump .qcat.face_right .qcat-front-legs { transform: rotate(-55deg); }
+        #quill-winter-cat .qcat_wrapper.jump .qcat.face_left .qcat-front-legs { transform: rotate(55deg); }
+        #quill-winter-cat .qcat_wrapper.jump .face_left {
+          animation: forwards 0.45s qcatStandLeft;
+          transform-origin: right bottom;
+        }
+        #quill-winter-cat .qcat_wrapper.jump .face_right {
+          animation: forwards 0.45s qcatStandRight;
+          transform-origin: left bottom;
+        }
+        @keyframes qcatStandRight {
+          0% { transform: rotate(0deg); }
+          100% { transform: rotate(-38deg); }
+        }
+        @keyframes qcatStandLeft {
+          0% { transform: rotate(0deg); }
+          100% { transform: rotate(38deg); }
+        }
+        /* Petting, happy face, purr, sleep & hearts */
+        #quill-winter-cat .qcat {
+          pointer-events: auto;
+          cursor: pointer;
+        }
+        #quill-winter-cat .qcat-face-alt { display: none; fill: none; stroke-linecap: square; stroke-linejoin: miter; }
+        #quill-winter-cat .qcat-happy polyline { stroke: #f7e4b5; stroke-width: 3; }
+        #quill-winter-cat .qcat-sleepy line { stroke: #f7e4b5; stroke-width: 3; }
+        #quill-winter-cat .qcat-blush rect { fill: #f29a9a; opacity: 0.85; stroke: none; }
+        html[data-doc-theme="dark"] #quill-winter-cat .qcat-happy polyline,
+        body[data-doc-theme="dark"] #quill-winter-cat .qcat-happy polyline,
+        html[data-doc-theme="dark"] #quill-winter-cat .qcat-sleepy line,
+        body[data-doc-theme="dark"] #quill-winter-cat .qcat-sleepy line { stroke: #1b1916; }
+        #quill-winter-cat .qcat.is-petted polygon.qcat-eyes,
+        #quill-winter-cat .qcat.is-sleeping polygon.qcat-eyes { fill: #2c2824; }
+        html[data-doc-theme="dark"] #quill-winter-cat .qcat.is-petted polygon.qcat-eyes,
+        body[data-doc-theme="dark"] #quill-winter-cat .qcat.is-petted polygon.qcat-eyes,
+        html[data-doc-theme="dark"] #quill-winter-cat .qcat.is-sleeping polygon.qcat-eyes,
+        body[data-doc-theme="dark"] #quill-winter-cat .qcat.is-sleeping polygon.qcat-eyes { fill: #f2efe9; }
+        /* Dynamic weight & facial expressions based on hunger, chonk, and sickness */
+        #quill-winter-cat .qcat-sad line,
+        #quill-winter-cat .qcat-sad polyline,
+        #quill-winter-cat .qcat-sick line,
+        #quill-winter-cat .qcat-sick polyline { stroke: #f7e4b5; stroke-width: 2.8; }
+        html[data-doc-theme="dark"] #quill-winter-cat .qcat-sad line,
+        html[data-doc-theme="dark"] #quill-winter-cat .qcat-sad polyline,
+        body[data-doc-theme="dark"] #quill-winter-cat .qcat-sad line,
+        body[data-doc-theme="dark"] #quill-winter-cat .qcat-sad polyline,
+        html[data-doc-theme="dark"] #quill-winter-cat .qcat-sick line,
+        html[data-doc-theme="dark"] #quill-winter-cat .qcat-sick polyline,
+        body[data-doc-theme="dark"] #quill-winter-cat .qcat-sick line,
+        body[data-doc-theme="dark"] #quill-winter-cat .qcat-sick polyline { stroke: #1b1916; }
+        #quill-winter-cat .qcat.is-hungry-mood:not(.is-petted):not(.is-sleeping):not(.is-blegh) polygon.qcat-eyes,
+        #quill-winter-cat .qcat.is-blegh polygon.qcat-eyes { fill: #2c2824; }
+        html[data-doc-theme="dark"] #quill-winter-cat .qcat.is-hungry-mood:not(.is-petted):not(.is-sleeping):not(.is-blegh) polygon.qcat-eyes,
+        body[data-doc-theme="dark"] #quill-winter-cat .qcat.is-hungry-mood:not(.is-petted):not(.is-sleeping):not(.is-blegh) polygon.qcat-eyes,
+        html[data-doc-theme="dark"] #quill-winter-cat .qcat.is-blegh polygon.qcat-eyes,
+        body[data-doc-theme="dark"] #quill-winter-cat .qcat.is-blegh polygon.qcat-eyes { fill: #f2efe9; }
+        #quill-winter-cat .qcat.is-hungry-mood:not(.is-petted):not(.is-sleeping):not(.is-blegh) .qcat-sad,
+        #quill-winter-cat .qcat.is-blegh .qcat-sick,
+        #quill-winter-cat .qcat[data-chonk="3"]:not(.is-petted):not(.is-blegh) .qcat-blush { display: inline; }
+        #quill-winter-cat .qcat.is-skinny .qcat-body { transform: scale(0.88, 0.86); }
+        #quill-winter-cat .qcat.is-skinny .qcat_head { top: -21px; }
+        #quill-winter-cat .qcat.is-hungry-mood:not(.is-sleeping) .qcat-tail { animation-duration: 4.2s; }
+        #quill-winter-cat .qcat.is-petted .qcat-happy,
+        #quill-winter-cat .qcat.is-petted .qcat-blush,
+        #quill-winter-cat .qcat.is-sleeping .qcat-sleepy { display: inline; }
+        #quill-winter-cat .qcat.is-petted .qcat_head {
+          rotate: -9deg;
+          transition: top 0.45s ease, right 0.35s ease, rotate 0.25s ease;
+        }
+        #quill-winter-cat .qcat.face_left.is-petted .qcat_head { rotate: 9deg; }
+        #quill-winter-cat .qcat.is-petted .qcat-body {
+          animation: qcatPurr 0.11s infinite linear;
+        }
+        @keyframes qcatPurr {
+          0%, 100% { translate: 0 0; }
+          50% { translate: 0 0.7px; }
+        }
+        #quill-winter-cat .qcat.is-petted .qcat-tail { animation-duration: 3.4s; }
+        #quill-winter-cat .qcat {
+          transition: left 1.45s cubic-bezier(0.25, 0.46, 0.45, 0.94), translate 0.6s ease;
+        }
+        #quill-winter-cat .qcat-leg { transition: transform 0.5s ease; }
+        /* Lie down to sleep: legs tucked, body resting on the ground, tail curled flat */
+        #quill-winter-cat .qcat.is-sleeping { translate: 0 13px; }
+        #quill-winter-cat .qcat.is-sleeping .qcat-leg { transform: scaleY(0.2); }
+        #quill-winter-cat .qcat.is-sleeping .qcat_head { top: -11px !important; }
+        #quill-winter-cat .qcat.is-sleeping .qcat-tail {
+          animation: none;
+          transform: rotate(-78deg);
+          transition: transform 0.6s ease;
+        }
+        #quill-winter-cat .qcat.is-sleeping.first_pose .qcat-tail,
+        #quill-winter-cat .qcat.is-sleeping.face_left .qcat-tail { transform: rotate(78deg); }
+        #quill-winter-cat .qcat.twitch .qcat_head { animation: qcatTwitch 0.42s ease-in-out; }
+        @keyframes qcatTwitch {
+          0%, 100% { rotate: 0deg; }
+          30% { rotate: -8deg; }
+          65% { rotate: 6deg; }
+        }
+        #quill-winter-cat .qcat.stretch { animation: qcatStretch 0.72s ease-in-out; }
+        @keyframes qcatStretch {
+          0%, 100% { scale: 1 1; }
+          40% { scale: 1.14 0.86; }
+          70% { scale: 0.97 1.04; }
+        }
+        #quill-winter-cat .qcat.is-sleeping .qcat-body { animation: qcatBreathe 3.2s infinite ease-in-out; }
+        @keyframes qcatBreathe {
+          0%, 100% { scale: 1 1; }
+          50% { scale: 1 1.06; }
+        }
+        #quill-winter-cat .qcat_wrapper.hop {
+          animation: qcatHop 0.46s cubic-bezier(0.34, 1.56, 0.64, 1);
+        }
+        @keyframes qcatHop {
+          0%, 100% { transform: translateY(0); }
+          45% { transform: translateY(-24px); }
+        }
+        .quill-cat-heart {
+          position: fixed;
+          z-index: 39;
+          width: 15px;
+          height: 15px;
+          color: #e8657a;
+          pointer-events: none;
+          animation: quillCatHeart 1.35s ease-out forwards;
+          filter: drop-shadow(0 2px 4px rgba(232, 101, 122, 0.35));
+        }
+        .quill-cat-heart.is-big { width: 19px; height: 19px; }
+        .quill-cat-heart svg { width: 100%; height: 100%; display: block; }
+        @keyframes quillCatHeart {
+          0% { opacity: 0; transform: translate(-50%, 0) scale(0.35); }
+          18% { opacity: 1; transform: translate(calc(-50% + var(--dx) * 0.25), -12px) scale(1.08); }
+          100% { opacity: 0; transform: translate(calc(-50% + var(--dx)), -78px) scale(0.85) rotate(var(--rot)); }
+        }
+        .quill-cat-z {
+          position: fixed;
+          z-index: 39;
+          pointer-events: none;
+          font-family: "Outfit", system-ui, sans-serif;
+          font-weight: 700;
+          font-size: 12px;
+          color: #8c8275;
+          animation: quillCatZ 2.2s ease-out forwards;
+        }
+        html[data-doc-theme="dark"] .quill-cat-z,
+        body[data-doc-theme="dark"] .quill-cat-z { color: #b9b1a4; }
+        @keyframes quillCatZ {
+          0% { opacity: 0; transform: translate(0, 0) scale(0.6); }
+          25% { opacity: 0.9; }
+          100% { opacity: 0; transform: translate(16px, -38px) scale(1.25); }
+        }
+        /* Eating at the bowl */
+        /* Getting chonky after genuine overeating (3/4/5+ treats) — clean, glitch-free transforms */
+        #quill-winter-cat .qcat-body {
+          transition: transform 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+          transform-origin: center bottom;
+        }
+        #quill-winter-cat .qcat-belly {
+          position: absolute;
+          left: 3px;
+          right: 3px;
+          bottom: -2px;
+          height: 92%;
+          border-radius: 50% / 55%;
+          background: #2c2824;
+          opacity: 0;
+          transform: scale(0.8, 0.6);
+          transition: opacity 0.35s ease, transform 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+          pointer-events: none;
+        }
+        html[data-doc-theme="dark"] #quill-winter-cat .qcat-belly,
+        body[data-doc-theme="dark"] #quill-winter-cat .qcat-belly {
+          background: #f2efe9;
+        }
+        #quill-winter-cat .qcat[data-chonk="1"] .qcat-body { transform: scale(1.08, 1.16); }
+        #quill-winter-cat .qcat[data-chonk="1"] .qcat-belly { opacity: 0.75; transform: scale(0.95, 0.72); }
+        #quill-winter-cat .qcat[data-chonk="2"] .qcat-body { transform: scale(1.16, 1.32); }
+        #quill-winter-cat .qcat[data-chonk="2"] .qcat-belly { opacity: 0.95; transform: scale(1.04, 0.88); }
+        #quill-winter-cat .qcat[data-chonk="2"] { transition: left 2.4s ease-in-out, translate 0.55s ease; }
+        #quill-winter-cat .qcat[data-chonk="3"] .qcat-body { transform: scale(1.26, 1.5); }
+        #quill-winter-cat .qcat[data-chonk="3"] .qcat-belly { opacity: 1; transform: scale(1.12, 1.0); bottom: -4px; }
+        #quill-winter-cat .qcat[data-chonk="3"] .qcat-leg { transform: scaleY(0.76); }
+        #quill-winter-cat .qcat.is-sleeping .qcat-belly { opacity: 0 !important; }
+        #quill-winter-cat .qcat.is-sleeping .qcat-leg,
+        #quill-winter-cat .qcat[data-chonk="3"].is-sleeping .qcat-leg { transform: scaleY(0.2); }
+        #quill-winter-cat .qcat[data-chonk="3"] { transition: left 3.5s ease-in-out, translate 0.55s ease; }
+        #quill-winter-cat .qcat[data-chonk="3"] .qcat-leg.walk { animation-duration: 0.58s; }
+        /* Prevent turn animation from snapping/fighting chonk scale */
+        #quill-winter-cat .qcat[data-chonk="1"].face_left .qcat-body,
+        #quill-winter-cat .qcat[data-chonk="1"].face_right .qcat-body,
+        #quill-winter-cat .qcat[data-chonk="2"].face_left .qcat-body,
+        #quill-winter-cat .qcat[data-chonk="2"].face_right .qcat-body,
+        #quill-winter-cat .qcat[data-chonk="3"].face_left .qcat-body,
+        #quill-winter-cat .qcat[data-chonk="3"].face_right .qcat-body { animation: none; }
+        #quill-winter-cat .qcat[data-chonk="3"].is-waddle:not(.is-blegh):not(.is-sleeping) .qcat-body {
+          animation: qcatWaddle 0.62s infinite ease-in-out;
+        }
+        @keyframes qcatWaddle {
+          0%, 100% { transform: scale(1.26, 1.5) rotate(-3.5deg); }
+          50% { transform: scale(1.26, 1.5) rotate(3.5deg); }
+        }
+        /* Funny overfed "blegh" / hairball toss */
+        #quill-winter-cat .qcat.is-blegh .qcat_head {
+          top: -12px !important;
+          animation: qcatBlegh 0.28s infinite ease-in-out;
+        }
+        #quill-winter-cat .qcat.is-blegh .qcat-body {
+          animation: qcatBleghBody 0.28s infinite ease-in-out;
+        }
+        @keyframes qcatBlegh {
+          0%, 100% { rotate: 10deg; translate: 0 0; }
+          50% { rotate: 18deg; translate: 2px 3px; }
+        }
+        @keyframes qcatBleghBody {
+          0%, 100% { transform: scale(1.34, 1.62); }
+          50% { transform: scale(1.42, 1.46); }
+        }
+        .quill-cat-puff {
+          position: fixed;
+          z-index: 39;
+          width: 9px;
+          height: 9px;
+          border-radius: 3px;
+          background: #9fc088;
+          box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.14);
+          pointer-events: none;
+          animation: quillCatPuff 1.15s ease-out forwards;
+        }
+        @keyframes quillCatPuff {
+          0% { opacity: 1; transform: translate(0, 0) scale(0.7); }
+          35% { opacity: 1; transform: translate(var(--px), -14px) scale(1.1); }
+          75% { opacity: 0.9; transform: translate(calc(var(--px) * 1.45), 14px) scale(1); }
+          100% { opacity: 0; transform: translate(calc(var(--px) * 1.55), 16px) scale(0.6); }
+        }
+        /* Cold quest: unmistakable whole-body shiver, icy blue frost tint, snowpile, and cozy bed */
+        #quill-winter-cat .qcat[data-cold="1"] .qcat-body,
+        #quill-winter-cat .qcat[data-cold="1"] .qcat_head {
+          animation: qcatShiver 0.14s infinite linear;
+        }
+        #quill-winter-cat .qcat[data-cold="2"] .qcat-body,
+        #quill-winter-cat .qcat[data-cold="2"] .qcat_head,
+        #quill-winter-cat .qcat[data-cold="3"] .qcat-body,
+        #quill-winter-cat .qcat[data-cold="3"] .qcat_head {
+          animation: qcatShiverHard 0.09s infinite linear;
+        }
+        @keyframes qcatShiver {
+          0%, 100% { translate: -1.8px 0; }
+          50% { translate: 1.8px 0; }
+        }
+        @keyframes qcatShiverHard {
+          0%, 100% { translate: -3px -0.5px; }
+          50% { translate: 3px 0.5px; }
+        }
+        /* Frosty icy-blue tint + glow when cold */
+        #quill-winter-cat .qcat[data-cold="1"] polygon,
+        #quill-winter-cat .qcat[data-cold="1"] path { fill: #d7ecff !important; }
+        #quill-winter-cat .qcat[data-cold="2"] polygon,
+        #quill-winter-cat .qcat[data-cold="2"] path,
+        #quill-winter-cat .qcat[data-cold="3"] polygon,
+        #quill-winter-cat .qcat[data-cold="3"] path { fill: #b8dcff !important; }
+        #quill-winter-cat .qcat[data-cold="1"] {
+          filter: drop-shadow(0 0 8px rgba(130, 198, 255, 0.52));
+        }
+        #quill-winter-cat .qcat[data-cold="2"],
+        #quill-winter-cat .qcat[data-cold="3"],
+        #quill-winter-cat .qcat[data-cold="4"] {
+          filter: drop-shadow(0 0 13px rgba(120, 196, 255, 0.78));
+        }
+        #quill-winter-cat .qcat[data-cold="1"]:not(.is-petted):not(.is-sleeping):not(.is-blegh) polygon.qcat-eyes,
+        #quill-winter-cat .qcat[data-cold="2"]:not(.is-sleeping):not(.is-blegh) polygon.qcat-eyes {
+          fill: #d7ecff !important;
+        }
+        #quill-winter-cat .qcat[data-cold="2"]:not(.is-sleeping):not(.is-blegh) polygon.qcat-eyes {
+          fill: #b8dcff !important;
+        }
+        #quill-winter-cat .qcat[data-cold="1"]:not(.is-petted):not(.is-sleeping):not(.is-blegh) .qcat-sad,
+        #quill-winter-cat .qcat[data-cold="2"]:not(.is-sleeping):not(.is-blegh) .qcat-sad {
+          display: inline;
+        }
+        #quill-winter-cat .qcat[data-cold="1"] .qcat-sad line,
+        #quill-winter-cat .qcat[data-cold="1"] .qcat-sad polyline,
+        #quill-winter-cat .qcat[data-cold="2"] .qcat-sad line,
+        #quill-winter-cat .qcat[data-cold="2"] .qcat-sad polyline {
+          stroke: #1b3650 !important;
+        }
+        #quill-winter-cat .qcat[data-cold="1"] .qcat-ice,
+        #quill-winter-cat .qcat[data-cold="2"] .qcat-ice,
+        #quill-winter-cat .qcat[data-cold="3"] .qcat-ice {
+          opacity: 1;
+        }
+        #quill-winter-cat .qcat-ice {
+          position: absolute;
+          top: -38px;
+          left: -10px;
+          right: -10px;
+          height: 20px;
+          pointer-events: none;
+          opacity: 0;
+          transition: opacity 0.35s ease;
+          animation: qcatIceFloat 1.8s infinite ease-in-out;
+        }
+        @keyframes qcatIceFloat {
+          0%, 100% { transform: translateY(0); }
+          50% { transform: translateY(-4px); }
+        }
+        #quill-winter-cat .qcat-snowpile {
+          position: absolute;
+          left: -14px;
+          right: -14px;
+          bottom: -14px;
+          height: 36px;
+          pointer-events: none;
+          opacity: 0;
+          transform: translateY(12px) scaleY(0.4);
+          transform-origin: center bottom;
+          transition: opacity 0.6s ease, transform 0.7s cubic-bezier(0.22, 1, 0.36, 1);
+          z-index: 6;
+        }
+        #quill-winter-cat .qcat[data-cold="3"] .qcat-snowpile {
+          opacity: 0.72;
+          transform: translateY(4px) scaleY(0.62);
+        }
+        #quill-winter-cat .qcat[data-cold="4"] .qcat-snowpile {
+          opacity: 1;
+          transform: translateY(-2px) scaleY(1.18);
+        }
+        #quill-winter-cat .qcat[data-cold="4"] { cursor: default; }
+        /* Cozy red knit socks on all 4 paws (unlocked after 30m active reading) */
+        #quill-winter-cat .qcat-sock {
+          position: absolute;
+          left: -1px;
+          right: -1px;
+          bottom: 0;
+          height: 8px;
+          background: #d9483b;
+          border-top: 3px solid #fff5e6;
+          border-radius: 0 0 2px 2px;
+          opacity: 0;
+          transform: scaleY(0.4);
+          transform-origin: center bottom;
+          transition: opacity 0.35s ease, transform 0.35s cubic-bezier(0.34, 1.56, 0.64, 1);
+          pointer-events: none;
+        }
+        #quill-winter-cat .qcat.has-socks .qcat-sock {
+          opacity: 1;
+          transform: scaleY(1);
+        }
+        #quill-winter-cat .qcat.eating .qcat_head {
+          top: -9px !important;
+          animation: qcatEat 0.34s infinite ease-in-out;
+        }
+        @keyframes qcatEat {
+          0%, 100% { translate: 0 0; }
+          50% { translate: 0 2px; }
+        }
+        /* Food bowl with compact built-in progress & popover */
+        #quill-winter-cat .qk-bowl-wrap {
+          position: absolute;
+          left: 196px;
+          bottom: 6px;
+          z-index: 3;
+          pointer-events: auto;
+          display: flex;
+          flex-direction: column;
+          align-items: center;
+          gap: 3px;
+        }
+        #quill-winter-cat .qk-bowl {
+          position: relative;
+          width: 44px;
+          height: 24px;
+          cursor: pointer;
+          transition: transform 0.16s ease;
+        }
+        #quill-winter-cat .qk-bowl-wrap:hover .qk-bowl { transform: translateY(-2px); }
+        #quill-winter-cat .qk-bowl:focus-visible { outline: 2px solid #d96b43; outline-offset: 3px; border-radius: 6px; }
+        #quill-winter-cat .qk-bowl polygon.qk-bowl-body { fill: #d96b43; }
+        #quill-winter-cat .qk-bowl rect.qk-bowl-rim { fill: #b9552f; }
+        #quill-winter-cat .qk-bowl rect.qk-kibble { fill: #c98a4b; display: none; }
+        #quill-winter-cat .qk-bowl[data-level="1"] .k1,
+        #quill-winter-cat .qk-bowl[data-level="2"] .k1,
+        #quill-winter-cat .qk-bowl[data-level="2"] .k2,
+        #quill-winter-cat .qk-bowl[data-level="3"] .qk-kibble { display: inline; }
+        #quill-winter-cat .qk-badge {
+          position: absolute;
+          top: -6px;
+          right: -6px;
+          min-width: 16px;
+          height: 16px;
+          padding: 0 4px;
+          border-radius: 999px;
+          background: #1f1d1a;
+          color: #f7f4ea;
+          border: 1.5px solid #f7f4ea;
+          font-family: "Inter", system-ui, sans-serif;
+          font-size: 9.5px;
+          font-weight: 700;
+          line-height: 13px;
+          text-align: center;
+          display: none;
+          pointer-events: none;
+        }
+        #quill-winter-cat .qk-badge.is-visible { display: inline-flex; align-items: center; justify-content: center; }
+        html[data-doc-theme="dark"] #quill-winter-cat .qk-badge,
+        body[data-doc-theme="dark"] #quill-winter-cat .qk-badge {
+          background: #f5f1e8;
+          color: #1c1a17;
+          border-color: #171614;
+        }
+        #quill-winter-cat .qk-mini-row {
+          display: flex;
+          align-items: center;
+          gap: 4px;
+          width: 44px;
+        }
+        #quill-winter-cat .qk-dot { width: 5px; height: 5px; border-radius: 50%; background: #a39a8c; flex-shrink: 0; }
+        #quill-winter-cat .qk-dot.is-on { background: #5fa777; box-shadow: 0 0 0 2px rgba(95, 167, 119, 0.25); }
+        #quill-winter-cat .qk-dot.is-paused { background: #e0a23b; }
+        #quill-winter-cat .qk-mini-bar {
+          flex: 1;
+          height: 3px;
+          border-radius: 99px;
+          background: rgba(28, 25, 23, 0.14);
+          overflow: hidden;
+        }
+        html[data-doc-theme="dark"] #quill-winter-cat .qk-mini-bar,
+        body[data-doc-theme="dark"] #quill-winter-cat .qk-mini-bar { background: rgba(255, 255, 255, 0.16); }
+        #quill-winter-cat .qk-mini-fill {
+          height: 100%;
+          width: 0%;
+          border-radius: inherit;
+          background: #d96b43;
+          transition: width 0.4s ease;
+        }
+        #quill-winter-cat .qk-mini-fill.is-studying { background: #5fa777; }
+        #quill-winter-cat .qk-mini-fill.is-hungry { background: #e0a23b; }
+        #quill-winter-cat .qk-mini-fill.is-starving { background: #e0614b; }
+        /* Centered Mochi Missions & Progress modal (no popup blocking cards on bowl hover) */
+        .qk-modal-backdrop {
+          position: fixed;
+          inset: 0;
+          z-index: 1400;
+          background: rgba(20, 18, 15, 0.42);
+          backdrop-filter: blur(5px);
+          -webkit-backdrop-filter: blur(5px);
+          display: none;
+          align-items: center;
+          justify-content: center;
+          padding: 16px;
+        }
+        .qk-modal-backdrop.is-open { display: flex; }
+        .qk-modal-card {
+          width: 100%;
+          max-width: 390px;
+          max-height: calc(100vh - 32px);
+          overflow-y: auto;
+          padding: 20px;
+          border-radius: 18px;
+          background: #fdfcf8;
+          border: 1px solid #e2dcd0;
+          box-shadow: 0 24px 60px rgba(24, 20, 14, 0.22);
+          color: #3f3a35;
+          font-family: "Inter", system-ui, sans-serif;
+          font-size: 12.5px;
+          line-height: 1.48;
+          animation: qkModalIn 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+        }
+        @keyframes qkModalIn {
+          from { opacity: 0; transform: translateY(10px) scale(0.97); }
+          to { opacity: 1; transform: translateY(0) scale(1); }
+        }
+        .qk-rules-head {
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          gap: 8px;
+          margin-bottom: 4px;
+        }
+        .qk-modal-card h4 { margin: 0; font-family: "Outfit", system-ui, sans-serif; font-size: 18px; font-weight: 700; color: #1f1d1a; }
+        .qk-modal-close {
+          width: 30px;
+          height: 30px;
+          border-radius: 50%;
+          border: none;
+          background: transparent;
+          color: #7c7366;
+          font-size: 20px;
+          line-height: 1;
+          cursor: pointer;
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+        }
+        .qk-modal-close:hover { background: rgba(28, 25, 23, 0.06); color: #1f1d1a; }
+        .qk-status-line { font-size: 12px; font-weight: 600; color: #7c7366; margin-bottom: 12px; }
+        .qk-meters { display: flex; flex-direction: column; gap: 7px; margin-bottom: 12px; }
+        .qk-meter-row { display: flex; align-items: center; gap: 8px; font-size: 11.5px; color: #7c7366; }
+        .qk-meter-row span:first-child { width: 52px; flex-shrink: 0; }
+        .qk-bar { flex: 1; height: 6px; border-radius: 99px; background: rgba(28, 25, 23, 0.1); overflow: hidden; }
+        .qk-bar-fill { display: block; height: 100%; background: #5fa777; border-radius: inherit; transition: width 0.4s ease; }
+        .qk-bar-fill.is-study { background: #d96b43; }
+        .qk-bar-fill.is-hungry { background: #e0a23b; }
+        .qk-bar-fill.is-starving { background: #e0614b; }
+        .qk-feed-btn {
+          width: 100%;
+          height: 36px;
+          margin-bottom: 8px;
+          border: none;
+          border-radius: 10px;
+          background: #d96b43;
+          color: #ffffff;
+          font-family: "Inter", system-ui, sans-serif;
+          font-size: 13px;
+          font-weight: 600;
+          cursor: pointer;
+          transition: background-color 0.15s ease, opacity 0.15s ease;
+        }
+        .qk-feed-btn:hover:not(:disabled) { background: #c55c36; }
+        .qk-feed-btn:disabled { opacity: 0.45; cursor: default; }
+        .qk-dev-reset-btn {
+          width: 100%;
+          height: 30px;
+          margin: 0 0 12px;
+          border: 1px solid rgba(28, 25, 23, 0.16);
+          border-radius: 9px;
+          background: transparent;
+          color: #6e665b;
+          font-family: "Inter", system-ui, sans-serif;
+          font-size: 11.5px;
+          font-weight: 600;
+          cursor: pointer;
+        }
+        .qk-dev-reset-btn:hover { background: rgba(28, 25, 23, 0.06); }
+        .qk-section-label {
+          font-size: 10.5px;
+          font-weight: 700;
+          text-transform: uppercase;
+          letter-spacing: 0.06em;
+          color: #8c8275;
+          margin: 12px 0 7px;
+        }
+        .qk-missions { display: flex; flex-direction: column; gap: 6px; }
+        .qk-mission {
+          display: flex;
+          align-items: center;
+          gap: 10px;
+          padding: 9px 11px;
+          border-radius: 11px;
+          background: #f5f1e7;
+          border: 1px solid #eae3d5;
+        }
+        .qk-mission.is-done { opacity: 0.72; }
+        .qk-mission-check {
+          width: 18px;
+          height: 18px;
+          border-radius: 50%;
+          border: 1.5px solid #c9c0b1;
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          font-size: 10.5px;
+          font-weight: 700;
+          color: #ffffff;
+          flex-shrink: 0;
+        }
+        .qk-mission.is-done .qk-mission-check {
+          background: #5fa777;
+          border-color: #5fa777;
+        }
+        .qk-mission-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+        .qk-mission-text strong { font-size: 12.5px; color: #1f1d1a; }
+        .qk-mission-text span { font-size: 11px; color: #7c7366; }
+        .qk-mission-meta { font-size: 11px; font-weight: 700; color: #7c7366; flex-shrink: 0; }
+        .qk-mission.is-done .qk-mission-meta { color: #4c9163; }
+        .qk-modal-card ul { margin: 8px 0 0; padding-left: 16px; font-size: 11.5px; color: #6e665b; }
+        .qk-modal-card li { margin-bottom: 3px; }
+        .qk-rules-stats {
+          margin-top: 12px;
+          padding-top: 12px;
+          border-top: 1px solid #ece7db;
+          display: grid;
+          grid-template-columns: repeat(3, 1fr);
+          gap: 9px 10px;
+          font-size: 11px;
+          color: #7c7366;
+        }
+        .qk-rules-stats b { display: block; color: #1f1d1a; font-size: 13.5px; font-weight: 700; }
+        html[data-doc-theme="dark"] .qk-modal-card,
+        body[data-doc-theme="dark"] .qk-modal-card {
+          background: #22201d;
+          border-color: #36322b;
+          color: #d6d0c7;
+          box-shadow: 0 24px 60px rgba(0, 0, 0, 0.56);
+        }
+        html[data-doc-theme="dark"] .qk-modal-card h4,
+        body[data-doc-theme="dark"] .qk-modal-card h4,
+        html[data-doc-theme="dark"] .qk-rules-stats b,
+        body[data-doc-theme="dark"] .qk-rules-stats b,
+        html[data-doc-theme="dark"] .qk-mission-text strong,
+        body[data-doc-theme="dark"] .qk-mission-text strong { color: #f3efe6; }
+        html[data-doc-theme="dark"] .qk-modal-close:hover,
+        body[data-doc-theme="dark"] .qk-modal-close:hover { background: rgba(255, 255, 255, 0.08); color: #f3efe6; }
+        html[data-doc-theme="dark"] .qk-bar,
+        body[data-doc-theme="dark"] .qk-bar { background: rgba(255, 255, 255, 0.12); }
+        html[data-doc-theme="dark"] .qk-mission,
+        body[data-doc-theme="dark"] .qk-mission { background: #2a2723; border-color: #38342d; }
+        html[data-doc-theme="dark"] .qk-mission-check,
+        body[data-doc-theme="dark"] .qk-mission-check { border-color: #5c554a; }
+        html[data-doc-theme="dark"] .qk-dev-reset-btn,
+        body[data-doc-theme="dark"] .qk-dev-reset-btn { border-color: rgba(255, 255, 255, 0.16); color: #b9b1a4; }
+        html[data-doc-theme="dark"] .qk-dev-reset-btn:hover,
+        body[data-doc-theme="dark"] .qk-dev-reset-btn:hover { background: rgba(255, 255, 255, 0.08); }
+        html[data-doc-theme="dark"] .qk-status-line,
+        body[data-doc-theme="dark"] .qk-status-line,
+        html[data-doc-theme="dark"] .qk-meter-row,
+        body[data-doc-theme="dark"] .qk-meter-row,
+        html[data-doc-theme="dark"] .qk-modal-card ul,
+        body[data-doc-theme="dark"] .qk-modal-card ul,
+        html[data-doc-theme="dark"] .qk-mission-text span,
+        body[data-doc-theme="dark"] .qk-mission-text span,
+        html[data-doc-theme="dark"] .qk-rules-stats,
+        body[data-doc-theme="dark"] .qk-rules-stats { border-top-color: #36322b; color: #9e9689; }
+        @media (max-width: 640px) {
+          #quill-winter-cat .qk-bowl-wrap { left: 16px; }
+        }
+        @media print {
+          .qk-modal-backdrop { display: none !important; }
+        }
+        .qk-toast {
+          position: fixed;
+          left: 50%;
+          bottom: 64px;
+          z-index: 1300;
+          padding: 9px 14px;
+          border-radius: 12px;
+          background: #1f1d1a;
+          color: #f7f4ea;
+          font-family: "Inter", system-ui, sans-serif;
+          font-size: 12.5px;
+          font-weight: 600;
+          box-shadow: 0 12px 28px rgba(0, 0, 0, 0.24);
+          pointer-events: none;
+          opacity: 0;
+          transform: translate(-50%, 8px);
+          transition: opacity 0.22s ease, transform 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+        }
+        .qk-toast.is-visible { opacity: 1; transform: translate(-50%, 0); }
+        html[data-doc-theme="dark"] .qk-toast,
+        body[data-doc-theme="dark"] .qk-toast { background: #f5f1e8; color: #1c1a17; }
+        @media print {
+          #quill-winter-cat,
+          .qk-toast,
+          .quill-cat-heart,
+          .quill-cat-z { display: none !important; }
+        }
+      `;
+      document.head.appendChild(catStyleEl);
+    }
+
+    if (!catRootEl) {
+      catRootEl = document.createElement("div");
+      catRootEl.id = "quill-winter-cat";
+      catRootEl.setAttribute("aria-hidden", "true");
+      catRootEl.setAttribute("data-credit", "masahito / ma5a.com");
+      catRootEl.innerHTML = `
+        <div class="qcat_wrapper">
+          <div class="qcat first_pose">
+            <div class="qcat_head">
+              <svg x="0px" y="0px" width="100%" height="100%" viewBox="0 0 76.4 61.2">
+                <polygon class="qcat-eyes" points="63.8,54.1 50.7,54.1 50.7,59.6 27.1,59.6 27.1,54.1 12.4,54.1 12.4,31.8 63.8,31.8"/>
+                <path d="M15.3,45.9h5.1V35.7h-5.1C15.3,35.7,15.3,45.9,15.3,45.9z M45.8,56.1V51H30.6v5.1H45.8z M61.1,35.7H56v10.2h5.1V35.7z M10.2,61.2v-5.1H5.1V51H0V25.5h5.1V15.3h5.1V5.1h5.1V0h5.1v5.1h5.1v5.1h5.1v5.1c0,0,15.2,0,15.2,0v-5.1h5.1V5.1H56V0h5.1v5.1h5.1v10.2h5.1v10.2h5.1l0,25.5h-5.1v5.1h-5.1v5.1H10.2z"/>
+                <g class="qcat-face-alt qcat-happy">
+                  <polyline points="14.2,44.5 17.9,38.6 21.6,44.5"/>
+                  <polyline points="54.9,44.5 58.6,38.6 62.3,44.5"/>
+                  <polyline points="32.4,52.6 38.2,56.4 44,52.6"/>
+                </g>
+                <g class="qcat-face-alt qcat-blush">
+                  <rect x="7" y="47.5" width="6" height="3.4"/>
+                  <rect x="63.4" y="47.5" width="6" height="3.4"/>
+                </g>
+                <g class="qcat-face-alt qcat-sleepy">
+                  <line x1="14.2" y1="42" x2="21.6" y2="42"/>
+                  <line x1="54.9" y1="42" x2="62.3" y2="42"/>
+                </g>
+                <g class="qcat-face-alt qcat-sad">
+                  <line x1="14" y1="40" x2="21.6" y2="43.5"/>
+                  <line x1="62.4" y1="40" x2="54.8" y2="43.5"/>
+                  <polyline points="32.4,56.2 38.2,52.8 44,56.2"/>
+                </g>
+                <g class="qcat-face-alt qcat-sick">
+                  <line x1="14.5" y1="38.5" x2="21.3" y2="45.3"/>
+                  <line x1="21.3" y1="38.5" x2="14.5" y2="45.3"/>
+                  <line x1="55.1" y1="38.5" x2="61.9" y2="45.3"/>
+                  <line x1="61.9" y1="38.5" x2="55.1" y2="45.3"/>
+                  <polyline points="31.5,54.8 34.8,52.2 38.2,55.2 41.6,52.2 44.9,54.8"/>
+                </g>
+              </svg>
+            </div>
+            <div class="qcat-body">
+              <div class="qcat-belly" aria-hidden="true"></div>
+              <svg x="0px" y="0px" width="100%" height="100%" viewBox="0 0 91.7 40.8">
+                <path d="M91.7,40.8H0V10.2h5.1V5.1h5.1V0h66.2v5.1h10.2v5.1h5.1L91.7,40.8z"/>
+              </svg>
+              <div class="qcat-tail">
+                <svg x="0px" y="0px" width="100%" height="100%" viewBox="0 0 25.5 61.1">
+                  <polygon points="10.2,56 10.2,50.9 5.1,50.9 5.1,40.7 0,40.7 0,20.4 5.1,20.4 5.1,10.2 10.2,10.2 10.2,5.1 15.3,5.1 15.3,0 25.5,0 25.5,10.2 20.4,10.2 20.4,15.3 15.3,15.3 15.3,20.4 10.2,20.4 10.2,40.7 15.3,40.7 15.3,45.8 20.4,45.8 20.4,50.9 25.5,50.9 25.5,61.1 15.3,61.1 15.3,56"/>
+                </svg>
+              </div>
+            </div>
+            <div class="qcat-front-legs">
+              <div class="qcat-leg qcat-one"><svg viewBox="0 0 14 30.5"><polygon points="15.3,30.5 5.1,30.5 5.1,25.4 0,25.4 0,0 15.3,0"/></svg><span class="qcat-sock" aria-hidden="true"></span></div>
+              <div class="qcat-leg qcat-two"><svg viewBox="0 0 14 30.5"><polygon points="15.3,30.5 5.1,30.5 5.1,25.4 0,25.4 0,0 15.3,0"/></svg><span class="qcat-sock" aria-hidden="true"></span></div>
+            </div>
+            <div class="qcat-ice" aria-hidden="true">
+              <svg viewBox="0 0 74 20" fill="none" xmlns="http://www.w3.org/2000/svg">
+                <path d="M12 3 L12 13 M7 8 L17 8 M8.5 4.5 L15.5 11.5 M15.5 4.5 L8.5 11.5" stroke="#a6d8ff" stroke-width="1.6" stroke-linecap="round"/>
+                <path d="M60 5 L60 13 M56 9 L64 9 M57 6 L63 12 M63 6 L57 12" stroke="#cfeaff" stroke-width="1.4" stroke-linecap="round"/>
+                <circle cx="36" cy="4" r="1.8" fill="#d9f0ff"/>
+              </svg>
+            </div>
+            <div class="qcat-snowpile" aria-hidden="true">
+              <svg viewBox="0 0 84 36" fill="none" xmlns="http://www.w3.org/2000/svg">
+                <path d="M2 35 C6 15, 22 4, 42 5 C62 4, 78 15, 82 35 Z" fill="#f3f8ff" stroke="#bfd4ea" stroke-width="1.4"/>
+                <path d="M12 22 C24 14, 40 12, 58 17" stroke="#ffffff" stroke-width="2.2" stroke-linecap="round" opacity="0.85"/>
+              </svg>
+            </div>
+            <div class="qcat-back-legs">
+              <div class="qcat-leg qcat-three"><svg viewBox="0 0 14 30.5"><polygon points="15.3,30.5 5.1,30.5 5.1,25.4 0,25.4 0,0 15.3,0"/></svg><span class="qcat-sock" aria-hidden="true"></span></div>
+              <div class="qcat-leg qcat-four"><svg viewBox="0 0 14 30.5"><polygon points="15.3,30.5 5.1,30.5 5.1,25.4 0,25.4 0,0 15.3,0"/></svg><span class="qcat-sock" aria-hidden="true"></span></div>
+            </div>
+          </div>
+        </div>
+      `;
+      document.body.appendChild(catRootEl);
+
+      const catWrapper = catRootEl.querySelector(".qcat_wrapper");
+      const cat = catRootEl.querySelector(".qcat");
+      const head = catRootEl.querySelector(".qcat_head");
+      const legs = catRootEl.querySelectorAll(".qcat-leg");
+      const pos = { x: null, y: null };
+      let lastMoveAt = Date.now();
+      let petting = false;
+      let sleeping = false;
+      let petTimer = null;
+      let strokeAccum = 0;
+      let lastPetX = null;
+      let lastPetY = null;
+      let lastHeartAt = 0;
+
+      const HEART_SVG = `<svg viewBox="0 0 24 24"><path fill="currentColor" d="M12 21s-7.2-4.6-9.4-9.1C1.1 8.8 3 5 6.7 5c2 0 3.4 1.1 4.3 2.4C11.9 6.1 13.4 5 15.4 5 19 5 20.9 8.8 19.4 11.9 17.2 16.4 12 21 12 21z"/></svg>`;
+
+      const headPoint = () => {
+        const r = head.getBoundingClientRect();
+        return { x: r.left + r.width / 2 + (Math.random() - 0.5) * 18, y: r.top - 2 };
+      };
+
+      const spawnHeart = (big) => {
+        const p = headPoint();
+        const h = document.createElement("span");
+        h.className = "quill-cat-heart" + (big ? " is-big" : "");
+        h.innerHTML = HEART_SVG;
+        h.style.left = p.x + "px";
+        h.style.top = p.y + "px";
+        h.style.setProperty("--dx", ((Math.random() - 0.5) * 56).toFixed(1) + "px");
+        h.style.setProperty("--rot", ((Math.random() - 0.5) * 40).toFixed(0) + "deg");
+        document.body.appendChild(h);
+        setTimeout(() => h.remove(), 1400);
+      };
+
+      const spawnZ = (text) => {
+        const r = head.getBoundingClientRect();
+        const z = document.createElement("span");
+        z.className = "quill-cat-z";
+        z.textContent = text || (Math.random() > 0.5 ? "z" : "Z");
+        z.style.left = (cat.classList.contains("face_left") ? r.left - 4 : r.right - 6) + "px";
+        z.style.top = (r.top - 4) + "px";
+        document.body.appendChild(z);
+        setTimeout(() => z.remove(), 2300);
+      };
+
+      let nudges = 0;
+      let lastNudgeAt = 0;
+      let busyUntil = 0;
+
+      const twitch = () => {
+        cat.classList.remove("twitch");
+        void cat.offsetWidth;
+        cat.classList.add("twitch");
+        setTimeout(() => cat.classList.remove("twitch"), 450);
+      };
+
+      // Saunter off (grumpy / not in the mood)
+      const walkAway = () => {
+        const rect = cat.getBoundingClientRect();
+        const cx = rect.left + rect.width * 0.5;
+        const goRight = pos.x === null ? Math.random() > 0.5 : pos.x < cx;
+        const dist = 180 + Math.random() * 160;
+        const maxLeft = Math.max(20, window.innerWidth - 76);
+        const target = Math.max(12, Math.min(maxLeft, rect.left + (goRight ? dist : -dist)));
+        cat.classList.remove("first_pose", goRight ? "face_left" : "face_right");
+        cat.classList.add(goRight ? "face_right" : "face_left");
+        cat.style.left = target + "px";
+        setWalking(true);
+        busyUntil = Date.now() + 1800;
+        setTimeout(() => { if (!petting) setWalking(false); }, 1500);
+      };
+
+      // Nudging a sleeping kitten: she may ignore you, twitch, or finally wake up
+      const nudge = (weight) => {
+        const st = kittenCache || loadKitten();
+        const cs = getColdStage(st);
+        if (cs >= 4) {
+          showKittenToast(`${KITTEN_NAME} is snowed in! Read 30 min to unlock cozy red socks.`);
+          spawnZ("brr");
+          return;
+        }
+        if (cs === 3) {
+          showKittenToast(`${KITTEN_NAME} is freezing! Read 30 min for cozy red socks.`);
+          spawnZ("brr!");
+          return;
+        }
+        const now = Date.now();
+        if (now - lastNudgeAt < 450) return;
+        lastNudgeAt = now;
+        nudges += weight;
+        const pWake = Math.min(0.92, 0.1 + nudges * 0.22);
+        if (Math.random() < pWake) {
+          nudges = 0;
+          sleeping = false;
+          cat.classList.remove("is-sleeping");
+          lastMoveAt = now;
+          busyUntil = now + 900;
+          cat.classList.add("stretch");
+          setTimeout(() => cat.classList.remove("stretch"), 750);
+          const mood = Math.random();
+          if (mood < 0.5) {
+            setTimeout(() => spawnHeart(false), 350);
+          } else if (mood < 0.8) {
+            spawnZ("!");
+            setTimeout(walkAway, 600);
+          } else {
+            spawnZ("?");
+          }
+        } else {
+          const r = Math.random();
+          if (r < 0.45) {
+            twitch();
+          } else if (r < 0.75) {
+            spawnZ("…");
+          } else {
+            twitch();
+            setTimeout(() => spawnZ(), 250);
+          }
+        }
+      };
+
+      const wake = () => {
+        if (!sleeping) return;
+        sleeping = false;
+        cat.classList.remove("is-sleeping");
+      };
+
+      const stopPet = () => {
+        petting = false;
+        cat.classList.remove("is-petted");
+        strokeAccum = 0;
+        lastPetX = null;
+        lastPetY = null;
+        stopPurr();
+      };
+
+      const startPet = () => {
+        const cs = getColdStage(kittenCache || loadKitten());
+        if (cs >= 2) {
+          stopPurr();
+          spawnZ("brr");
+          return;
+        }
+        if (sleeping || Date.now() < busyUntil) {
+          stopPurr();
+          return;
+        }
+        if (!petting) {
+          // Cats are moody: sometimes she just isn't in the mood
+          if (Math.random() < 0.12) {
+            spawnZ("…");
+            walkAway();
+            return;
+          }
+          petting = true;
+          cat.classList.remove("first_pose");
+          cat.classList.add("is-petted");
+          legs.forEach((l) => l.classList.remove("walk"));
+        }
+        startPurr();
+        clearTimeout(petTimer);
+        petTimer = setTimeout(stopPet, 750);
+      };
+
+      // Stroke the kitten: hearts float up the more you pet
+      cat.addEventListener("pointermove", (e) => {
+        if (!isEnabled) return;
+        if (sleeping) {
+          nudge(1);
+          return;
+        }
+        if (lastPetX !== null) {
+          strokeAccum += Math.hypot(e.clientX - lastPetX, e.clientY - lastPetY);
+        }
+        lastPetX = e.clientX;
+        lastPetY = e.clientY;
+        startPet();
+        if (!petting) return;
+        const now = Date.now();
+        if (strokeAccum > 24 && now - lastHeartAt > 200) {
+          strokeAccum = 0;
+          lastHeartAt = now;
+          if (kittenCache && kittenCache.fullness < 35 && Math.random() < 0.5) {
+            spawnZ("meow");
+          } else {
+            spawnHeart(false);
+          }
+        }
+      });
+      cat.addEventListener("pointerleave", () => {
+        clearTimeout(petTimer);
+        petTimer = setTimeout(stopPet, 380);
+      });
+      // Tap / click: happy hop + heart burst
+      cat.addEventListener("click", (e) => {
+        e.stopPropagation();
+        if (!isEnabled) return;
+        if (sleeping) {
+          nudge(2);
+          return;
+        }
+        startPet();
+        if (!petting) return;
+        catWrapper.classList.remove("hop");
+        void catWrapper.offsetWidth;
+        catWrapper.classList.add("hop");
+        setTimeout(() => catWrapper.classList.remove("hop"), 480);
+        for (let i = 0; i < 6; i++) {
+          setTimeout(() => spawnHeart(true), i * 70);
+        }
+      });
+
+      const setWalking = (active) => {
+        if (active) {
+          cat.classList.remove("first_pose");
+          cat.classList.add("is-waddle");
+          legs.forEach((l) => l.classList.add("walk"));
+        } else {
+          cat.classList.remove("is-waddle");
+          legs.forEach((l) => l.classList.remove("walk"));
+        }
+      };
+
+      const onMove = (x, y) => {
+        if (!isEnabled) return;
+        const csNow = getColdStage(kittenCache || loadKitten());
+        pos.x = x;
+        pos.y = y;
+        lastMoveAt = Date.now();
+        if (csNow >= 3) {
+          setWalking(false);
+          return;
+        }
+        if (!petting && !sleeping && Date.now() >= busyUntil) setWalking(true);
+      };
+
+      document.addEventListener("mousemove", (e) => {
+        onMove(e.clientX, e.clientY);
+      }, { passive: true });
+      document.addEventListener("touchmove", (e) => {
+        if (e.touches && e.touches[0]) {
+          onMove(e.touches[0].clientX, e.touches[0].clientY);
+        }
+      }, { passive: true });
+
+      const moveTimer = setInterval(() => {
+        if (!isEnabled || document.hidden) return;
+        const csNow = getColdStage(kittenCache || loadKitten());
+        if (csNow >= 3) {
+          sleeping = true;
+          cat.classList.add("is-sleeping");
+          setWalking(false);
+          return;
+        }
+        // Doze off after a quiet moment
+        if (!petting && !sleeping && !(kittenCache && kittenCache.fullness < 20) && Date.now() - lastMoveAt > 12000) {
+          sleeping = true;
+          cat.classList.add("is-sleeping");
+          setWalking(false);
+        }
+        if (petting || sleeping || Date.now() < busyUntil || pos.x === null || pos.y === null) return;
+        const rect = cat.getBoundingClientRect();
+        const catCenterX = rect.left + rect.width * 0.5;
+        const dist = Math.abs(catCenterX - pos.x);
+        const maxLeft = Math.max(20, window.innerWidth - 76);
+
+        if (dist > 34) {
+          if (catCenterX < pos.x) {
+            const target = Math.max(12, Math.min(maxLeft, pos.x - 82));
+            cat.style.left = target + "px";
+            cat.classList.remove("face_left");
+            cat.classList.add("face_right");
+          } else {
+            const target = Math.max(12, Math.min(maxLeft, pos.x + 12));
+            cat.style.left = target + "px";
+            cat.classList.remove("face_right");
+            cat.classList.add("face_left");
+          }
+          setWalking(true);
+        } else if (Date.now() - lastMoveAt > 350) {
+          setWalking(false);
+        }
+
+        head.style.top = pos.y > window.innerHeight - 100 ? "-14px" : "-27px";
+      }, 120);
+
+      const jumpTimer = setInterval(() => {
+        if (!isEnabled || document.hidden) return;
+        if (getColdStage(kittenCache || loadKitten()) >= 3) return;
+        if (sleeping) {
+          spawnZ();
+          return;
+        }
+        // Random idle behavior: glance around now and then
+        if (!petting && Date.now() - lastMoveAt > 2500 && Math.random() < 0.18) {
+          twitch();
+        }
+        if (petting || Date.now() < busyUntil || pos.x === null || pos.y === null) return;
+        if (Date.now() - lastMoveAt > 1200) return;
+        const rect = cat.getBoundingClientRect();
+        const nearX = Math.abs(rect.left + rect.width * 0.5 - pos.x) < 140;
+        if (nearX && pos.y < window.innerHeight - 210 && pos.y > window.innerHeight - 360) {
+          // Too chonky to jump!
+          if ((kittenCache && kittenCache.chonk >= 5)) {
+            if (Math.random() < 0.35) spawnZ("oof");
+            return;
+          }
+          catWrapper.classList.remove("jump");
+          void catWrapper.offsetWidth;
+          catWrapper.classList.add("jump");
+          setTimeout(() => catWrapper.classList.remove("jump"), 980);
+        }
+      }, 1400);
+
+      // ---------- Pure Food Bowl (no blocking hover popup) ----------
+      catRootEl.insertAdjacentHTML("beforeend", `
+        <div class="qk-bowl-wrap">
+          <div class="qk-bowl" role="button" tabindex="0" data-level="0" aria-label="Food bowl">
+            <svg viewBox="0 0 42 24">
+              <rect class="qk-kibble k1" x="10" y="4" width="6" height="5"/>
+              <rect class="qk-kibble k2" x="18" y="1" width="6" height="7"/>
+              <rect class="qk-kibble k3" x="26" y="4" width="6" height="5"/>
+              <rect class="qk-bowl-rim" x="0" y="8" width="42" height="4"/>
+              <polygon class="qk-bowl-body" points="2,12 40,12 36,23 6,23"/>
+            </svg>
+            <span class="qk-badge">0</span>
+          </div>
+          <div class="qk-mini-row">
+            <span class="qk-dot"></span>
+            <span class="qk-mini-bar"><span class="qk-mini-fill"></span></span>
+          </div>
+        </div>
+      `);
+      // ---------- Centered Mochi Missions & Progress Modal ----------
+      const modalBackdrop = document.createElement("div");
+      modalBackdrop.className = "qk-modal-backdrop";
+      modalBackdrop.id = "qk-modal";
+      modalBackdrop.setAttribute("role", "dialog");
+      modalBackdrop.setAttribute("aria-modal", "true");
+      modalBackdrop.setAttribute("aria-label", `${KITTEN_NAME}'s missions and progress`);
+      modalBackdrop.innerHTML = `
+        <div class="qk-modal-card">
+          <div class="qk-rules-head">
+            <h4>${KITTEN_NAME}</h4>
+            <button type="button" class="qk-modal-close" aria-label="Close">&times;</button>
+          </div>
+          <div class="qk-status-line"></div>
+          <div class="qk-meters">
+            <div class="qk-meter-row">
+              <span>Study</span>
+              <span class="qk-bar"><span class="qk-bar-fill is-study"></span></span>
+            </div>
+            <div class="qk-meter-row">
+              <span>Fullness</span>
+              <span class="qk-bar"><span class="qk-bar-fill qk-full-fill"></span></span>
+            </div>
+          </div>
+          <button type="button" class="qk-feed-btn">Feed ${KITTEN_NAME}</button>
+          <div id="qk-dev-controls" style="display:none;gap:6px;margin-bottom:10px;">
+            <button type="button" class="qk-dev-reset-btn" id="qk-dev-cold-btn" style="margin:0;flex:1;">Dev: Cold +1</button>
+            <button type="button" class="qk-dev-reset-btn" id="qk-dev-bed-btn" style="margin:0;flex:1;">Dev: Red socks</button>
+            <button type="button" class="qk-dev-reset-btn" id="qk-dev-reset-btn" style="margin:0;flex:1;">Dev: Reset</button>
+          </div>
+          <div class="qk-section-label">Daily Missions</div>
+          <div class="qk-missions"></div>
+          <div class="qk-rules-stats"></div>
+          <div class="qk-section-label">How it works</div>
+          <ul>
+            <li>Read a doc or full page to earn 1 treat per 10 active minutes (max ${DAILY_TREAT_CAP}/day).</li>
+            <li>Pauses when switching tabs, idling 2 min, or without real scroll/click/typing.</li>
+            <li>Only one tab counts at a time.</li>
+          </ul>
+        </div>
+      `;
+      document.body.appendChild(modalBackdrop);
+
+      const openKittenModal = () => {
+        renderKittenHud();
+        modalBackdrop.classList.add("is-open");
+      };
+      const closeKittenModal = () => modalBackdrop.classList.remove("is-open");
+      modalBackdrop.querySelector(".qk-modal-close").addEventListener("click", closeKittenModal);
+      modalBackdrop.addEventListener("click", (e) => {
+        if (e.target === modalBackdrop) closeKittenModal();
+      });
+      document.addEventListener("keydown", (e) => {
+        if (e.key === "Escape" && modalBackdrop.classList.contains("is-open")) closeKittenModal();
+      });
+      window.QuillKittenOpen = openKittenModal;
+
+      qkEls = {
+        cat,
+        bowl: catRootEl.querySelector(".qk-bowl"),
+        badge: catRootEl.querySelector(".qk-badge"),
+        dot: catRootEl.querySelector(".qk-dot"),
+        miniFill: catRootEl.querySelector(".qk-mini-fill"),
+        statusLine: modalBackdrop.querySelector(".qk-status-line"),
+        studyFill: modalBackdrop.querySelector(".qk-bar-fill.is-study"),
+        barFill: modalBackdrop.querySelector(".qk-full-fill"),
+        feedBtn: modalBackdrop.querySelector(".qk-feed-btn"),
+        missions: modalBackdrop.querySelector(".qk-missions"),
+        stats: modalBackdrop.querySelector(".qk-rules-stats")
+      };
+
+      let catActionId = 0;
+      let isSick = false;
+      let isFeeding = false;
+      const getWalkDuration = (distPx) => {
+        if (distPx < 30) return 320;
+        const ch = cat.getAttribute("data-chonk");
+        if (ch === "3") return 3400;
+        if (ch === "2") return 2350;
+        return 1450;
+      };
+
+      // Walk over to the bowl (and optionally eat, then get sick if overfed)
+      const walkToBowl = (eat, sickAfter) => {
+        if (isSick || isFeeding) return;
+        isFeeding = Boolean(eat);
+        const actionId = ++catActionId;
+        const br = qkEls.bowl.getBoundingClientRect();
+        const bc = br.left + br.width / 2;
+        const rect = cat.getBoundingClientRect();
+        const cc = rect.left + rect.width / 2;
+        const goRight = bc > cc;
+        const maxLeft = Math.max(20, window.innerWidth - 76);
+        const target = Math.max(4, Math.min(maxLeft, goRight ? bc - 41 : bc - 12));
+        const walkMs = getWalkDuration(Math.abs(target - rect.left));
+        if (sleeping) {
+          sleeping = false;
+          cat.classList.remove("is-sleeping");
+        }
+        clearTimeout(petTimer);
+        stopPet();
+        cat.classList.remove("first_pose", "eating", goRight ? "face_left" : "face_right");
+        cat.classList.add(goRight ? "face_right" : "face_left");
+        cat.style.left = target + "px";
+        setWalking(true);
+        lastMoveAt = Date.now();
+        busyUntil = Date.now() + walkMs + (eat ? (sickAfter ? 6200 : 2600) : 400);
+        setTimeout(() => {
+          if (actionId !== catActionId) return;
+          setWalking(false);
+          if (!eat) return;
+          cat.classList.add("eating");
+          setTimeout(() => {
+            if (actionId !== catActionId) return;
+            cat.classList.remove("eating");
+            isFeeding = false;
+            if (sickAfter) {
+              doBlegh();
+            } else {
+              for (let i = 0; i < 4; i++) setTimeout(() => spawnHeart(true), i * 110);
+            }
+          }, 2300);
+        }, walkMs);
+      };
+
+      const doBlegh = () => {
+        const actionId = ++catActionId;
+        isSick = true;
+        isFeeding = false;
+        clearTimeout(petTimer);
+        stopPet();
+        cat.classList.remove("eating", "is-sleeping");
+        sleeping = false;
+        const rect = cat.getBoundingClientRect();
+        const cc = rect.left + rect.width / 2;
+        const target = Math.max(20, Math.min(window.innerWidth - 76, window.innerWidth / 2 - 27));
+        const goRight = target >= cc;
+        const walkMs = getWalkDuration(Math.abs(target - rect.left));
+        cat.classList.remove("first_pose", goRight ? "face_left" : "face_right");
+        cat.classList.add(goRight ? "face_right" : "face_left");
+        cat.style.left = target + "px";
+        setWalking(true);
+        lastMoveAt = Date.now();
+        busyUntil = Date.now() + walkMs + 2100;
+        showKittenToast(`Oh no! ${KITTEN_NAME} is sick...`);
+
+        // Wait for her slow waddle to reach the center, then "blegh!"
+        setTimeout(() => {
+          if (actionId !== catActionId) return;
+          setWalking(false);
+          cat.classList.add("is-blegh");
+          spawnZ("blegh!");
+          const r = head.getBoundingClientRect();
+          const sx = goRight ? r.right - 2 : r.left + 2;
+          const sy = r.bottom - 10;
+          for (let i = 0; i < 4; i++) {
+            setTimeout(() => {
+              const p = document.createElement("span");
+              p.className = "quill-cat-puff";
+              p.style.left = sx + "px";
+              p.style.top = sy + "px";
+              p.style.setProperty("--px", ((goRight ? 1 : -1) * (18 + Math.random() * 24)).toFixed(1) + "px");
+              document.body.appendChild(p);
+              setTimeout(() => p.remove(), 1200);
+            }, 220 + i * 240);
+          }
+          setTimeout(() => {
+            if (actionId !== catActionId) return;
+            cat.classList.remove("is-blegh");
+            isSick = false;
+            const fresh = loadKitten();
+            fresh.chonk = Math.max(2, (fresh.chonk || 0) - 2);
+            fresh.chonkAt = Math.floor(Date.now());
+            saveKitten(fresh, true);
+            renderKittenHud();
+            showKittenToast(`${KITTEN_NAME} feels a little better now.`);
+          }, 1650);
+        }, walkMs);
+      };
+
+      const feed = () => {
+        if (!isEnabled) return;
+        const csNow = getColdStage(loadKitten());
+        if (csNow >= 3) {
+          showKittenToast(csNow >= 4
+            ? `${KITTEN_NAME} is snowed in! Read 30 min to unlock cozy red socks.`
+            : `${KITTEN_NAME} is freezing asleep! Read 30 min for cozy red socks.`);
+          spawnZ("brr");
+          return;
+        }
+        if (isSick) {
+          showKittenToast(`${KITTEN_NAME} isn't feeling well right now.`);
+          return;
+        }
+        if (isFeeding) return;
+        const s = loadKitten();
+        if (!isKittenDev() && s.treats <= 0) {
+          showKittenToast("No treats yet. Study 10 minutes in a doc to earn one.");
+          if (s.fullness < 35) spawnZ("meow");
+          return;
+        }
+        if (!isKittenDev() && s.fullness >= 90) {
+          showKittenToast(`${KITTEN_NAME} is full right now. Save it for later.`);
+          spawnZ("…");
+          return;
+        }
+        const wasFirstTreat = s.fed === 0;
+        if (!isKittenDev()) s.treats -= 1;
+        s.fullness = Math.min(100, s.fullness + 40);
+        s.fed += 1;
+        if (wasFirstTreat && !s.hasBed) {
+          s.coldStartAt = Math.floor(Date.now());
+        }
+        s.chonk = Math.min(8, (s.chonk || 0) + 1);
+        s.chonkAt = Math.floor(Date.now());
+        saveKitten(s, true);
+        renderKittenHud();
+        const willBeSick = s.chonk >= 7 || (s.chonk === 6 && Math.random() < 0.7);
+        walkToBowl(true, willBeSick);
+        if (wasFirstTreat && !s.hasBed) {
+          setTimeout(() => showKittenToast(`${KITTEN_NAME} is cold! Read 30 min for cozy red socks.`), 1200);
+        } else if (!willBeSick) {
+          if (s.chonk === 5) showKittenToast(`${KITTEN_NAME} is getting chonky!`);
+          else if (s.chonk === 8) showKittenToast(`Absolute unit! ${KITTEN_NAME} needs a nap.`);
+          else if (s.fed % 5 === 0) showKittenToast(`Bond level up! ${KITTEN_NAME} loves you more.`);
+        }
+      };
+
+      qkEls.bowl.addEventListener("click", (e) => {
+        e.stopPropagation();
+        const s = loadKitten();
+        if (isKittenDev() || (s.treats > 0 && s.fullness < 90)) {
+          feed();
+        } else {
+          openKittenModal();
+        }
+      });
+      qkEls.bowl.addEventListener("keydown", (e) => {
+        if (e.key === "Enter" || e.key === " ") {
+          e.preventDefault();
+          qkEls.bowl.click();
+        }
+      });
+      qkEls.feedBtn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        feed();
+      });
+      const devColdBtn = modalBackdrop.querySelector("#qk-dev-cold-btn");
+      if (devColdBtn) {
+        devColdBtn.addEventListener("click", (e) => {
+          e.stopPropagation();
+          if (!isKittenDev()) return;
+          const st = loadKitten();
+          if (st.fed < 1) st.fed = 1;
+          st.hasBed = false;
+          const next = (getColdStage(st) + 1) % 5;
+          st.devColdStage = next;
+          if (next >= 3) {
+            sleeping = true;
+            cat.classList.add("is-sleeping");
+          } else {
+            sleeping = false;
+            cat.classList.remove("is-sleeping");
+          }
+          saveKitten(st);
+          renderKittenHud();
+          const msgs = [
+            `${KITTEN_NAME} is warm (stage 0).`,
+            `${KITTEN_NAME} is cold! Read 30 min for cozy red socks.`,
+            `${KITTEN_NAME} is very cold and ignoring pets.`,
+            `${KITTEN_NAME} is freezing asleep — snow is piling up!`,
+            `${KITTEN_NAME} is snowed in and cannot awaken!`
+          ];
+          showKittenToast(msgs[next]);
+        });
+      }
+      const devBedBtn = modalBackdrop.querySelector("#qk-dev-bed-btn");
+      if (devBedBtn) {
+        devBedBtn.addEventListener("click", (e) => {
+          e.stopPropagation();
+          if (!isKittenDev()) return;
+          const st = loadKitten();
+          st.hasBed = true;
+          st.bedStudyMs = BED_GOAL_MS;
+          st.devColdStage = -1;
+          sleeping = false;
+          cat.classList.remove("is-sleeping");
+          saveKitten(st, true);
+          renderKittenHud();
+          showKittenToast(`Cozy red socks unlocked! ${KITTEN_NAME} is warm now.`);
+        });
+      }
+      const devResetBtn = modalBackdrop.querySelector("#qk-dev-reset-btn");
+      if (devResetBtn) {
+        devResetBtn.addEventListener("click", (e) => {
+          e.stopPropagation();
+          if (!isKittenDev()) return;
+          catActionId++;
+          isSick = false;
+          isFeeding = false;
+          sleeping = false;
+          petting = false;
+          stopPurr(true);
+          clearTimeout(petTimer);
+          cat.classList.remove("is-blegh", "eating", "is-sleeping", "is-petted", "is-waddle", "is-skinny", "is-hungry-mood");
+          try { localStorage.removeItem(kittenKey()); } catch (err) {}
+          const fresh = defaultKittenState();
+          kittenCache = fresh;
+          const ref = getKittenDocRef();
+          if (ref) ref.set(toFirestorePayload(fresh)).catch(() => {});
+          renderKittenHud();
+          showKittenToast(`${KITTEN_NAME}'s progress has been reset.`);
+        });
+      }
+
+      // Hunger: meowing and wandering to the bowl
+      const hungerTimer = setInterval(() => {
+        if (!isEnabled || document.hidden) return;
+        const s = kittenCache || loadKitten();
+        if (s.fullness >= 35 || sleeping || petting || Date.now() < busyUntil) return;
+        if (Math.random() < 0.25) spawnZ(s.fullness < 12 ? "MEOW" : "meow");
+        if (Date.now() - lastMoveAt > 4000 && Math.random() < 0.12) walkToBowl(false);
+      }, 2000);
+
+      // Cold reminder every 10 seconds while on the Home screen
+      const coldTimer = setInterval(() => {
+        if (!isEnabled || document.hidden) return;
+        if (!catRootEl || catRootEl.style.display === "none") return;
+        const st = kittenCache || loadKitten();
+        const cs = getColdStage(st);
+        if (cs <= 0) return;
+        spawnZ(cs >= 3 ? "brr!" : "brr...");
+        const msgs = {
+          1: `${KITTEN_NAME} is cold! Read 30 min for cozy red socks.`,
+          2: `${KITTEN_NAME} is very cold and sad. Read 30 min for red socks.`,
+          3: `${KITTEN_NAME} is freezing! Read 30 min for red socks.`,
+          4: `${KITTEN_NAME} is snowed in! Read 30 min for cozy red socks.`
+        };
+        showKittenToast(msgs[cs] || `${KITTEN_NAME} is cold.`);
+      }, 10000);
+
+      renderKittenHud();
+      catIntervals.push(moveTimer, jumpTimer, hungerTimer, coldTimer);
+    }
+
+    updateCatVisibility();
+  }
+
   function mountHolidayDecor() {
     if (!holidayStyleEl) {
       holidayStyleEl = document.createElement("style");
@@ -541,13 +2657,24 @@
         .quill-bulb {
           transform-box: fill-box;
           transform-origin: center top;
+          pointer-events: auto;
+          cursor: pointer;
         }
         .quill-bulb-a { animation: quillBulbTwinkle 3.4s ease-in-out infinite; }
         .quill-bulb-b { animation: quillBulbTwinkle 4.1s ease-in-out infinite 0.9s; }
         .quill-bulb-c { animation: quillBulbTwinkle 3.7s ease-in-out infinite 1.8s; }
         .quill-bulb-d { animation: quillBulbTwinkle 4.5s ease-in-out infinite 2.5s; }
+        .quill-bulb:hover,
+        .quill-bulb.is-flicker {
+          animation: quillBulbFlicker 0.85s ease-in-out;
+        }
+        .quill-bulb:hover .quill-bulb-halo,
+        .quill-bulb.is-flicker .quill-bulb-halo {
+          opacity: 0.78;
+        }
         .quill-bulb-halo {
           opacity: 0.28;
+          transition: opacity 0.14s ease;
         }
         html[data-doc-theme="dark"] .quill-bulb-halo,
         body[data-doc-theme="dark"] .quill-bulb-halo {
@@ -567,6 +2694,17 @@
         @keyframes quillBulbTwinkle {
           0%, 100% { opacity: 1; }
           50% { opacity: 0.54; }
+        }
+        @keyframes quillBulbFlicker {
+          0%   { opacity: 1;    transform: rotate(0deg); }
+          10%  { opacity: 0.22; transform: rotate(-7deg); }
+          20%  { opacity: 1;    transform: rotate(6deg); }
+          30%  { opacity: 0.16; transform: rotate(-5deg); }
+          42%  { opacity: 1;    transform: rotate(4deg); }
+          56%  { opacity: 0.35; transform: rotate(-3deg); }
+          70%  { opacity: 1;    transform: rotate(2deg); }
+          84%  { opacity: 0.6;  transform: rotate(-1deg); }
+          100% { opacity: 1;    transform: rotate(0deg); }
         }
         @media (max-width: 900px) {
           .quill-holiday-corner { width: 120px; height: 76px; opacity: 0.82; }
@@ -655,6 +2793,14 @@
         ${cornerSvg("is-left")}
         ${cornerSvg("is-right")}
       `;
+      holidayDecorEl.querySelectorAll(".quill-bulb").forEach((bulb) => {
+        bulb.addEventListener("pointerenter", () => {
+          bulb.classList.remove("is-flicker");
+          void bulb.getBoundingClientRect();
+          bulb.classList.add("is-flicker");
+          setTimeout(() => bulb.classList.remove("is-flicker"), 880);
+        });
+      });
       document.body.appendChild(holidayDecorEl);
     }
 
@@ -920,6 +3066,7 @@
     lastSurfaceScan = 0;
     updateSnowmanVisibility();
     updateHolidayDecorVisibility();
+    updateCatVisibility();
   }
 
   function tick(now) {
@@ -956,16 +3103,36 @@
         const dx = f.x - pointerX;
         const dy = f.y - pointerY;
         const distSq = dx * dx + dy * dy;
-        if (distSq < 8100 && distSq > 1) {
+        const radius = 155;
+        if (distSq < radius * radius && distSq > 1) {
           const dist = Math.sqrt(distSq);
-          const push = (1 - dist / 90) * 0.22;
-          f.windVx += (dx / dist) * push + pointerVx * 0.015;
-          f.windVy += (dy / dist) * push * 0.5 + pointerVy * 0.01;
+          const t = 1 - dist / radius;
+          const falloff = t * t; // Smooth aerodynamic falloff
+          const nx = dx / dist;
+          const ny = dy / dist;
+          const depthFactor = 0.65 + f.tier * 0.35; // Foreground flakes react more strongly
+          const speed = Math.hypot(pointerVx, pointerVy);
+
+          // 1. Directional airflow wake (flakes glide along with cursor sweep)
+          const wake = falloff * depthFactor;
+          f.windVx += pointerVx * 0.055 * wake;
+          f.windVy += pointerVy * 0.045 * wake;
+
+          // 2. Gentle parting bow-wave + subtle swirl curl around the cursor
+          const part = falloff * (0.09 + Math.min(speed, 16) * 0.018) * depthFactor;
+          const curlSign = (f.phase % (Math.PI * 2)) > Math.PI ? 1 : -1;
+          f.windVx += (nx * part) + (-ny * curlSign * falloff * Math.min(speed, 14) * 0.009);
+          f.windVy += (ny * part * 0.72) + (nx * curlSign * falloff * Math.min(speed, 14) * 0.007);
         }
       }
       if (f.windVx !== 0 || f.windVy !== 0) {
-        f.windVx *= 0.9;
-        f.windVy *= 0.9;
+        const drag = Math.pow(0.955, stepScale); // Soft gliding decay
+        f.windVx *= drag;
+        f.windVy *= drag;
+        if (f.windVx > 6.5) f.windVx = 6.5;
+        if (f.windVx < -6.5) f.windVx = -6.5;
+        if (f.windVy > 5.0) f.windVy = 5.0;
+        if (f.windVy < -5.0) f.windVy = -5.0;
         if (Math.abs(f.windVx) < 0.005) f.windVx = 0;
         if (Math.abs(f.windVy) < 0.005) f.windVy = 0;
       }
@@ -1025,6 +3192,7 @@
     document.documentElement.classList.add("winter-snow-active");
     mountHolidayDecor();
     mountEditorSnowman();
+    mountInteractiveCat();
     if (!rafId && !document.hidden) {
       rafId = window.requestAnimationFrame(tick);
     }
@@ -1042,6 +3210,8 @@
     }
     updateSnowmanVisibility();
     updateHolidayDecorVisibility();
+    updateCatVisibility();
+    stopPurr(true);
   }
 
   function toggleSnow() {
@@ -1053,6 +3223,22 @@
     else stopSnow();
     return isEnabled;
   }
+
+  window.QuillKitten = {
+    status: () => Object.assign({}, loadKitten()),
+    hungry: () => { if (!isKittenDev()) return null; const s = loadKitten(); s.fullness = 10; saveKitten(s, true); renderKittenHud(); return s; },
+    full: () => { if (!isKittenDev()) return null; const s = loadKitten(); s.fullness = 100; saveKitten(s, true); renderKittenHud(); return s; },
+    slim: () => { if (!isKittenDev()) return null; const s = loadKitten(); s.chonk = 0; saveKitten(s, true); renderKittenHud(); return s; },
+    reset: () => {
+      if (!isKittenDev()) return;
+      try { localStorage.removeItem(kittenKey()); } catch (e) {}
+      const fresh = defaultKittenState();
+      kittenCache = fresh;
+      const ref = getKittenDocRef();
+      if (ref) ref.set(toFirestorePayload(fresh)).catch(() => {});
+      renderKittenHud();
+    }
+  };
 
   window.QuillWinter = {
     toggle: toggleSnow,
@@ -1073,6 +3259,75 @@
   let bgmStyleEl = null;
   let bgmMuted = false;
   let bgmLastSave = 0;
+
+  // Cat Purring Sound (looping 60s clip, plays while petting Mochi)
+  const PURR_SRC = "assets/cat-purr.mp3";
+  const PURR_VOLUME = 0.95;
+  let purrAudio = null;
+  let purrFadeTimer = null;
+
+  function ensurePurrAudio() {
+    if (!purrAudio) {
+      purrAudio = new Audio(PURR_SRC);
+      purrAudio.loop = true;
+      purrAudio.preload = "none";
+      purrAudio.volume = 0;
+    }
+    return purrAudio;
+  }
+
+  function startPurr() {
+    if (bgmMuted || !isEnabled) return;
+    const audio = ensurePurrAudio();
+    if (purrFadeTimer) {
+      clearInterval(purrFadeTimer);
+      purrFadeTimer = null;
+    }
+    if (audio.paused) {
+      const p = audio.play();
+      if (p && typeof p.catch === "function") p.catch(() => {});
+    }
+    purrFadeTimer = setInterval(() => {
+      if (!purrAudio || bgmMuted || !isEnabled) {
+        clearInterval(purrFadeTimer);
+        purrFadeTimer = null;
+        return;
+      }
+      const next = Math.min(PURR_VOLUME, purrAudio.volume + 0.12);
+      purrAudio.volume = next;
+      if (next >= PURR_VOLUME) {
+        clearInterval(purrFadeTimer);
+        purrFadeTimer = null;
+      }
+    }, 35);
+  }
+
+  function stopPurr(immediate) {
+    if (!purrAudio) return;
+    if (purrFadeTimer) {
+      clearInterval(purrFadeTimer);
+      purrFadeTimer = null;
+    }
+    if (immediate) {
+      purrAudio.volume = 0;
+      purrAudio.pause();
+      return;
+    }
+    purrFadeTimer = setInterval(() => {
+      if (!purrAudio) {
+        clearInterval(purrFadeTimer);
+        purrFadeTimer = null;
+        return;
+      }
+      const next = Math.max(0, purrAudio.volume - 0.1);
+      purrAudio.volume = next;
+      if (next <= 0) {
+        purrAudio.pause();
+        clearInterval(purrFadeTimer);
+        purrFadeTimer = null;
+      }
+    }, 35);
+  }
 
   function dismissBgmHint() {
     if (bgmHintTimer) {
@@ -1175,6 +3430,7 @@
       bgmMuted = true;
       try { localStorage.setItem(BGM_MUTE_KEY, "1"); } catch (e) {}
       bgmAudio.pause();
+      stopPurr(true);
       saveBgmTime();
       updateBgmButton();
     }
@@ -1490,6 +3746,10 @@
             <span class="quill-prefs-item-left"><i class="fi fi-rr-moon" id="prefs-theme-icon"></i><span>Dark Mode</span></span>
             <span class="quill-prefs-state" id="prefs-theme-state">Off</span>
           </button>
+          <button type="button" class="quill-prefs-item" id="btn-prefs-mochi" role="menuitem">
+            <span class="quill-prefs-item-left"><i class="fi fi-rr-paw"></i><span>${KITTEN_NAME}</span></span>
+            <span class="quill-prefs-state" id="prefs-mochi-state">Lv 1</span>
+          </button>
         </div>
       `;
       themeBtn.parentNode.classList.add("quill-has-prefs");
@@ -1545,6 +3805,14 @@
           e.stopPropagation();
           themeBtn.click();
           setTimeout(syncPrefsState, 0);
+        });
+      }
+      const prefsMochiBtn = prefsWrap.querySelector("#btn-prefs-mochi");
+      if (prefsMochiBtn) {
+        prefsMochiBtn.addEventListener("click", (e) => {
+          e.stopPropagation();
+          closePrefs();
+          if (typeof window.QuillKittenOpen === "function") window.QuillKittenOpen();
         });
       }
       document.addEventListener("click", (e) => {
@@ -1610,6 +3878,7 @@
     }
     if (isEnabled) startSnow();
     mountBackgroundMusic();
+    startStudyTracker();
   }
 
   if (document.readyState === "loading") {
