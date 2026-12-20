@@ -5108,14 +5108,14 @@ function navigateToPendingApproval(profile) {
     if (status === "revoked") {
       if (pIcon) { pIcon.style.color = "#dc2626"; pIcon.innerHTML = '<i class="fi fi-rr-ban"></i>'; }
       if (pTitle) pTitle.textContent = "Access Revoked";
-      if (pSub) pSub.innerHTML = `Hi <strong id="pending-user-name">${escapeHtml(firstName)}</strong>, your access to Quill-Q has been revoked by the administrator.`;
+      if (pSub) pSub.innerHTML = `Hi <strong id="pending-user-name">${escapeHtml(firstName)}</strong>, your access to Quill-Q has been revoked by the administrator. This may have occurred due to a violation of workspace rules or guidelines.`;
       if (pPill) {
         pPill.style.color = "#dc2626";
         pPill.style.background = "#fee2e2";
         pPill.style.borderColor = "#fecaca";
         pPill.innerHTML = '<i class="fi fi-rr-ban" style="font-size: 11px;"></i> Access Revoked';
       }
-      if (pNote) pNote.textContent = "Please contact the administrator if you believe this was a mistake or need your access restored.";
+      if (pNote) pNote.textContent = "If you believe this was a mistake or would like to appeal, please contact the administrator.";
     } else if (status === "declined") {
       if (pIcon) { pIcon.style.color = "#dc2626"; pIcon.innerHTML = '<i class="fi fi-rr-cross-circle"></i>'; }
       if (pTitle) pTitle.textContent = "Registration Declined";
