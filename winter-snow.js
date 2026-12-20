@@ -1461,27 +1461,31 @@
           0%, 100% { translate: -3px -0.5px; }
           50% { translate: 3px 0.5px; }
         }
-        /* Frosty icy-blue tint + glow when cold */
+        /* Frosty icy-blue tint + glow when cold
+           Light mode uses a deeper frosty slate-blue so Mochi stays crisp against cream;
+           Dark mode keeps the pale glowing ice-blue. Belly always matches the body! */
         #quill-winter-cat .qcat[data-cold="1"] polygon,
-        #quill-winter-cat .qcat[data-cold="1"] path { fill: #d7ecff !important; }
+        #quill-winter-cat .qcat[data-cold="1"] path { fill: #5f8bb8 !important; }
+        #quill-winter-cat .qcat[data-cold="1"] .qcat-belly { background: #5f8bb8 !important; }
         #quill-winter-cat .qcat[data-cold="2"] polygon,
         #quill-winter-cat .qcat[data-cold="2"] path,
         #quill-winter-cat .qcat[data-cold="3"] polygon,
-        #quill-winter-cat .qcat[data-cold="3"] path { fill: #b8dcff !important; }
+        #quill-winter-cat .qcat[data-cold="3"] path { fill: #4873a1 !important; }
+        #quill-winter-cat .qcat[data-cold="2"] .qcat-belly,
+        #quill-winter-cat .qcat[data-cold="3"] .qcat-belly { background: #4873a1 !important; }
         #quill-winter-cat .qcat[data-cold="1"] {
-          filter: drop-shadow(0 0 8px rgba(130, 198, 255, 0.52));
+          filter: drop-shadow(0 0 8px rgba(74, 130, 190, 0.42));
         }
         #quill-winter-cat .qcat[data-cold="2"],
         #quill-winter-cat .qcat[data-cold="3"],
         #quill-winter-cat .qcat[data-cold="4"] {
-          filter: drop-shadow(0 0 13px rgba(120, 196, 255, 0.78));
+          filter: drop-shadow(0 0 12px rgba(60, 118, 185, 0.58));
         }
-        #quill-winter-cat .qcat[data-cold="1"]:not(.is-petted):not(.is-sleeping):not(.is-blegh) polygon.qcat-eyes,
-        #quill-winter-cat .qcat[data-cold="2"]:not(.is-sleeping):not(.is-blegh) polygon.qcat-eyes {
-          fill: #d7ecff !important;
+        #quill-winter-cat .qcat[data-cold="1"]:not(.is-petted):not(.is-sleeping):not(.is-blegh) polygon.qcat-eyes {
+          fill: #5f8bb8 !important;
         }
         #quill-winter-cat .qcat[data-cold="2"]:not(.is-sleeping):not(.is-blegh) polygon.qcat-eyes {
-          fill: #b8dcff !important;
+          fill: #4873a1 !important;
         }
         #quill-winter-cat .qcat[data-cold="1"]:not(.is-petted):not(.is-sleeping):not(.is-blegh) .qcat-sad,
         #quill-winter-cat .qcat[data-cold="2"]:not(.is-sleeping):not(.is-blegh) .qcat-sad {
@@ -1491,12 +1495,68 @@
         #quill-winter-cat .qcat[data-cold="1"] .qcat-sad polyline,
         #quill-winter-cat .qcat[data-cold="2"] .qcat-sad line,
         #quill-winter-cat .qcat[data-cold="2"] .qcat-sad polyline {
-          stroke: #1b3650 !important;
+          stroke: #f7f4ea !important;
+        }
+        #quill-winter-cat .qcat[data-cold="1"].is-petted .qcat-happy polyline,
+        #quill-winter-cat .qcat[data-cold="2"].is-petted .qcat-happy polyline,
+        #quill-winter-cat .qcat[data-cold="1"].is-sleeping .qcat-zzz,
+        #quill-winter-cat .qcat[data-cold="3"].is-sleeping .qcat-zzz {
+          stroke: #f7f4ea !important;
         }
         #quill-winter-cat .qcat[data-cold="1"] .qcat-ice,
         #quill-winter-cat .qcat[data-cold="2"] .qcat-ice,
         #quill-winter-cat .qcat[data-cold="3"] .qcat-ice {
           opacity: 1;
+        }
+
+        /* Dark mode: glowing pale ice-blue */
+        html[data-doc-theme="dark"] #quill-winter-cat .qcat[data-cold="1"] polygon,
+        body[data-doc-theme="dark"] #quill-winter-cat .qcat[data-cold="1"] polygon,
+        html[data-doc-theme="dark"] #quill-winter-cat .qcat[data-cold="1"] path,
+        body[data-doc-theme="dark"] #quill-winter-cat .qcat[data-cold="1"] path { fill: #d7ecff !important; }
+        html[data-doc-theme="dark"] #quill-winter-cat .qcat[data-cold="1"] .qcat-belly,
+        body[data-doc-theme="dark"] #quill-winter-cat .qcat[data-cold="1"] .qcat-belly { background: #d7ecff !important; }
+        html[data-doc-theme="dark"] #quill-winter-cat .qcat[data-cold="2"] polygon,
+        body[data-doc-theme="dark"] #quill-winter-cat .qcat[data-cold="2"] polygon,
+        html[data-doc-theme="dark"] #quill-winter-cat .qcat[data-cold="2"] path,
+        body[data-doc-theme="dark"] #quill-winter-cat .qcat[data-cold="2"] path,
+        html[data-doc-theme="dark"] #quill-winter-cat .qcat[data-cold="3"] polygon,
+        body[data-doc-theme="dark"] #quill-winter-cat .qcat[data-cold="3"] polygon,
+        html[data-doc-theme="dark"] #quill-winter-cat .qcat[data-cold="3"] path,
+        body[data-doc-theme="dark"] #quill-winter-cat .qcat[data-cold="3"] path { fill: #b8dcff !important; }
+        html[data-doc-theme="dark"] #quill-winter-cat .qcat[data-cold="2"] .qcat-belly,
+        body[data-doc-theme="dark"] #quill-winter-cat .qcat[data-cold="2"] .qcat-belly,
+        html[data-doc-theme="dark"] #quill-winter-cat .qcat[data-cold="3"] .qcat-belly,
+        body[data-doc-theme="dark"] #quill-winter-cat .qcat[data-cold="3"] .qcat-belly { background: #b8dcff !important; }
+        html[data-doc-theme="dark"] #quill-winter-cat .qcat[data-cold="1"],
+        body[data-doc-theme="dark"] #quill-winter-cat .qcat[data-cold="1"] {
+          filter: drop-shadow(0 0 8px rgba(130, 198, 255, 0.52));
+        }
+        html[data-doc-theme="dark"] #quill-winter-cat .qcat[data-cold="2"],
+        body[data-doc-theme="dark"] #quill-winter-cat .qcat[data-cold="2"],
+        html[data-doc-theme="dark"] #quill-winter-cat .qcat[data-cold="3"],
+        body[data-doc-theme="dark"] #quill-winter-cat .qcat[data-cold="3"],
+        html[data-doc-theme="dark"] #quill-winter-cat .qcat[data-cold="4"],
+        body[data-doc-theme="dark"] #quill-winter-cat .qcat[data-cold="4"] {
+          filter: drop-shadow(0 0 13px rgba(120, 196, 255, 0.78));
+        }
+        html[data-doc-theme="dark"] #quill-winter-cat .qcat[data-cold="1"]:not(.is-petted):not(.is-sleeping):not(.is-blegh) polygon.qcat-eyes,
+        body[data-doc-theme="dark"] #quill-winter-cat .qcat[data-cold="1"]:not(.is-petted):not(.is-sleeping):not(.is-blegh) polygon.qcat-eyes {
+          fill: #d7ecff !important;
+        }
+        html[data-doc-theme="dark"] #quill-winter-cat .qcat[data-cold="2"]:not(.is-sleeping):not(.is-blegh) polygon.qcat-eyes,
+        body[data-doc-theme="dark"] #quill-winter-cat .qcat[data-cold="2"]:not(.is-sleeping):not(.is-blegh) polygon.qcat-eyes {
+          fill: #b8dcff !important;
+        }
+        html[data-doc-theme="dark"] #quill-winter-cat .qcat[data-cold="1"] .qcat-sad line,
+        body[data-doc-theme="dark"] #quill-winter-cat .qcat[data-cold="1"] .qcat-sad line,
+        html[data-doc-theme="dark"] #quill-winter-cat .qcat[data-cold="1"] .qcat-sad polyline,
+        body[data-doc-theme="dark"] #quill-winter-cat .qcat[data-cold="1"] .qcat-sad polyline,
+        html[data-doc-theme="dark"] #quill-winter-cat .qcat[data-cold="2"] .qcat-sad line,
+        body[data-doc-theme="dark"] #quill-winter-cat .qcat[data-cold="2"] .qcat-sad line,
+        html[data-doc-theme="dark"] #quill-winter-cat .qcat[data-cold="2"] .qcat-sad polyline,
+        body[data-doc-theme="dark"] #quill-winter-cat .qcat[data-cold="2"] .qcat-sad polyline {
+          stroke: #1b3650 !important;
         }
         #quill-winter-cat .qcat-ice {
           position: absolute;
