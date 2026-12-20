@@ -5532,7 +5532,11 @@ function initFirebaseAuthAndProfile() {
   if (btnGetStarted) {
     btnGetStarted.addEventListener("click", () => {
       if (currentProfile && currentProfile.profileCompleted) {
-        navigateToDashboard();
+        if (isSuperAdminUser(currentProfile) || currentProfile.status === "approved") {
+          navigateToDashboard();
+        } else {
+          navigateToPendingApproval(currentProfile);
+        }
         return;
       }
 
@@ -5978,7 +5982,7 @@ function initFirebaseAuthAndProfile() {
       try { localStorage.setItem("quill_q_profile", JSON.stringify(data)); } catch (e) {}
       const isAdmin = isSuperAdminUser(data);
       const isApproved = data.status === "approved" || isAdmin;
-      if (!isApproved && data.profileCompleted) {
+      if (!isApproved) {
         try { sessionStorage.clear(); } catch (e) {}
         if (window.GlobalOmniSearch) {
           window.GlobalOmniSearch.docsIndex = [];
@@ -6003,21 +6007,19 @@ function initFirebaseAuthAndProfile() {
       if (user) {
         currentUser = user;
         let profile = currentProfile;
-        if (!profile || profile.uid !== user.uid) {
-          if (db) {
-            try {
-              const snap = await Promise.race([
-                db.collection("users").doc(user.uid).get(),
-                new Promise((_, reject) => setTimeout(() => reject(new Error("Profile fetch timeout")), 8000))
-              ]);
-              if (snap.exists && snap.data() && snap.data().profileCompleted) {
-                profile = snap.data();
-                currentProfile = profile;
-                localStorage.setItem("quill_q_profile", JSON.stringify(profile));
-              }
-            } catch (err) {
-              console.warn("Auth state profile fetch error:", err);
+        if (db) {
+          try {
+            const snap = await Promise.race([
+              db.collection("users").doc(user.uid).get({ source: "server" }),
+              new Promise((_, reject) => setTimeout(() => reject(new Error("Profile fetch timeout")), 8000))
+            ]);
+            if (snap.exists && snap.data()) {
+              profile = snap.data();
+              currentProfile = profile;
+              localStorage.setItem("quill_q_profile", JSON.stringify(profile));
             }
+          } catch (err) {
+            console.warn("Auth state profile fetch error:", err);
           }
         }
 
