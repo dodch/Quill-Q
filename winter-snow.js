@@ -1099,7 +1099,19 @@
           transition: left 1.45s cubic-bezier(0.25, 0.46, 0.45, 0.94);
           transform-origin: center;
           background: transparent;
+          touch-action: none;
+          -webkit-tap-highlight-color: transparent;
+          -webkit-touch-callout: none;
+          user-select: none;
+          -webkit-user-select: none;
           filter: drop-shadow(0 3px 6px rgba(0, 0, 0, 0.14));
+        }
+        /* Generous invisible hit area so petting/tapping Mochi on mobile feels effortless */
+        #quill-winter-cat .qcat::after {
+          content: "";
+          position: absolute;
+          inset: -26px -14px -12px -14px;
+          pointer-events: auto;
         }
         html[data-doc-theme="dark"] #quill-winter-cat .qcat,
         body[data-doc-theme="dark"] #quill-winter-cat .qcat {
@@ -2167,22 +2179,30 @@
         petTimer = setTimeout(stopPet, 750);
       };
 
-      // Stroke the kitten: hearts float up the more you pet
-      cat.addEventListener("pointermove", (e) => {
+      // Stroke & hold-to-pet (desktop mouse + mobile touchscreen)
+      let touchHoldTimer = null;
+      const stopTouchHold = () => {
+        if (touchHoldTimer) {
+          clearInterval(touchHoldTimer);
+          touchHoldTimer = null;
+        }
+      };
+
+      const handlePetStroke = (x, y) => {
         if (!isEnabled) return;
         if (sleeping) {
           nudge(1);
           return;
         }
         if (lastPetX !== null) {
-          strokeAccum += Math.hypot(e.clientX - lastPetX, e.clientY - lastPetY);
+          strokeAccum += Math.hypot(x - lastPetX, y - lastPetY);
         }
-        lastPetX = e.clientX;
-        lastPetY = e.clientY;
+        lastPetX = x;
+        lastPetY = y;
         startPet();
         if (!petting) return;
         const now = Date.now();
-        if (strokeAccum > 24 && now - lastHeartAt > 200) {
+        if (strokeAccum > 20 && now - lastHeartAt > 190) {
           strokeAccum = 0;
           lastHeartAt = now;
           if (kittenCache && kittenCache.fullness < 35 && Math.random() < 0.5) {
@@ -2191,11 +2211,90 @@
             spawnHeart(false);
           }
         }
+      };
+
+      cat.addEventListener("pointerdown", (e) => {
+        if (!isEnabled) return;
+        e.stopPropagation();
+        if (sleeping) {
+          nudge(2);
+          return;
+        }
+        lastPetX = e.clientX;
+        lastPetY = e.clientY;
+        startPet();
+        if (e.pointerType === "touch" && petting) {
+          spawnHeart(false);
+          stopTouchHold();
+          touchHoldTimer = setInterval(() => {
+            if (!isEnabled || sleeping || !petting) {
+              stopTouchHold();
+              return;
+            }
+            startPet();
+            if (Math.random() < 0.55) spawnHeart(false);
+          }, 420);
+        }
       });
+
+      cat.addEventListener("pointermove", (e) => {
+        handlePetStroke(e.clientX, e.clientY);
+      });
+
+      cat.addEventListener("pointerup", () => {
+        stopTouchHold();
+        clearTimeout(petTimer);
+        petTimer = setTimeout(stopPet, 480);
+      });
+
+      cat.addEventListener("pointercancel", () => {
+        stopTouchHold();
+        clearTimeout(petTimer);
+        petTimer = setTimeout(stopPet, 320);
+      });
+
       cat.addEventListener("pointerleave", () => {
+        stopTouchHold();
         clearTimeout(petTimer);
         petTimer = setTimeout(stopPet, 380);
       });
+
+      // Explicit touch listeners so mobile browsers don't hijack strokes for scrolling
+      cat.addEventListener("touchstart", (e) => {
+        if (!isEnabled) return;
+        e.stopPropagation();
+        const t = e.touches && e.touches[0];
+        if (!t) return;
+        if (sleeping) {
+          nudge(2);
+          return;
+        }
+        lastPetX = t.clientX;
+        lastPetY = t.clientY;
+        startPet();
+      }, { passive: true });
+
+      cat.addEventListener("touchmove", (e) => {
+        if (!isEnabled) return;
+        const t = e.touches && e.touches[0];
+        if (!t) return;
+        e.preventDefault();
+        e.stopPropagation();
+        handlePetStroke(t.clientX, t.clientY);
+      }, { passive: false });
+
+      cat.addEventListener("touchend", () => {
+        stopTouchHold();
+        clearTimeout(petTimer);
+        petTimer = setTimeout(stopPet, 480);
+      }, { passive: true });
+
+      cat.addEventListener("touchcancel", () => {
+        stopTouchHold();
+        clearTimeout(petTimer);
+        petTimer = setTimeout(stopPet, 320);
+      }, { passive: true });
+
       // Tap / click: happy hop + heart burst
       cat.addEventListener("click", (e) => {
         e.stopPropagation();
