@@ -1639,13 +1639,13 @@
         #quill-winter-cat .qk-bowl-wrap {
           position: absolute;
           left: 196px;
-          bottom: 6px;
+          bottom: 0;
           z-index: 3;
           pointer-events: auto;
           display: flex;
           flex-direction: column;
           align-items: center;
-          gap: 3px;
+          gap: 0;
         }
         #quill-winter-cat .qk-bowl {
           position: relative;
@@ -1690,7 +1690,7 @@
           border-color: #171614;
         }
         #quill-winter-cat .qk-mini-row {
-          display: flex;
+          display: none;
           align-items: center;
           gap: 4px;
           width: 44px;

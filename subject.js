@@ -388,7 +388,7 @@
       const lastEditorName = doc.lastEditorName || null;
       const lastEditorAvatar = doc.lastEditorAvatar || "assets/avatar.jpg";
       const isEditedByOther = Boolean(lastEditorName && doc.lastEditorId !== doc.authorId && lastEditorName !== authorName);
-      const timeAgo = formatTimeAgo(doc.updatedAt || doc.createdAt);
+      const timeAgo = formatTimeAgo(doc.createdAt || doc.updatedAt);
       const canDelete = isSuperAdmin || (currentUser && doc.authorId === currentUser.uid);
 
       card.innerHTML = `
@@ -646,10 +646,12 @@
       docs.push({ id: d.id, ...d.data() });
     });
 
-    // Sort by updatedAt descending
+    // Sort by createdAt descending (editing a doc should not bump its date or position)
     docs.sort((a, b) => {
-      const tA = a.updatedAt ? (a.updatedAt.toMillis ? a.updatedAt.toMillis() : new Date(a.updatedAt).getTime()) : 0;
-      const tB = b.updatedAt ? (b.updatedAt.toMillis ? b.updatedAt.toMillis() : new Date(b.updatedAt).getTime()) : 0;
+      const rawA = a.createdAt || a.updatedAt;
+      const rawB = b.createdAt || b.updatedAt;
+      const tA = rawA ? (rawA.toMillis ? rawA.toMillis() : new Date(rawA).getTime()) : 0;
+      const tB = rawB ? (rawB.toMillis ? rawB.toMillis() : new Date(rawB).getTime()) : 0;
       return tB - tA;
     });
 

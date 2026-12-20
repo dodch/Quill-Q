@@ -314,7 +314,7 @@ function renderHomeRecentItems(activeClass, clsShort) {
     }
 
     const sorted = [...classDocs]
-      .sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0))
+      .sort((a, b) => (b.createdAt || b.updatedAt || 0) - (a.createdAt || a.updatedAt || 0))
       .slice(0, 8);
 
     container.innerHTML = sorted.map((doc) => {
@@ -322,7 +322,8 @@ function renderHomeRecentItems(activeClass, clsShort) {
       const isHtmlPage = doc.renderMode === "html_page";
       const exParam = isEx ? "&type=exercise" : "";
       const href = `editor.html?subject=${encodeURIComponent(doc.subjectId)}&docId=${encodeURIComponent(doc.id)}${exParam}&class=${encodeURIComponent(targetClass)}`;
-      const timeLabel = formatRecentTime(doc.updatedAt);
+      const docTime = doc.createdAt || doc.updatedAt || 0;
+      const timeLabel = formatRecentTime(docTime);
 
       const iconCls = isHtmlPage
         ? "fi-rr-globe"
@@ -331,8 +332,8 @@ function renderHomeRecentItems(activeClass, clsShort) {
         ? (isEx ? "recent-icon-purple" : "recent-icon-teal")
         : (isEx ? "recent-icon-amber" : "recent-icon-blue");
       const authorStr = (doc.authorName && doc.authorName !== "Faculty") ? doc.authorName : "";
-      const isUnread = (typeof SubjectUnreadTracker !== "undefined" && doc.updatedAt)
-        ? doc.updatedAt > SubjectUnreadTracker.getLastVisited(targetClass, doc.subjectId)
+      const isUnread = (typeof SubjectUnreadTracker !== "undefined" && docTime)
+        ? docTime > SubjectUnreadTracker.getLastVisited(targetClass, doc.subjectId)
         : false;
 
       return `
@@ -3061,8 +3062,9 @@ const SubjectUnreadTracker = {
     // If latest not cached yet, inspect GlobalOmniSearch.docsIndex if available
     if (!latest && window.GlobalOmniSearch && Array.isArray(GlobalOmniSearch.docsIndex)) {
       GlobalOmniSearch.docsIndex.forEach(doc => {
-        if (doc.subjectId === subjectId && doc.updatedAt) {
-          this.recordActivity(c, subjectId, doc.updatedAt);
+        const docTime = doc.createdAt || doc.updatedAt || 0;
+        if (doc.subjectId === subjectId && docTime) {
+          this.recordActivity(c, subjectId, docTime);
         }
       });
       latest = this.getLatestActivity(c, subjectId);
@@ -3152,14 +3154,15 @@ const SubjectUnreadTracker = {
 
     // 1. Sync from sessionStorage cache first for 0ms startup
     try {
-      const cacheKey = "quill_q_search_docs_v2_" + activeClass;
+      const cacheKey = "quill_q_search_docs_v4_" + activeClass;
       const cached = sessionStorage.getItem(cacheKey);
       if (cached) {
         const parsed = JSON.parse(cached);
         if (parsed && Array.isArray(parsed.items)) {
           parsed.items.forEach(doc => {
-            if (doc.subjectId && doc.updatedAt) {
-              this.recordActivity(activeClass, doc.subjectId, doc.updatedAt);
+            const docTime = doc.createdAt || doc.updatedAt || 0;
+            if (doc.subjectId && docTime) {
+              this.recordActivity(activeClass, doc.subjectId, docTime);
             }
           });
           this.refreshDOM(activeClass);
@@ -3173,8 +3176,9 @@ const SubjectUnreadTracker = {
         const docs = await GlobalOmniSearch.lazyLoadServerDocs();
         if (Array.isArray(docs)) {
           docs.forEach(doc => {
-            if (doc.subjectId && doc.updatedAt) {
-              this.recordActivity(activeClass, doc.subjectId, doc.updatedAt);
+            const docTime = doc.createdAt || doc.updatedAt || 0;
+            if (doc.subjectId && docTime) {
+              this.recordActivity(activeClass, doc.subjectId, docTime);
             }
           });
           this.refreshDOM(activeClass);
@@ -4374,7 +4378,7 @@ const GlobalOmniSearch = {
   hasDocsLoaded: false,
   lastFetchTime: 0,
   CACHE_TTL_MS: 5 * 60 * 1000,
-  CACHE_KEY_PREFIX: "quill_q_search_docs_v3_",
+  CACHE_KEY_PREFIX: "quill_q_search_docs_v4_",
 
   getActiveClass() {
     return (typeof currentActiveScheduleClass !== "undefined" && currentActiveScheduleClass)
@@ -4465,6 +4469,13 @@ const GlobalOmniSearch = {
               docType: d.docType === "exercise" ? "exercise" : "doc",
               renderMode: d.renderMode || null,
               authorName: d.authorName || "Faculty",
+              createdAt: (d.createdAt && d.createdAt.toMillis)
+                ? d.createdAt.toMillis()
+                : (typeof d.createdAt === "number"
+                  ? d.createdAt
+                  : ((d.updatedAt && d.updatedAt.toMillis)
+                    ? d.updatedAt.toMillis()
+                    : (typeof d.updatedAt === "number" ? d.updatedAt : 0))),
               updatedAt: (d.updatedAt && d.updatedAt.toMillis)
                 ? d.updatedAt.toMillis()
                 : ((d.createdAt && d.createdAt.toMillis)
@@ -4669,7 +4680,7 @@ const GlobalOmniSearch = {
       const activeClass = currentActiveScheduleClass || "2ang-aff";
       const recentDocs = (Array.isArray(this.docsIndex) ? this.docsIndex : [])
         .filter((d) => !d.classId || d.classId === activeClass)
-        .sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0))
+        .sort((a, b) => (b.createdAt || b.updatedAt || 0) - (a.createdAt || a.updatedAt || 0))
         .slice(0, 6);
 
       if (recentDocs.length > 0) {
@@ -4680,6 +4691,7 @@ const GlobalOmniSearch = {
             ? "fi-rr-globe"
             : (isEx ? "fi-rr-edit" : "fi-rr-document");
           const itemType = isEx ? "exercise" : "doc";
+          const docTime = doc.createdAt || doc.updatedAt || 0;
           return `
             <div class="search-result-item ${idx === 0 ? "is-selected" : ""}" data-recent-idx="${idx}" tabindex="0" role="button">
               <div class="search-result-icon icon-${itemType}">
@@ -4689,7 +4701,7 @@ const GlobalOmniSearch = {
                 <div class="search-result-header">
                   <span class="search-result-title">${escapeHtml(doc.title || "Untitled")}</span>
                 </div>
-                <div class="search-result-meta">${escapeHtml(doc.subjectName || "Subject")}${doc.updatedAt ? ` · ${escapeHtml(formatRecentTime(doc.updatedAt))}` : ""}</div>
+                <div class="search-result-meta">${escapeHtml(doc.subjectName || "Subject")}${docTime ? ` · ${escapeHtml(formatRecentTime(docTime))}` : ""}</div>
               </div>
               <i class="fi fi-rr-angle-small-right search-result-arrow"></i>
             </div>
