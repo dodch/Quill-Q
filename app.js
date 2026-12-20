@@ -5616,16 +5616,18 @@ function initFirebaseAuthAndProfile() {
         currentUser = result.user;
         if (db) {
           try {
-            const snap = await db.collection("users").doc(result.user.uid).get();
+            const snap = await db.collection("users").doc(result.user.uid).get({ source: "server" });
             if (snap.exists && snap.data() && snap.data().profileCompleted) {
               const profileData = snap.data();
               currentProfile = profileData;
               localStorage.setItem("quill_q_profile", JSON.stringify(profileData));
               applyProfileToUI(profileData);
+              bindUserStatusWatcher(result.user);
               if (profileData.status === "approved" || isSuperAdminUser(profileData)) {
                 bindUserTasks(result.user);
                 navigateToDashboard();
               } else {
+                try { sessionStorage.clear(); } catch (e) {}
                 navigateToPendingApproval(profileData);
               }
               return;
@@ -5679,11 +5681,11 @@ function initFirebaseAuthAndProfile() {
         const user = result.user;
         currentUser = user;
 
-        // Check if user already exists with completed profile
+        // Check if user already exists with completed profile (ALWAYS from server, never stale IndexedDB cache)
         let profileData = null;
         if (db) {
           try {
-            const userDoc = await db.collection("users").doc(user.uid).get();
+            const userDoc = await db.collection("users").doc(user.uid).get({ source: "server" });
             if (userDoc.exists) {
               profileData = userDoc.data();
             }
@@ -5696,6 +5698,7 @@ function initFirebaseAuthAndProfile() {
           currentProfile = profileData;
           localStorage.setItem("quill_q_profile", JSON.stringify(profileData));
           applyProfileToUI(profileData);
+          bindUserStatusWatcher(user);
 
           const isAdmin = isSuperAdminUser(profileData);
           const isApproved = profileData.status === "approved" || isAdmin;
@@ -5704,6 +5707,7 @@ function initFirebaseAuthAndProfile() {
             bindUserTasks(user);
             navigateToDashboard();
           } else {
+            try { sessionStorage.clear(); } catch (e) {}
             bindUserTasks(null);
             navigateToPendingApproval(profileData);
           }
@@ -6023,9 +6027,11 @@ function initFirebaseAuthAndProfile() {
           }
         }
 
+        if (user) {
+          bindUserStatusWatcher(user);
+        }
         if (profile && profile.profileCompleted) {
           applyProfileToUI(profile);
-          bindUserStatusWatcher(user);
           const isAdmin = isSuperAdminUser(profile);
           const isApproved = profile.status === "approved" || isAdmin;
 
