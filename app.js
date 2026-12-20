@@ -1525,6 +1525,25 @@ function switchView(page) {
       mainEl.setAttribute("data-current-page", page || "home");
     }
 
+    // Keep URL query param synced with active view so refreshing stays on the current page
+    // (fixes staying stuck on ?view=subjects after navigating back to Home)
+    try {
+      const normalizedPage = (page === "schedule" || !page) ? "home" : page;
+      const url = new URL(window.location.href);
+      const currentParam = url.searchParams.get("view") || url.searchParams.get("targetView");
+      if (normalizedPage === "home") {
+        if (url.searchParams.has("view") || url.searchParams.has("targetView")) {
+          url.searchParams.delete("view");
+          url.searchParams.delete("targetView");
+          window.history.replaceState(null, "", url.pathname + url.search + url.hash);
+        }
+      } else if (currentParam !== normalizedPage) {
+        url.searchParams.delete("targetView");
+        url.searchParams.set("view", normalizedPage);
+        window.history.replaceState(null, "", url.pathname + url.search + url.hash);
+      }
+    } catch (e) {}
+
     // Toggle Subjects icon between regular outline and solid filled
     const subjIcon = document.querySelector("#nav-subjects i");
     if (subjIcon) {
