@@ -5097,8 +5097,49 @@ function navigateToPendingApproval(profile) {
     const firstName = displayName.split(" ")[0];
     const roleText = (profile && profile.role === "teacher") ? "Teacher" : "Student";
     const academicText = profile ? (profile.academicDetail || "English Business Grp 1") : "English Business Grp 1";
+    const status = (profile && profile.status) || "pending";
 
-    if (pName) pName.textContent = firstName;
+    const pIcon = document.getElementById("pending-status-icon");
+    const pTitle = document.getElementById("pending-status-title");
+    const pSub = document.getElementById("pending-status-subtitle");
+    const pPill = document.getElementById("pending-status-pill");
+    const pNote = document.getElementById("pending-status-note");
+
+    if (status === "revoked") {
+      if (pIcon) { pIcon.style.color = "#dc2626"; pIcon.innerHTML = '<i class="fi fi-rr-ban"></i>'; }
+      if (pTitle) pTitle.textContent = "Access Revoked";
+      if (pSub) pSub.innerHTML = `Hi <strong id="pending-user-name">${escapeHtml(firstName)}</strong>, your access to Quill-Q has been revoked by the administrator.`;
+      if (pPill) {
+        pPill.style.color = "#dc2626";
+        pPill.style.background = "#fee2e2";
+        pPill.style.borderColor = "#fecaca";
+        pPill.innerHTML = '<i class="fi fi-rr-ban" style="font-size: 11px;"></i> Access Revoked';
+      }
+      if (pNote) pNote.textContent = "Please contact the administrator if you believe this was a mistake or need your access restored.";
+    } else if (status === "declined") {
+      if (pIcon) { pIcon.style.color = "#dc2626"; pIcon.innerHTML = '<i class="fi fi-rr-cross-circle"></i>'; }
+      if (pTitle) pTitle.textContent = "Registration Declined";
+      if (pSub) pSub.innerHTML = `Hi <strong id="pending-user-name">${escapeHtml(firstName)}</strong>, your registration request was not approved by the administrator.`;
+      if (pPill) {
+        pPill.style.color = "#dc2626";
+        pPill.style.background = "#fee2e2";
+        pPill.style.borderColor = "#fecaca";
+        pPill.innerHTML = '<i class="fi fi-rr-cross-circle" style="font-size: 11px;"></i> Declined';
+      }
+      if (pNote) pNote.textContent = "Please reach out to your teacher or administrator for assistance.";
+    } else {
+      if (pIcon) { pIcon.style.color = "#e89838"; pIcon.innerHTML = '<i class="fi fi-rr-time-quarter-to"></i>'; }
+      if (pTitle) pTitle.textContent = "Approval in Progress!";
+      if (pSub) pSub.innerHTML = `Welcome to Quill-Q, <strong id="pending-user-name">${escapeHtml(firstName)}</strong>! Your profile has been submitted and is currently waiting for admin approval from <strong>Adam</strong>.`;
+      if (pPill) {
+        pPill.style.color = "#d97706";
+        pPill.style.background = "#fef3c7";
+        pPill.style.borderColor = "#fde68a";
+        pPill.innerHTML = '<i class="fi fi-rr-clock" style="font-size: 11px;"></i> Pending Review';
+      }
+      if (pNote) pNote.textContent = "Once the admin approves your account, you'll get immediate access to all lectures, docs, and homework sync.";
+    }
+
     if (pFullName) pFullName.textContent = displayName;
     if (pRoleBadge) pRoleBadge.textContent = `${roleText} • ${academicText}`;
     if (pAvatar && profile && profile.photoURL) pAvatar.src = profile.photoURL;

@@ -362,10 +362,10 @@
     <div class="auth-container">
       <div class="auth-card" style="text-align: center; max-width: 480px;">
         <div class="pending-badge-wrap" style="margin-bottom: 18px;">
-          <div style="font-size: 48px; line-height: 1; color: #e89838;"><i class="fi fi-rr-time-quarter-to"></i></div>
+          <div id="pending-status-icon" style="font-size: 48px; line-height: 1; color: #e89838;"><i class="fi fi-rr-time-quarter-to"></i></div>
         </div>
-        <h2 class="auth-card-title" style="margin-bottom: 10px;">Approval in Progress!</h2>
-        <p class="auth-card-subtitle" style="margin-bottom: 20px; font-size: 15px; line-height: 1.55; color: #5a544c;">
+        <h2 class="auth-card-title" id="pending-status-title" style="margin-bottom: 10px;">Approval in Progress!</h2>
+        <p class="auth-card-subtitle" id="pending-status-subtitle" style="margin-bottom: 20px; font-size: 15px; line-height: 1.55; color: #5a544c;">
           Welcome to Quill-Q, <strong id="pending-user-name" style="color: #1a1816;">there</strong>! Your profile has been submitted and is currently waiting for admin approval from <strong>Adam</strong>.
         </p>
 
@@ -374,13 +374,13 @@
           <div>
             <div id="pending-user-fullname" style="font-weight: 700; color: #1a1816; font-size: 15px;">Student</div>
             <div id="pending-user-role-badge" style="font-size: 13px; color: #7a7063;">Student • English Business Grp 1</div>
-            <div style="margin-top: 4px; display: inline-flex; align-items: center; gap: 5px; font-size: 11.5px; font-weight: 700; color: #d97706; background: #fef3c7; padding: 2px 8px; border-radius: 6px; border: 1px solid #fde68a;">
+            <div id="pending-status-pill" style="margin-top: 4px; display: inline-flex; align-items: center; gap: 5px; font-size: 11.5px; font-weight: 700; color: #d97706; background: #fef3c7; padding: 2px 8px; border-radius: 6px; border: 1px solid #fde68a;">
               <i class="fi fi-rr-clock" style="font-size: 11px;"></i> Pending Review
             </div>
           </div>
         </div>
 
-        <p style="font-size: 13.5px; color: #877d71; margin-bottom: 24px;">
+        <p id="pending-status-note" style="font-size: 13.5px; color: #877d71; margin-bottom: 24px;">
           Once the admin approves your account, you'll get immediate access to all lectures, docs, and homework sync.
         </p>
 
@@ -1195,7 +1195,7 @@
 
   <script defer src="academic-config.js?v=64"></script>
   <script defer src="profile-manager.js?v=64"></script>
-  <script defer src="app.min.js?v=104"></script>
+  <script defer src="app.min.js?v=105"></script>
   <!-- Mobile-only Homeworks Circular FAB (direct child of body so position: fixed locks to viewport bottom-right) -->
   <div class="hw-mobile-fab-wrap" id="hw-mobile-fab-wrap">
     <div class="hw-mobile-fab-menu" id="hw-mobile-fab-menu" role="menu" aria-label="Add item">
