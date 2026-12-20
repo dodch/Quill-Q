@@ -38,9 +38,65 @@
   const tabCountExercises = document.getElementById("tab-count-exercises");
   const docsGrid = document.getElementById("docs-grid");
   const searchInput = document.getElementById("docs-search-input");
+  const topbarSearchBtn = document.getElementById("subject-topbar-search-btn");
   const navAvatar = document.getElementById("nav-user-avatar");
   const navName = document.getElementById("nav-user-name");
   const navRole = document.getElementById("nav-user-role");
+
+  // Instantly hydrate navbar avatar from cached profile to prevent flicker
+  if (navAvatar) {
+    try {
+      const cachedProf = JSON.parse(localStorage.getItem("quill_q_profile") || "null");
+      const cachedUrl = cachedProf && (cachedProf.photoURL || cachedProf.avatarUrl);
+      if (cachedUrl) {
+        navAvatar.src = cachedUrl;
+        navAvatar.referrerPolicy = "no-referrer";
+      }
+    } catch (e) {}
+  }
+
+  // Wire unified navbar search button & Ctrl+K shortcut to open global Omni-Search
+  const openGlobalSearch = () => {
+    window.location.href = "index.html?search=1";
+  };
+  if (topbarSearchBtn) {
+    topbarSearchBtn.addEventListener("click", openGlobalSearch);
+  }
+  document.addEventListener("keydown", (e) => {
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
+      e.preventDefault();
+      openGlobalSearch();
+    }
+  });
+
+  // Hide top navbar on scroll down, reveal on scroll up (mobile <= 900px)
+  const subjectTopBar = document.querySelector(".subject-shared-topbar");
+  if (subjectTopBar) {
+    let lastScrollY = window.scrollY || window.pageYOffset || 0;
+    let ticking = false;
+    const onSubjectScroll = () => {
+      if (window.innerWidth > 900) {
+        subjectTopBar.classList.remove("nav-hidden");
+        ticking = false;
+        return;
+      }
+      const currentY = window.scrollY || window.pageYOffset || 0;
+      const diff = currentY - lastScrollY;
+      if (diff > 8 && currentY > 60) {
+        subjectTopBar.classList.add("nav-hidden");
+      } else if (diff < -8 || currentY <= 15) {
+        subjectTopBar.classList.remove("nav-hidden");
+      }
+      lastScrollY = Math.max(0, currentY);
+      ticking = false;
+    };
+    window.addEventListener("scroll", () => {
+      if (!ticking) {
+        window.requestAnimationFrame(onSubjectScroll);
+        ticking = true;
+      }
+    }, { passive: true });
+  }
 
   let activeTab = "docs"; // "docs" | "exercises"
 
@@ -80,8 +136,10 @@
     if (!classSelect || !window.AcademicRegistry) return;
     const isSuperAdmin = isSuperAdminUser(currentProfile, currentUser);
     const isTeacher = currentProfile && currentProfile.role === "teacher";
+    const switcherDivider = document.getElementById("subject-switcher-divider");
     if (!isSuperAdmin && !isTeacher) {
       classSelect.style.display = "none";
+      if (switcherDivider) switcherDivider.style.display = "none";
       return;
     }
 
@@ -94,6 +152,7 @@
 
     if (classesToRender.length <= 1) {
       classSelect.style.display = "none";
+      if (switcherDivider) switcherDivider.style.display = "none";
       return;
     }
 
@@ -108,6 +167,7 @@
     });
     classSelect.value = activeClass;
     classSelect.style.display = "";
+    if (switcherDivider) switcherDivider.style.display = "";
 
     if (!classSelect.dataset.bound) {
       classSelect.dataset.bound = "true";
@@ -724,8 +784,14 @@
     const docsList = allDocumentsCache.filter((d) => (d.docType || "document") !== "exercise");
     const exercisesList = allDocumentsCache.filter((d) => (d.docType || "document") === "exercise");
 
-    if (tabCountDocs) tabCountDocs.textContent = docsList.length;
-    if (tabCountExercises) tabCountExercises.textContent = exercisesList.length;
+    if (tabCountDocs) {
+      tabCountDocs.textContent = docsList.length;
+      tabCountDocs.classList.toggle("has-items", docsList.length > 0);
+    }
+    if (tabCountExercises) {
+      tabCountExercises.textContent = exercisesList.length;
+      tabCountExercises.classList.toggle("has-items", exercisesList.length > 0);
+    }
 
     // 2. Select target list based on active tab
     const targetList = activeTab === "exercises" ? exercisesList : docsList;
@@ -808,8 +874,24 @@
       if (document.body) {
         document.body.setAttribute("data-doc-theme", theme);
       }
+      document.documentElement.setAttribute("data-doc-theme", theme);
+      const themeIcon = document.getElementById("global-theme-icon");
+      if (themeIcon) {
+        themeIcon.className = theme === "dark" ? "fi fi-rr-sun" : "fi fi-rr-moon";
+      }
       document.documentElement.style.setProperty("--doc-warmth-sepia", String(warmthSepia));
       document.documentElement.style.setProperty("--doc-warmth-brightness", String(warmthBrightness));
+    }
+
+    const themeToggleBtn = document.getElementById("btn-global-theme-toggle");
+    if (themeToggleBtn && !themeToggleBtn.dataset.bound) {
+      themeToggleBtn.dataset.bound = "true";
+      themeToggleBtn.addEventListener("click", () => {
+        const isDark = document.body.getAttribute("data-doc-theme") === "dark";
+        const next = isDark ? "light" : "dark";
+        try { localStorage.setItem(STORAGE_KEY, next); } catch (e) {}
+        applyTheme();
+      });
     }
 
     if (mql) {

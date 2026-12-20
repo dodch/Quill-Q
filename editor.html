@@ -22,20 +22,21 @@
   <link rel="preconnect" href="https://quill-push-dispatcher.dodchadam.workers.dev" crossorigin />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Caveat:wght@500;600;700&family=Outfit:wght@400;500;600;700&family=Patrick+Hand&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Caveat:wght@500;600;700&family=Inter:wght@400;500;600;700&family=Outfit:wght@400;500;600;700&family=Patrick+Hand&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="https://cdn-uicons.flaticon.com/2.6.0/uicons-solid-rounded/css/uicons-solid-rounded.css" />
   <link rel="stylesheet" href="https://cdn-uicons.flaticon.com/2.6.0/uicons-regular-rounded/css/uicons-regular-rounded.css" />
 
   <!-- Stylesheets -->
-  <link rel="stylesheet" href="styles.min.css?v=93" />
+  <link rel="stylesheet" href="styles.min.css?v=150" />
+  <script>(function(){try{var p=localStorage.getItem("quill_doc_reading_theme")||"auto";var t=p==="auto"?((window.matchMedia&&window.matchMedia("(prefers-color-scheme: dark)").matches)?"dark":"light"):p;if(t==="dark"){document.documentElement.setAttribute("data-doc-theme","dark");}}catch(e){}})();</script>
   <link rel="stylesheet" href="libs/blocknote-react.bundle.css?v=3" />
 
   <style>
     html, body {
       height: auto !important;
       min-height: 100vh !important;
-      overflow-x: hidden !important;
-      overflow-y: auto !important;
+      overflow-x: clip !important;
+      overflow-y: visible !important;
     }
 
     @media print {
@@ -640,6 +641,7 @@
   <script src="libs/blocknote-react.bundle.js?v=11"></script>
 
   <!-- BlockNote Standalone Editor Controller -->
-  <script src="editor.js?v=34"></script>
+  <script src="editor.js?v=35"></script>
+  <script defer src="winter-snow.js?v=17"></script>
 </body>
 </html>

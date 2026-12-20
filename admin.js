@@ -407,8 +407,8 @@
       // Authorized Super Admin! Show Admin Portal
       showAdminPortal();
       bindHeaderEvents();
+      initAdminThemeToggle();
       initMainTabs();
-      initScheduleEditor();
       initClassesManager();
       initMemberManagement();
     });
@@ -465,27 +465,62 @@
      SECTION TABS: SCHEDULE EDITOR vs CLASSES & GROUPS vs MEMBER APPROVALS
      ========================================================================== */
 
+  function initAdminThemeToggle() {
+    const STORAGE_KEY = "quill_doc_reading_theme";
+    const mql = window.matchMedia ? window.matchMedia("(prefers-color-scheme: dark)") : null;
+    const toggleBtn = document.getElementById("btn-global-theme-toggle");
+    const themeIcon = document.getElementById("global-theme-icon");
+
+    const applyTheme = () => {
+      let pref = "auto";
+      try { pref = localStorage.getItem(STORAGE_KEY) || "auto"; } catch (e) {}
+      let theme = pref;
+      if (pref === "auto") {
+        const osDark = mql ? mql.matches : false;
+        theme = osDark ? "dark" : "light";
+      }
+      document.documentElement.setAttribute("data-doc-theme", theme);
+      if (document.body) document.body.setAttribute("data-doc-theme", theme);
+      if (themeIcon) {
+        themeIcon.className = theme === "dark" ? "fi fi-rr-sun" : "fi fi-rr-moon";
+      }
+    };
+
+    if (toggleBtn && !toggleBtn.dataset.bound) {
+      toggleBtn.dataset.bound = "true";
+      toggleBtn.addEventListener("click", () => {
+        const isDark = document.body.getAttribute("data-doc-theme") === "dark";
+        const next = isDark ? "light" : "dark";
+        try { localStorage.setItem(STORAGE_KEY, next); } catch (e) {}
+        applyTheme();
+      });
+    }
+    window.addEventListener("storage", (e) => {
+      if (e.key === STORAGE_KEY) applyTheme();
+    });
+    if (mql && typeof mql.addEventListener === "function") {
+      mql.addEventListener("change", applyTheme);
+    }
+    applyTheme();
+  }
+
   function initMainTabs() {
-    const tabSched = document.getElementById("btn-tab-schedule");
     const tabClasses = document.getElementById("btn-tab-classes");
     const tabMembers = document.getElementById("btn-tab-members");
-    const panelSched = document.getElementById("panel-schedule");
     const panelClasses = document.getElementById("panel-classes");
     const panelMembers = document.getElementById("panel-members");
 
     function switchAdminTab(targetTab) {
-      if (tabSched) tabSched.classList.toggle("active", targetTab === "schedule");
       if (tabClasses) tabClasses.classList.toggle("active", targetTab === "classes");
       if (tabMembers) tabMembers.classList.toggle("active", targetTab === "members");
 
-      if (panelSched) panelSched.classList.toggle("view-hidden", targetTab !== "schedule");
       if (panelClasses) panelClasses.classList.toggle("view-hidden", targetTab !== "classes");
       if (panelMembers) panelMembers.classList.toggle("view-hidden", targetTab !== "members");
     }
 
-    if (tabSched) tabSched.addEventListener("click", () => switchAdminTab("schedule"));
     if (tabClasses) tabClasses.addEventListener("click", () => switchAdminTab("classes"));
     if (tabMembers) tabMembers.addEventListener("click", () => switchAdminTab("members"));
+    switchAdminTab("classes");
   }
 
   /* ==========================================================================
@@ -1213,11 +1248,7 @@
               </div>
             </div>
 
-            <div style="display: flex; gap: 8px; margin-top: 10px; border-top: 1.5px solid #eee; padding-top: 12px;">
-              <button type="button" class="btn-create-account btn-goto-class-schedule" data-id="${c.id}" style="background: #5bae86; flex: 1; padding: 7px 12px; font-size: 13px;">
-                <i class="fi fi-rr-calendar"></i>
-                <span>Edit Schedule</span>
-              </button>
+            <div style="display: flex; gap: 8px; margin-top: 10px; border-top: 1px solid #efeae0; padding-top: 12px;">
               ${classes.length > 1 ? `
                 <button type="button" class="btn-slot-delete btn-delete-class" data-id="${c.id}" data-name="${escapeHtml(c.name)}" title="Delete Class" style="padding: 7px 12px;">
                   <i class="fi fi-rr-trash"></i>

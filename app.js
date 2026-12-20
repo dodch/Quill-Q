@@ -182,36 +182,231 @@ function setScheduleGroup(group) {
 function setScheduleClassAndGroup(classId, groupId) {
   currentActiveScheduleClass = classId || "2ang-aff";
   currentActiveScheduleGroup = groupId || "grp1";
-  const scheduleKey = `${currentActiveScheduleClass}_${currentActiveScheduleGroup}`;
-
-  if (allSchedulesCache[scheduleKey]) {
-    TIMETABLE = allSchedulesCache[scheduleKey];
-  } else if (currentActiveScheduleClass === "2ang-aff" && allSchedulesCache[currentActiveScheduleGroup]) {
-    TIMETABLE = allSchedulesCache[currentActiveScheduleGroup];
-  } else if (currentActiveScheduleClass === "2ang-aff") {
-    TIMETABLE = currentActiveScheduleGroup === "grp2" ? DEFAULT_TIMETABLE_SEED_GRP2 : DEFAULT_TIMETABLE_SEED;
-  } else {
-    // Generate blank days for unconfigured classes / groups
-    const days = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
-    const dayNames = { Mon: "Monday", Tue: "Tuesday", Wed: "Wednesday", Thu: "Thursday", Fri: "Friday", Sat: "Saturday", Sun: "Sunday" };
-    TIMETABLE = {};
-    days.forEach((d, i) => {
-      TIMETABLE[d] = {
-        dayName: dayNames[d],
-        dateLabel: `${dayNames[d]}, Oct ${19 + i}`,
-        activeClassIndex: -1,
-        scheduleVersion: OFFICIAL_SCHEDULE_VERSION,
-        items: []
-      };
-    });
-  }
+  currentSubjectsViewClass = currentActiveScheduleClass;
 
   updateScheduleGroupUIState();
-  updateTodayStatus();
-  renderDetailedSchedule(currentSelectedDay);
-  renderSchedule();
   renderHomeworksView();
   syncHomeHomeworkNote();
+  renderHomeOverview();
+}
+
+function renderHomeOverview() {
+  const subjectsGrid = document.getElementById("home-subjects-grid");
+  const statSubjects = document.getElementById("home-stat-subjects");
+  const statHomeworks = document.getElementById("home-stat-homeworks");
+  const statChat = document.getElementById("home-stat-chat");
+  const approvalsCard = document.getElementById("home-quick-card-approvals");
+  const statApprovals = document.getElementById("home-stat-approvals");
+
+  const profile = currentProfile;
+  const isSuperAdmin = isSuperAdminUser(profile);
+  const isTeacher = profile && profile.role === "teacher";
+  const isTeacherOrAdmin = isSuperAdmin || isTeacher;
+  const activeClass = isTeacherOrAdmin ? (currentActiveScheduleClass || getUserClassId(profile)) : getUserClassId(profile);
+  const activeGroup = isTeacherOrAdmin ? (currentActiveScheduleGroup || getUserGroup(profile)) : getUserGroup(profile);
+
+  const setQuickBadge = (elId, count) => {
+    const el = document.getElementById(elId);
+    if (!el) return;
+    if (count > 0) {
+      el.textContent = count > 99 ? "99+" : String(count);
+      el.classList.remove("view-hidden");
+    } else {
+      el.textContent = "0";
+      el.classList.add("view-hidden");
+    }
+  };
+
+  // Show My Students quick card for teachers & admins
+  if (approvalsCard) {
+    approvalsCard.classList.toggle("view-hidden", !isTeacherOrAdmin);
+  }
+  if (statApprovals && isTeacherOrAdmin) {
+    const badgeEl = document.getElementById("nav-approvals-badge");
+    const pendingNum = badgeEl && !badgeEl.classList.contains("view-hidden") ? parseInt(badgeEl.textContent, 10) || 0 : 0;
+    statApprovals.textContent = pendingNum > 0 ? `${pendingNum} pending request${pendingNum > 1 ? "s" : ""}` : "Manage class roster";
+    setQuickBadge("home-badge-approvals", pendingNum);
+  } else {
+    setQuickBadge("home-badge-approvals", 0);
+  }
+
+  // Update Homeworks count for active class & group
+  if (statHomeworks) {
+    const allTasks = typeof getStoredTasks === "function" ? getStoredTasks() : [];
+    const relevant = allTasks.filter((t) => {
+      const tClass = t.classId || "2ang-aff";
+      const tGroup = t.group || "grp1";
+      return tClass === activeClass && tGroup === activeGroup;
+    });
+    const pendingCount = relevant.filter((t) => !isTaskCompletedByMe(t)).length;
+    setQuickBadge("home-badge-homeworks", pendingCount);
+    if (pendingCount > 0) {
+      statHomeworks.textContent = `${pendingCount} pending task${pendingCount > 1 ? "s" : ""}`;
+    } else if (relevant.length > 0) {
+      statHomeworks.textContent = "All tasks completed";
+    } else {
+      statHomeworks.textContent = "All caught up";
+    }
+  }
+
+  // Update Chat subtitle
+  if (statChat) {
+    const grpObj = (window.AcademicRegistry && typeof window.AcademicRegistry.getGroup === "function")
+      ? window.AcademicRegistry.getGroup(activeClass, activeGroup)
+      : null;
+    const grpLabel = grpObj ? grpObj.name : (activeGroup === "grp2" ? "Group 2" : "Group 1");
+    const chatBadge = document.getElementById("nav-chat-badge");
+    const unreadNum = chatBadge && !chatBadge.classList.contains("view-hidden") ? parseInt(chatBadge.textContent, 10) || 0 : 0;
+    setQuickBadge("home-badge-chat", unreadNum);
+    statChat.textContent = unreadNum > 0 ? `${unreadNum} unread in ${grpLabel}` : `${grpLabel} discussion`;
+  }
+
+  // Populate Subjects count & compact strip
+  const subjects = (window.AcademicRegistry && typeof window.AcademicRegistry.getSubjectsForClass === "function")
+    ? window.AcademicRegistry.getSubjectsForClass(activeClass)
+    : [];
+  const clsObj = window.AcademicRegistry && typeof window.AcademicRegistry.getClassById === "function"
+    ? window.AcademicRegistry.getClassById(activeClass)
+    : null;
+  const clsShort = clsObj ? (clsObj.shortName || clsObj.name) : "your class";
+
+  const unreadSubjectsCount = (typeof SubjectUnreadTracker !== "undefined")
+    ? subjects.filter((s) => SubjectUnreadTracker.hasUnread(activeClass, s.id)).length
+    : 0;
+  setQuickBadge("home-badge-subjects", unreadSubjectsCount);
+
+  if (statSubjects) {
+    statSubjects.textContent = subjects.length > 0
+      ? `${subjects.length} subject${subjects.length > 1 ? "s" : ""} · ${clsShort}`
+      : `Browse lessons & docs`;
+  }
+
+  renderHomeRecentItems(activeClass, clsShort);
+}
+
+function formatRecentTime(ms) {
+  if (!ms || isNaN(ms)) return "Recently";
+  const diff = Date.now() - ms;
+  if (diff < 60000) return "Just now";
+  const mins = Math.floor(diff / 60000);
+  if (mins < 60) return `${mins}m ago`;
+  const hrs = Math.floor(mins / 60);
+  if (hrs < 24) return `${hrs}h ago`;
+  const days = Math.floor(hrs / 24);
+  if (days === 1) return "Yesterday";
+  if (days < 7) return `${days}d ago`;
+  return new Date(ms).toLocaleDateString("en-US", { month: "short", day: "numeric" });
+}
+
+let homeRecentFetchSeq = 0;
+
+function renderHomeRecentItems(activeClass, clsShort) {
+  const container = document.getElementById("home-recent-grid");
+  if (!container) return;
+
+  const targetClass = activeClass || currentActiveScheduleClass || "2ang-aff";
+
+  const drawItems = (docs) => {
+    const classDocs = (Array.isArray(docs) ? docs : []).filter((d) => !d.classId || d.classId === targetClass);
+    if (!classDocs.length) {
+      container.innerHTML = `<div class="home-subjects-empty">No recently added docs or exercises for ${escapeHtml(clsShort || "this class")} yet.</div>`;
+      return;
+    }
+
+    const sorted = [...classDocs]
+      .sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0))
+      .slice(0, 8);
+
+    container.innerHTML = sorted.map((doc) => {
+      const isEx = doc.docType === "exercise";
+      const isHtmlPage = doc.renderMode === "html_page";
+      const exParam = isEx ? "&type=exercise" : "";
+      const href = `editor.html?subject=${encodeURIComponent(doc.subjectId)}&docId=${encodeURIComponent(doc.id)}${exParam}&class=${encodeURIComponent(targetClass)}`;
+      const timeLabel = formatRecentTime(doc.updatedAt);
+
+      const iconCls = isHtmlPage
+        ? "fi-rr-globe"
+        : (isEx ? "fi-rr-edit" : "fi-rr-file-edit");
+      const tintCls = isHtmlPage
+        ? (isEx ? "recent-icon-purple" : "recent-icon-teal")
+        : (isEx ? "recent-icon-amber" : "recent-icon-blue");
+      const authorStr = (doc.authorName && doc.authorName !== "Faculty") ? doc.authorName : "";
+      const isUnread = (typeof SubjectUnreadTracker !== "undefined" && doc.updatedAt)
+        ? doc.updatedAt > SubjectUnreadTracker.getLastVisited(targetClass, doc.subjectId)
+        : false;
+
+      return `
+        <a href="${href}"
+           class="home-recent-card"
+           data-subject-id="${escapeHtml(doc.subjectId)}"
+           data-class-id="${escapeHtml(targetClass)}">
+          <span class="home-recent-icon ${tintCls}" aria-hidden="true"><i class="fi ${iconCls}"></i></span>
+          <div class="home-recent-body">
+            <div class="home-recent-title-row">
+              <span class="home-recent-title">${escapeHtml(doc.title || "Untitled")}</span>
+              ${isUnread ? `<span class="home-recent-unread-dot" title="New"></span>` : ""}
+            </div>
+            <span class="home-recent-meta">
+              <span class="home-recent-subject">${escapeHtml(doc.subjectName || "Subject")}</span>${authorStr ? `<span class="home-recent-sep" aria-hidden="true">·</span><span class="home-recent-author">${escapeHtml(authorStr)}</span>` : ""}
+            </span>
+          </div>
+          <div class="home-recent-right">
+            <span class="home-recent-time">${escapeHtml(timeLabel)}</span>
+            <i class="fi fi-rr-angle-small-right home-subject-chevron" aria-hidden="true"></i>
+          </div>
+        </a>`;
+    }).join("");
+
+    container.querySelectorAll(".home-recent-card").forEach((card) => {
+      card.addEventListener("click", () => {
+        const subjId = card.dataset.subjectId;
+        const cId = card.dataset.classId || targetClass;
+        if (subjId && typeof SubjectUnreadTracker !== "undefined") {
+          SubjectUnreadTracker.markVisited(cId, subjId);
+        }
+      });
+    });
+  };
+
+  if (typeof GlobalOmniSearch !== "undefined") {
+    if (GlobalOmniSearch.hasDocsLoaded && GlobalOmniSearch.loadedClassId === targetClass) {
+      drawItems(GlobalOmniSearch.docsIndex);
+      return;
+    }
+
+    // Try instant sessionStorage cache before hitting Firestore
+    let renderedFromCache = false;
+    try {
+      const cachedRaw = sessionStorage.getItem(GlobalOmniSearch.CACHE_KEY_PREFIX + targetClass);
+      if (cachedRaw) {
+        const parsed = JSON.parse(cachedRaw);
+        if (parsed && Array.isArray(parsed.items) && parsed.items.length) {
+          drawItems(parsed.items);
+          renderedFromCache = true;
+        }
+      }
+    } catch (e) {}
+
+    // Show sleek loading skeleton cards while fetching from server
+    if (!renderedFromCache) {
+      container.innerHTML = Array.from({ length: 4 }, () => `
+        <div class="home-recent-card home-recent-skeleton" aria-hidden="true">
+          <span class="home-recent-icon skeleton-block"></span>
+          <div class="home-recent-body">
+            <span class="skeleton-line skeleton-line-title"></span>
+            <span class="skeleton-line skeleton-line-meta"></span>
+          </div>
+          <span class="skeleton-line skeleton-line-time"></span>
+        </div>
+      `).join("");
+    }
+
+    const reqSeq = ++homeRecentFetchSeq;
+    GlobalOmniSearch.lazyLoadServerDocs(false, targetClass).then((docs) => {
+      if (reqSeq !== homeRecentFetchSeq) return;
+      drawItems(docs);
+    });
+  }
 }
 
 function updateScheduleGroupUIState() {
@@ -231,6 +426,7 @@ function updateScheduleGroupUIState() {
   const classSwitcherWrap = document.getElementById("schedule-class-switcher-wrap");
   const classSelect = document.getElementById("schedule-class-select");
   const homeClassSelect = document.getElementById("home-schedule-class-select");
+  const homeGroupSelect = document.getElementById("home-schedule-group-select");
 
   const profile = currentProfile;
   const canSwitch = isSuperAdminUser(profile) || (profile && profile.role === "teacher");
@@ -258,6 +454,21 @@ function updateScheduleGroupUIState() {
         homeClassSelect.innerHTML = classesToRender.map(c => `<option value="${c.id}" ${c.id === currentActiveScheduleClass ? "selected" : ""}>${c.shortName || c.name}</option>`).join("");
       }
       homeClassSelect.value = currentActiveScheduleClass;
+    }
+
+    if (homeGroupSelect && typeof window.AcademicRegistry.getGroupsForClass === "function") {
+      const groups = window.AcademicRegistry.getGroupsForClass(currentActiveScheduleClass);
+      if (groups && groups.length) {
+        const optionSig = groups.map(g => `${g.id}:${g.name}`).join("|");
+        if (homeGroupSelect.dataset.sig !== optionSig) {
+          homeGroupSelect.innerHTML = groups.map(g => `<option value="${escapeHtml(g.id)}">${escapeHtml(g.name)}</option>`).join("");
+          homeGroupSelect.dataset.sig = optionSig;
+        }
+        if (!groups.some(g => g.id === currentActiveScheduleGroup)) {
+          currentActiveScheduleGroup = groups[0].id;
+        }
+        homeGroupSelect.value = currentActiveScheduleGroup;
+      }
     }
   }
 
@@ -330,7 +541,15 @@ function bindServerSchedule(user) {
     btnGrp2.addEventListener("click", () => setScheduleGroup("grp2"));
   }
 
-  // Bind Home View Switcher Buttons
+  // Bind Home View Group Selector (dropdown + legacy buttons fallback)
+  const homeGroupSelect = document.getElementById("home-schedule-group-select");
+  if (homeGroupSelect && !homeGroupSelect.dataset.bound) {
+    homeGroupSelect.dataset.bound = "true";
+    homeGroupSelect.addEventListener("change", (e) => {
+      setScheduleGroup(e.target.value);
+    });
+  }
+
   const btnHomeGrp1 = document.getElementById("btn-home-sched-grp1");
   const btnHomeGrp2 = document.getElementById("btn-home-sched-grp2");
   if (btnHomeGrp1 && !btnHomeGrp1.dataset.bound) {
@@ -1331,13 +1550,10 @@ function switchView(page) {
     }
 
     if (page === "schedule") {
-      if (viewSchedule) viewSchedule.classList.remove("view-hidden");
-      if (mainEl) mainEl.classList.add("on-schedule-view");
-      if (hwNote) hwNote.classList.remove("view-hidden");
-      if (subjectsSide) subjectsSide.classList.add("view-hidden");
-      if (homeworksSide) homeworksSide.classList.add("view-hidden");
-      renderDetailedSchedule(currentSelectedDay);
-    } else if (page === "subjects") {
+      page = "home";
+    }
+
+    if (page === "subjects") {
       if (viewSubjects) viewSubjects.classList.remove("view-hidden");
       if (mainEl) mainEl.classList.remove("on-schedule-view");
       // In subjects view: show notes.png paperclip note & hide homework pin note
@@ -1384,44 +1600,25 @@ function switchView(page) {
       if (hwNote) hwNote.classList.remove("view-hidden");
       if (subjectsSide) subjectsSide.classList.add("view-hidden");
       if (homeworksSide) homeworksSide.classList.add("view-hidden");
-      updateTodayStatus();
-      renderSchedule();
+      renderHomeOverview();
     }
 
-    // Toggle mobile back to home button (appears on sub-pages) & profile avatar (appears on Home)
+    // Keep top navbar consistent across all views: always show profile avatar & Quill-Q logo,
+    // and show a quick "Home" back pill on sub-pages
     const mobileBackBtn = document.getElementById("mobile-nav-back-btn");
     const mobileAvatarBtn = document.getElementById("mobile-top-avatar-btn");
     const mobileTitle = document.getElementById("mobile-bar-title");
 
-    if (page && page !== "home") {
-      if (mobileBackBtn) mobileBackBtn.classList.remove("view-hidden");
-      if (mobileAvatarBtn) mobileAvatarBtn.classList.add("view-hidden");
-    } else {
-      if (mobileBackBtn) mobileBackBtn.classList.add("view-hidden");
-      if (mobileAvatarBtn) mobileAvatarBtn.classList.remove("view-hidden");
+    if (mobileAvatarBtn) mobileAvatarBtn.classList.remove("view-hidden");
+    if (mobileBackBtn) {
+      mobileBackBtn.classList.toggle("view-hidden", !page || page === "home");
     }
     if (mobileTitle) {
-      const pageTitles = {
-        subjects: "Subjects",
-        homeworks: "Homework",
-        schedule: "Schedule",
-        chat: "Class Chat",
-        profile: "My Profile",
-        approvals: "Approvals"
-      };
-      if (page && pageTitles[page]) {
-        mobileTitle.textContent = pageTitles[page];
-        mobileTitle.style.fontFamily = "'Plus Jakarta Sans', 'Outfit', sans-serif";
-        mobileTitle.style.fontSize = "17px";
-        mobileTitle.style.fontWeight = "700";
-        mobileTitle.style.letterSpacing = "0.2px";
-      } else {
-        mobileTitle.textContent = "Quill-Q";
-        mobileTitle.style.fontFamily = "'Patrick Hand', cursive";
-        mobileTitle.style.fontSize = "26px";
-        mobileTitle.style.fontWeight = "700";
-        mobileTitle.style.letterSpacing = "normal";
-      }
+      mobileTitle.textContent = "Quill-Q";
+      mobileTitle.style.fontFamily = "'Patrick Hand', cursive";
+      mobileTitle.style.fontSize = "26px";
+      mobileTitle.style.fontWeight = "700";
+      mobileTitle.style.letterSpacing = "normal";
     }
 
     // Re-apply any active search filter to freshly displayed view
@@ -1515,6 +1712,17 @@ function initNav() {
     });
   });
 
+  // Clicking Home workspace quick cards or "View all" links navigates cleanly
+  document.querySelectorAll("[data-nav-page]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const targetPage = btn.getAttribute("data-nav-page");
+      if (!targetPage) return;
+      items.forEach((i) => i.classList.toggle("active", i.dataset.page === targetPage));
+      switchView(targetPage);
+      closeMobileSidebar();
+    });
+  });
+
   // Clicking pinned homework note on home view navigates to Homeworks view
   const hwHeader = document.querySelector("#sticky-homework-note .sticky-header");
   if (hwHeader) {
@@ -1549,12 +1757,17 @@ function initNav() {
     let ticking = false;
 
     const onScroll = () => {
+      if (window.innerWidth > 900) {
+        mobileTopBar.classList.remove("nav-hidden");
+        ticking = false;
+        return;
+      }
+
       const currentScrollY = window.scrollY || window.pageYOffset || document.documentElement.scrollTop || 0;
       const omniModal = document.getElementById("omni-search-modal");
       const isSearchOpen = omniModal && !omniModal.classList.contains("view-hidden");
       const isSidebarOpen = sidebar && sidebar.classList.contains("mobile-open");
 
-      // Always keep visible if drawer or search input is open
       if (isSearchOpen || isSidebarOpen) {
         mobileTopBar.classList.remove("nav-hidden");
         lastScrollY = currentScrollY;
@@ -1563,13 +1776,9 @@ function initNav() {
       }
 
       const diff = currentScrollY - lastScrollY;
-
-      // Scroll Down (threshold of 8px to prevent jitter) -> slide out
       if (diff > 8 && currentScrollY > 60) {
         mobileTopBar.classList.add("nav-hidden");
-      }
-      // Scroll Up -> slide back in immediately
-      else if (diff < -8 || currentScrollY <= 15) {
+      } else if (diff < -8 || currentScrollY <= 15) {
         mobileTopBar.classList.remove("nav-hidden");
       }
 
@@ -1584,6 +1793,47 @@ function initNav() {
       }
     }, { passive: true });
   }
+
+  // Global Dark/Light Theme Sync & Navbar Toggle (shared with subject.html & editor.html)
+  (function initGlobalThemeToggle() {
+    const STORAGE_KEY = "quill_doc_reading_theme";
+    const mql = window.matchMedia ? window.matchMedia("(prefers-color-scheme: dark)") : null;
+    const toggleBtn = document.getElementById("btn-global-theme-toggle");
+    const themeIcon = document.getElementById("global-theme-icon");
+
+    const applyGlobalTheme = () => {
+      let pref = "auto";
+      try { pref = localStorage.getItem(STORAGE_KEY) || "auto"; } catch (e) {}
+      let theme = pref;
+      if (pref === "auto") {
+        const osDark = mql ? mql.matches : false;
+        theme = osDark ? "dark" : "light";
+      }
+      document.documentElement.setAttribute("data-doc-theme", theme);
+      if (document.body) document.body.setAttribute("data-doc-theme", theme);
+      if (themeIcon) {
+        themeIcon.className = theme === "dark" ? "fi fi-rr-sun" : "fi fi-rr-moon";
+      }
+    };
+
+    if (toggleBtn && !toggleBtn.dataset.bound) {
+      toggleBtn.dataset.bound = "true";
+      toggleBtn.addEventListener("click", () => {
+        const isDark = document.body.getAttribute("data-doc-theme") === "dark";
+        const next = isDark ? "light" : "dark";
+        try { localStorage.setItem(STORAGE_KEY, next); } catch (e) {}
+        applyGlobalTheme();
+      });
+    }
+
+    window.addEventListener("storage", (e) => {
+      if (e.key === STORAGE_KEY) applyGlobalTheme();
+    });
+    if (mql && typeof mql.addEventListener === "function") {
+      mql.addEventListener("change", applyGlobalTheme);
+    }
+    applyGlobalTheme();
+  })();
 }
 
 // --- Mobile-First Home Quick Navigation Hub & Expandable Schedule Controller ---
@@ -2810,7 +3060,20 @@ const SubjectUnreadTracker = {
       ? window.AcademicRegistry.getSubjectsForClass(activeClass)
       : [];
 
-    const anyUnread = subjects.some(s => this.hasUnread(activeClass, s.id));
+    const unreadCount = subjects.filter(s => this.hasUnread(activeClass, s.id)).length;
+    const anyUnread = unreadCount > 0;
+
+    // Home quick card badge for Subjects
+    const homeSubjBadge = document.getElementById("home-badge-subjects");
+    if (homeSubjBadge) {
+      if (unreadCount > 0) {
+        homeSubjBadge.textContent = unreadCount > 99 ? "99+" : String(unreadCount);
+        homeSubjBadge.classList.remove("view-hidden");
+      } else {
+        homeSubjBadge.textContent = "0";
+        homeSubjBadge.classList.add("view-hidden");
+      }
+    }
 
     // Sidebar navigation item indicator
     const navItem = document.getElementById("nav-subjects");
@@ -2953,6 +3216,8 @@ function renderSubjectsView(targetClassId) {
     if (!classSelect.dataset.bound) {
       classSelect.dataset.bound = "true";
       classSelect.addEventListener("change", (e) => {
+        currentActiveScheduleClass = e.target.value;
+        updateScheduleGroupUIState();
         renderSubjectsView(e.target.value);
       });
     }
@@ -3024,10 +3289,10 @@ function renderHomeworksView() {
 
   if (!isLoggedIn) {
     container.innerHTML = `
-      <div class="hw-empty-state" style="grid-column: 1 / -1; padding: 40px 20px; text-align: center;">
-        <div class="hw-empty-icon" style="font-size:36px; margin-bottom:12px;">🔒</div>
-        <h4 class="hw-empty-text" style="font-size:20px; font-weight:700; color:#1a1816; margin:0 0 6px;">Sign in required</h4>
-        <p class="hw-empty-hint" style="font-size:14px; color:#786e63; margin:0 0 16px;">Sign in with Google to create, view, and server-sync your homework and reminders.</p>
+      <div class="hw-empty-state" style="grid-column: 1 / -1; padding: 44px 20px; text-align: center;">
+        <div class="hw-empty-icon-wrap"><i class="fi fi-rr-lock"></i></div>
+        <h4 class="hw-empty-text" style="font-size:18px; font-weight:600; color:#1f1d1a; margin:0 0 6px;">Sign in required</h4>
+        <p class="hw-empty-hint" style="font-size:13.5px; color:#786e63; margin:0 0 16px;">Sign in with Google to create, view, and server-sync your homework and reminders.</p>
         <button type="button" class="btn-create-account" id="btn-hw-login-trigger" style="max-width: 220px; margin: 0 auto; display: inline-flex;">Sign In to Quill-Q →</button>
       </div>`;
     const btnLoginTrigger = document.getElementById("btn-hw-login-trigger");
@@ -3065,10 +3330,10 @@ function renderHomeworksView() {
       ? `No active homework or reminders for ${grpName}. Click Add Task on the side to post one.`
       : "No active homework or reminders. Use Quick Actions on the side to add one.";
     container.innerHTML = `
-      <div class="hw-empty-state" style="grid-column: 1 / -1; padding: 40px 20px; text-align: center;">
-        <div class="hw-empty-icon" style="font-size:36px; margin-bottom:12px;">✨</div>
-        <h4 class="hw-empty-text" style="font-size:20px; font-weight:700; color:#1a1816; margin:0 0 6px;">All clear!</h4>
-        <p class="hw-empty-hint" style="font-size:14px; color:#786e63; margin:0;">${emptyMsg}</p>
+      <div class="hw-empty-state" style="grid-column: 1 / -1; padding: 44px 20px; text-align: center;">
+        <div class="hw-empty-icon-wrap"><i class="fi fi-rr-check-circle"></i></div>
+        <h4 class="hw-empty-text" style="font-size:18px; font-weight:600; color:#1f1d1a; margin:0 0 6px;">All clear</h4>
+        <p class="hw-empty-hint" style="font-size:13.5px; color:#786e63; margin:0;">${emptyMsg}</p>
       </div>`;
     return;
   }
@@ -3216,6 +3481,7 @@ function renderHomeworksView() {
 function syncHomeHomeworkNote() {
   const hwList = document.getElementById("hw-list");
   if (!hwList) return;
+  renderHomeOverview();
 
   const isLoggedIn = !!currentUser || (currentProfile && currentProfile.profileCompleted);
   if (!isLoggedIn) {
@@ -4046,7 +4312,7 @@ const GlobalOmniSearch = {
   hasDocsLoaded: false,
   lastFetchTime: 0,
   CACHE_TTL_MS: 5 * 60 * 1000,
-  CACHE_KEY_PREFIX: "quill_q_search_docs_v2_",
+  CACHE_KEY_PREFIX: "quill_q_search_docs_v3_",
 
   getActiveClass() {
     return (typeof currentActiveScheduleClass !== "undefined" && currentActiveScheduleClass)
@@ -4055,18 +4321,20 @@ const GlobalOmniSearch = {
       || "2ang-aff";
   },
 
-  async lazyLoadServerDocs(force = false) {
-    if (this.isDocsLoading) return this.docsIndex;
+  async lazyLoadServerDocs(force = false, explicitClassId = null) {
+    const activeClass = explicitClassId || this.getActiveClass();
+    if (this.isDocsLoading && this.loadingClassId === activeClass && this._inFlightPromise) {
+      return this._inFlightPromise;
+    }
     const now = Date.now();
-    if (!force && this.hasDocsLoaded && (now - this.lastFetchTime < this.CACHE_TTL_MS)) {
+    if (!force && this.hasDocsLoaded && this.loadedClassId === activeClass && (now - this.lastFetchTime < this.CACHE_TTL_MS)) {
       return this.docsIndex;
     }
 
-    const activeClass = this.getActiveClass();
     const storageKey = this.CACHE_KEY_PREFIX + activeClass;
 
     // Check sessionStorage cache for 0ms instant startup
-    if (!force && !this.hasDocsLoaded) {
+    if (!force) {
       try {
         const cachedRaw = sessionStorage.getItem(storageKey);
         if (cachedRaw) {
@@ -4074,6 +4342,7 @@ const GlobalOmniSearch = {
           if (parsed && Array.isArray(parsed.items) && (now - parsed.timestamp < this.CACHE_TTL_MS)) {
             this.docsIndex = parsed.items;
             this.hasDocsLoaded = true;
+            this.loadedClassId = activeClass;
             this.lastFetchTime = parsed.timestamp;
             this.updateSpinners(false);
             return this.docsIndex;
@@ -4087,7 +4356,10 @@ const GlobalOmniSearch = {
     }
 
     this.isDocsLoading = true;
+    this.loadingClassId = activeClass;
     this.updateSpinners(true);
+
+    const runFetch = async () => {
 
     try {
       const firestoreDb = firebase.firestore();
@@ -4129,8 +4401,13 @@ const GlobalOmniSearch = {
               title: d.title || "Untitled",
               excerpt: d.excerpt || (d.text ? d.text.slice(0, 120) : ""),
               docType: d.docType === "exercise" ? "exercise" : "doc",
+              renderMode: d.renderMode || null,
               authorName: d.authorName || "Faculty",
-              updatedAt: d.updatedAt ? (d.updatedAt.toMillis ? d.updatedAt.toMillis() : null) : null
+              updatedAt: (d.updatedAt && d.updatedAt.toMillis)
+                ? d.updatedAt.toMillis()
+                : ((d.createdAt && d.createdAt.toMillis)
+                  ? d.createdAt.toMillis()
+                  : (typeof d.updatedAt === "number" ? d.updatedAt : (typeof d.createdAt === "number" ? d.createdAt : 0)))
             });
           });
           return items;
@@ -4142,6 +4419,7 @@ const GlobalOmniSearch = {
       const results = await Promise.all(fetchPromises);
       this.docsIndex = results.flat();
       this.hasDocsLoaded = true;
+      this.loadedClassId = activeClass;
       this.lastFetchTime = Date.now();
 
       try {
@@ -4155,6 +4433,7 @@ const GlobalOmniSearch = {
       console.warn("GlobalOmniSearch: error loading server docs", err);
     } finally {
       this.isDocsLoading = false;
+      this._inFlightPromise = null;
       this.updateSpinners(false);
       this.refreshActiveResults();
       if (window.SubjectUnreadTracker) {
@@ -4163,6 +4442,10 @@ const GlobalOmniSearch = {
     }
 
     return this.docsIndex;
+    };
+
+    this._inFlightPromise = runFetch();
+    return this._inFlightPromise;
   },
 
   updateSpinners(show) {
@@ -4305,40 +4588,6 @@ const GlobalOmniSearch = {
       });
     }
 
-    // 4. Schedule Classes
-    if (filterType === "all" || filterType === "schedule") {
-      const days = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
-      days.forEach(d => {
-        const dayData = TIMETABLE && TIMETABLE[d];
-        if (dayData && Array.isArray(dayData.items)) {
-          dayData.items.forEach(c => {
-            const score = Math.max(
-              getScore(c.subject) * 2,
-              getScore(c.room) * 1.5,
-              getScore(c.time),
-              getScore(c.teacher)
-            );
-            if (score > 0 || (!q && filterType === "schedule")) {
-              results.push({
-                type: "schedule",
-                id: `${d}_${c.time}_${c.subject}`,
-                title: c.subject,
-                badge: "Schedule",
-                desc: `${dayData.dayName || d} • ${c.time} • ${c.room || "Room"}`,
-                meta: c.teacher || "Teaching Faculty",
-                score: score + 30,
-                onSelect: () => {
-                  switchView("schedule");
-                  currentSelectedDay = d;
-                  renderDetailedSchedule(d);
-                }
-              });
-            }
-          });
-        }
-      });
-    }
-
     results.sort((a, b) => b.score - a.score);
     return results;
   },
@@ -4353,61 +4602,78 @@ const GlobalOmniSearch = {
 
     const results = this.search(q, currentSearchFilterType);
 
-    // Empty query state -> Shortcuts
-    if (!q) {
-      if (countEl) countEl.textContent = "Quick Shortcuts";
-      listEl.innerHTML = `
-        <div class="search-empty-state">
-          <div class="search-empty-icon">⚡</div>
-          <div class="search-empty-title">Search Anything in Quill-Q</div>
-          <div class="search-empty-text">Find notes, exercises, subjects, due homework, and class times instantly.</div>
-          <div class="search-shortcuts-grid">
-            <button type="button" class="search-shortcut-item" data-shortcut="subjects">
-              <i class="fi fi-rr-books" style="color: #d95d39;"></i>
-              <span>All Subjects</span>
-            </button>
-            <button type="button" class="search-shortcut-item" data-shortcut="homework">
-              <i class="fi fi-rr-list-check" style="color: #b45309;"></i>
-              <span>Pending Tasks</span>
-            </button>
-            <button type="button" class="search-shortcut-item" data-shortcut="docs">
-              <i class="fi fi-rr-document" style="color: #1d4ed8;"></i>
-              <span>Docs & Notes</span>
-            </button>
-            <button type="button" class="search-shortcut-item" data-shortcut="schedule">
-              <i class="fi fi-rr-calendar" style="color: #6d28d9;"></i>
-              <span>Class Schedule</span>
-            </button>
-          </div>
-        </div>
-      `;
+    // Empty query on "All" -> show recent docs cleanly, or a minimal prompt if none loaded yet
+    if (!q && currentSearchFilterType === "all") {
+      const activeClass = currentActiveScheduleClass || "2ang-aff";
+      const recentDocs = (Array.isArray(this.docsIndex) ? this.docsIndex : [])
+        .filter((d) => !d.classId || d.classId === activeClass)
+        .sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0))
+        .slice(0, 6);
 
-      listEl.querySelectorAll(".search-shortcut-item").forEach(btn => {
-        btn.addEventListener("click", () => {
-          const type = btn.dataset.shortcut;
-          if (type) {
-            setSearchFilterType(type);
+      if (recentDocs.length > 0) {
+        if (countEl) countEl.textContent = "Recent";
+        listEl.innerHTML = recentDocs.map((doc, idx) => {
+          const isEx = doc.docType === "exercise";
+          const icon = doc.renderMode === "html_page"
+            ? "fi-rr-globe"
+            : (isEx ? "fi-rr-edit" : "fi-rr-document");
+          const itemType = isEx ? "exercise" : "doc";
+          return `
+            <div class="search-result-item ${idx === 0 ? "is-selected" : ""}" data-recent-idx="${idx}" tabindex="0" role="button">
+              <div class="search-result-icon icon-${itemType}">
+                <i class="fi ${icon}"></i>
+              </div>
+              <div class="search-result-content">
+                <div class="search-result-header">
+                  <span class="search-result-title">${escapeHtml(doc.title || "Untitled")}</span>
+                </div>
+                <div class="search-result-meta">${escapeHtml(doc.subjectName || "Subject")}${doc.updatedAt ? ` · ${escapeHtml(formatRecentTime(doc.updatedAt))}` : ""}</div>
+              </div>
+              <i class="fi fi-rr-angle-small-right search-result-arrow"></i>
+            </div>
+          `;
+        }).join("");
+
+        listEl.querySelectorAll(".search-result-item").forEach((itemEl) => {
+          const idx = parseInt(itemEl.dataset.recentIdx, 10);
+          const doc = recentDocs[idx];
+          if (doc) {
+            itemEl.addEventListener("click", () => {
+              closeOmniSearch();
+              if (window.SubjectUnreadTracker) {
+                SubjectUnreadTracker.markVisited(activeClass, doc.subjectId);
+              }
+              const exParam = doc.docType === "exercise" ? "&type=exercise" : "";
+              window.location.href = `editor.html?subject=${encodeURIComponent(doc.subjectId)}&docId=${encodeURIComponent(doc.id)}${exParam}&class=${encodeURIComponent(activeClass)}`;
+            });
           }
         });
-      });
+        return;
+      }
+
+      if (countEl) countEl.textContent = "";
+      listEl.innerHTML = `
+        <div class="search-empty-state">
+          <div class="search-empty-text">Type to search docs, exercises, subjects, or homework.</div>
+        </div>
+      `;
       return;
     }
 
     // Zero matches state
     if (!results.length) {
-      if (countEl) countEl.textContent = "No matches";
+      if (countEl) countEl.textContent = "0 results";
       listEl.innerHTML = `
         <div class="search-empty-state">
-          <div class="search-empty-icon">🔍</div>
-          <div class="search-empty-title">No matching results</div>
-          <div class="search-empty-text">We couldn't find anything matching "<strong>${escapeHtml(q)}</strong>". Try checking for spelling errors or searching another keyword.</div>
+          <div class="search-empty-title">No results found</div>
+          <div class="search-empty-text">${q ? `Nothing matched "${escapeHtml(q)}". Try a different keyword.` : "No items in this category yet."}</div>
         </div>
       `;
       return;
     }
 
     if (countEl) {
-      countEl.textContent = `${results.length} result${results.length === 1 ? "" : "s"} found`;
+      countEl.textContent = `${results.length} result${results.length === 1 ? "" : "s"}`;
     }
 
     const typeIcons = {
@@ -4428,8 +4694,7 @@ const GlobalOmniSearch = {
             <span class="search-result-title">${this.highlight(item.title, q)}</span>
             <span class="search-result-badge badge-${item.type}">${escapeHtml(item.badge)}</span>
           </div>
-          <div class="search-result-desc">${this.highlight(item.desc, q)}</div>
-          <div class="search-result-meta">${escapeHtml(item.meta)}</div>
+          <div class="search-result-meta">${escapeHtml(item.meta || item.desc || "")}</div>
         </div>
         <i class="fi fi-rr-angle-small-right search-result-arrow"></i>
       </div>
@@ -4689,6 +4954,9 @@ function navigateToDashboard() {
             navItem.classList.add("active");
           }
           switchView(targetViewParam);
+        }
+        if (urlParams.get("search") === "1" && typeof openOmniSearch === "function") {
+          setTimeout(() => openOmniSearch(), 80);
         }
       } catch (e) {}
     }, 50);
@@ -4988,6 +5256,11 @@ function initFirebaseAuthAndProfile() {
   const btnSubmitOnboarding = document.getElementById("btn-submit-onboarding");
   const btnSubmitOnboardingText = document.getElementById("btn-submit-onboarding-text");
   const btnSidebarLogout = document.getElementById("btn-sidebar-logout");
+  const btnProfileLogout = document.getElementById("btn-profile-logout");
+  if (btnProfileLogout && btnSidebarLogout && !btnProfileLogout.dataset.bound) {
+    btnProfileLogout.dataset.bound = "true";
+    btnProfileLogout.addEventListener("click", () => btnSidebarLogout.click());
+  }
 
   const onboardingSubjectDropdownHelper = setupSearchableDropdown({
     wrapEl: document.getElementById("onboarding-subject-dropdown-wrap"),
@@ -5757,6 +6030,7 @@ function renderProfileView() {
 }
 
 let teacherApprovalsFilterClass = "all";
+let teacherApprovalsFilterGroup = "all";
 let teacherApprovalsUnsubscribe = null;
 let isFirstApprovalsSnapshot = true;
 
@@ -5938,23 +6212,61 @@ async function renderTeacherApprovalsView() {
     btnRefresh.addEventListener("click", () => renderTeacherApprovalsView());
   }
 
-  // Render Class Filter Tabs
-  if (tabsContainer && window.AcademicRegistry) {
+  // Populate Class & Group Filter Dropdowns
+  const classSelectEl = document.getElementById("teacher-approval-class-select");
+  const groupSelectEl = document.getElementById("teacher-approval-group-select");
+  if (classSelectEl && window.AcademicRegistry) {
     const allClasses = window.AcademicRegistry.getAllClasses();
     const classes = isSuperAdminUser(profile) ? allClasses : allClasses.filter(c => window.ProfileManager ? window.ProfileManager.teacherTeachesClass(profile, c.id) : true);
-
-    let tabsHtml = `<button type="button" class="group-tab-btn ${teacherApprovalsFilterClass === "all" ? "active" : ""}" data-class-filter="all">All Classes</button>`;
-    classes.forEach(c => {
-      tabsHtml += `<button type="button" class="group-tab-btn ${teacherApprovalsFilterClass === c.id ? "active" : ""}" data-class-filter="${c.id}">${c.shortName || c.name}</button>`;
-    });
-    tabsContainer.innerHTML = tabsHtml;
-
-    tabsContainer.querySelectorAll(".group-tab-btn").forEach(btn => {
-      btn.addEventListener("click", () => {
-        teacherApprovalsFilterClass = btn.dataset.classFilter || "all";
+    const sig = classes.map(c => c.id).join("|");
+    if (classSelectEl.dataset.sig !== sig) {
+      let optsHtml = `<option value="all">All Classes</option>`;
+      classes.forEach(c => {
+        optsHtml += `<option value="${escapeHtml(c.id)}">${escapeHtml(c.shortName || c.name)}</option>`;
+      });
+      classSelectEl.innerHTML = optsHtml;
+      classSelectEl.dataset.sig = sig;
+    }
+    classSelectEl.value = teacherApprovalsFilterClass || "all";
+    if (!classSelectEl.dataset.bound) {
+      classSelectEl.dataset.bound = "true";
+      classSelectEl.addEventListener("change", (e) => {
+        teacherApprovalsFilterClass = e.target.value || "all";
+        teacherApprovalsFilterGroup = "all";
         renderTeacherApprovalsView();
       });
-    });
+    }
+
+    if (groupSelectEl && typeof window.AcademicRegistry.getGroupsForClass === "function") {
+      const targetClasses = teacherApprovalsFilterClass === "all" ? classes : classes.filter(c => c.id === teacherApprovalsFilterClass);
+      const groupMap = new Map();
+      targetClasses.forEach(c => {
+        (window.AcademicRegistry.getGroupsForClass(c.id) || []).forEach(g => {
+          if (!groupMap.has(g.id)) groupMap.set(g.id, g.name);
+        });
+      });
+      const groupEntries = Array.from(groupMap.entries());
+      const grpSig = groupEntries.map(([id, name]) => `${id}:${name}`).join("|");
+      if (groupSelectEl.dataset.sig !== grpSig) {
+        let gOpts = `<option value="all">All Groups</option>`;
+        groupEntries.forEach(([id, name]) => {
+          gOpts += `<option value="${escapeHtml(id)}">${escapeHtml(name)}</option>`;
+        });
+        groupSelectEl.innerHTML = gOpts;
+        groupSelectEl.dataset.sig = grpSig;
+      }
+      if (teacherApprovalsFilterGroup !== "all" && !groupMap.has(teacherApprovalsFilterGroup)) {
+        teacherApprovalsFilterGroup = "all";
+      }
+      groupSelectEl.value = teacherApprovalsFilterGroup;
+      if (!groupSelectEl.dataset.bound) {
+        groupSelectEl.dataset.bound = "true";
+        groupSelectEl.addEventListener("change", (e) => {
+          teacherApprovalsFilterGroup = e.target.value || "all";
+          renderTeacherApprovalsView();
+        });
+      }
+    }
   }
 
   if (pendingListEl) {
@@ -5965,9 +6277,20 @@ async function renderTeacherApprovalsView() {
     const pendingStudents = window.ProfileManager ? await window.ProfileManager.fetchTeacherPendingStudents(db, profile) : [];
     const enrolledStudents = window.ProfileManager ? await window.ProfileManager.fetchTeacherEnrolledStudents(db, profile) : [];
 
-    // Filter by selected tab
-    const filteredPending = teacherApprovalsFilterClass === "all" ? pendingStudents : pendingStudents.filter(s => s.classId === teacherApprovalsFilterClass);
-    const filteredEnrolled = teacherApprovalsFilterClass === "all" ? enrolledStudents : enrolledStudents.filter(s => s.classId === teacherApprovalsFilterClass);
+    // Filter by selected class & group, and sort by group then name
+    const matchesFilter = (s) => {
+      const classOk = teacherApprovalsFilterClass === "all" || s.classId === teacherApprovalsFilterClass;
+      const sGroup = s.group || "grp1";
+      const groupOk = teacherApprovalsFilterGroup === "all" || sGroup === teacherApprovalsFilterGroup;
+      return classOk && groupOk;
+    };
+    const sortStudents = (a, b) => {
+      const gCmp = String(a.group || "grp1").localeCompare(String(b.group || "grp1"));
+      if (gCmp !== 0) return gCmp;
+      return String(a.displayName || "").localeCompare(String(b.displayName || ""));
+    };
+    const filteredPending = pendingStudents.filter(matchesFilter).sort(sortStudents);
+    const filteredEnrolled = enrolledStudents.filter(matchesFilter).sort(sortStudents);
 
     // Update counts & badges
     if (pendingCountEl) pendingCountEl.textContent = String(filteredPending.length);
@@ -5978,67 +6301,38 @@ async function renderTeacherApprovalsView() {
     if (pendingListEl) {
       if (filteredPending.length === 0) {
         pendingListEl.innerHTML = `
-          <div style="padding: 30px 20px; text-align: center; background: #faf6ee; border: 2px dashed #ded6c5; border-radius: 14px;">
-            <div style="font-size: 28px; margin-bottom: 6px;">🎉</div>
-            <p style="margin: 0; font-weight: 700; color: #1a1816; font-size: 15px;">All clear! No pending student registrations.</p>
-            <p style="margin: 4px 0 0; font-size: 13px; color: #72685d;">When new students register for your classes, they will appear here for your review.</p>
+          <div class="approvals-empty-box">
+            <p class="approvals-empty-title">No pending student registrations</p>
+            <p class="approvals-empty-sub">New registrations for your classes will appear here for review.</p>
           </div>
         `;
       } else {
         pendingListEl.innerHTML = filteredPending.map(student => {
           const clsObj = window.AcademicRegistry ? window.AcademicRegistry.getClassById(student.classId) : null;
           const grpObj = (window.AcademicRegistry && typeof window.AcademicRegistry.getGroup === "function") ? window.AcademicRegistry.getGroup(student.classId, student.group) : null;
-          const classDisplayName = clsObj ? clsObj.name : (student.className || "Class");
+          const classDisplayName = clsObj ? (clsObj.shortName || clsObj.name) : (student.className || "Class");
           const groupDisplayName = grpObj ? grpObj.name : (student.groupName || (student.group === "grp2" ? "Group 2" : "Group 1"));
           const initials = (student.displayName || student.firstName || "S").trim().charAt(0).toUpperCase();
+          const fullName = student.displayName || `${student.firstName || ""} ${student.surname || ""}`.trim() || "Student";
 
           return `
-            <div class="pending-student-card" style="
-              display: flex; align-items: center; justify-content: space-between; gap: 14px;
-              background: #fffdf8; border: 2px solid #1a1816; border-radius: 14px; padding: 14px 18px;
-              box-shadow: 2px 3px 0px #1a1816; flex-wrap: wrap;
-            ">
-              <div style="display: flex; align-items: center; gap: 12px; min-width: 220px;">
-                <div style="
-                  width: 44px; height: 44px; border-radius: 50%; border: 2px solid #1a1816;
-                  background: #fdf2d8; display: flex; align-items: center; justify-content: center;
-                  font-family: 'Patrick Hand', cursive; font-size: 22px; font-weight: 700; color: #1a1816;
-                  overflow: hidden; flex-shrink: 0;
-                ">
-                  ${student.photoURL ? `<img src="${escapeHtml(student.photoURL)}" alt="Avatar" style="width:100%; height:100%; object-fit:cover;" />` : initials}
+            <div class="student-roster-card pending-student-card">
+              <div class="student-roster-top">
+                <div class="student-roster-avatar is-pending">
+                  ${student.photoURL ? `<img src="${escapeHtml(student.photoURL)}" alt="Avatar" />` : initials}
                 </div>
-                <div>
-                  <h4 style="margin: 0; font-size: 15.5px; font-weight: 800; color: #1a1816;">${escapeHtml(student.displayName || `${student.firstName || ""} ${student.surname || ""}`.trim() || "Student")}</h4>
-                  <p style="margin: 2px 0 0; font-size: 12.5px; color: #72685d;">${escapeHtml(student.email || "")}</p>
+                <div class="student-roster-info">
+                  <h4 class="student-roster-name">${escapeHtml(fullName)}</h4>
+                  <p class="student-roster-email">${escapeHtml(student.email || "")}</p>
                 </div>
               </div>
-
-              <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
-                <span style="font-size: 12px; font-weight: 700; padding: 4px 10px; border-radius: 10px; border: 1.5px solid #1a1816; background: #e0f2fe; color: #0369a1;">
-                  📚 ${escapeHtml(classDisplayName)}
-                </span>
-                <span style="font-size: 12px; font-weight: 700; padding: 4px 10px; border-radius: 10px; border: 1.5px solid #1a1816; background: #fef3c7; color: #92400e;">
-                  👥 ${escapeHtml(groupDisplayName)}
-                </span>
+              <div class="student-roster-tags">
+                <span class="student-tag student-tag-class">${escapeHtml(classDisplayName)}</span>
+                <span class="student-tag student-tag-group">${escapeHtml(groupDisplayName)}</span>
               </div>
-
-              <div style="display: flex; align-items: center; gap: 8px; flex-shrink: 0;">
-                <button type="button" class="btn-approve-student" data-id="${student.id}" data-name="${escapeHtml(student.displayName || "Student")}" style="
-                  display: inline-flex; align-items: center; gap: 5px; padding: 7px 14px;
-                  background: #dcfce7; color: #15803d; border: 2px solid #1a1816; border-radius: 10px;
-                  font-weight: 800; font-size: 13px; cursor: pointer; box-shadow: 2px 2px 0px #1a1816;
-                  transition: transform 0.1s ease;
-                ">
-                  <span>Approve</span> <span>✓</span>
-                </button>
-                <button type="button" class="btn-decline-student" data-id="${student.id}" data-name="${escapeHtml(student.displayName || "Student")}" style="
-                  display: inline-flex; align-items: center; gap: 5px; padding: 7px 12px;
-                  background: #fee2e2; color: #b91c1c; border: 2px solid #1a1816; border-radius: 10px;
-                  font-weight: 700; font-size: 13px; cursor: pointer; box-shadow: 2px 2px 0px #1a1816;
-                  transition: transform 0.1s ease;
-                ">
-                  <span>Decline</span> <span>✕</span>
-                </button>
+              <div class="student-pending-actions">
+                <button type="button" class="btn-approve-student" data-id="${student.id}" data-name="${escapeHtml(fullName)}">Approve</button>
+                <button type="button" class="btn-decline-student" data-id="${student.id}" data-name="${escapeHtml(fullName)}">Decline</button>
               </div>
             </div>
           `;
@@ -6100,49 +6394,32 @@ async function renderTeacherApprovalsView() {
     if (enrolledListEl) {
       if (filteredEnrolled.length === 0) {
         enrolledListEl.innerHTML = `
-          <div style="padding: 20px; text-align: center; color: #72685d; font-size: 14px;">
-            No enrolled students yet for the selected class.
+          <div class="approvals-empty-box">
+            <p class="approvals-empty-sub">No enrolled students yet for the selected class.</p>
           </div>
         `;
       } else {
         enrolledListEl.innerHTML = filteredEnrolled.map(student => {
           const clsObj = window.AcademicRegistry ? window.AcademicRegistry.getClassById(student.classId) : null;
           const grpObj = (window.AcademicRegistry && typeof window.AcademicRegistry.getGroup === "function") ? window.AcademicRegistry.getGroup(student.classId, student.group) : null;
-          const classDisplayName = clsObj ? clsObj.name : (student.className || "Class");
+          const classDisplayName = clsObj ? (clsObj.shortName || clsObj.name) : (student.className || "Class");
           const groupDisplayName = grpObj ? grpObj.name : (student.groupName || (student.group === "grp2" ? "Group 2" : "Group 1"));
           const initials = (student.displayName || student.firstName || "S").trim().charAt(0).toUpperCase();
 
           return `
-            <div style="
-              display: flex; align-items: center; justify-content: space-between; gap: 12px;
-              background: #fffdf8; border: 2px solid #1a1816; border-radius: 12px; padding: 12px 16px;
-              box-shadow: 1.5px 2px 0px #1a1816; flex-wrap: wrap;
-            ">
-              <div style="display: flex; align-items: center; gap: 10px;">
-                <div style="
-                  width: 38px; height: 38px; border-radius: 50%; border: 2px solid #1a1816;
-                  background: #dcfce7; display: flex; align-items: center; justify-content: center;
-                  font-family: 'Patrick Hand', cursive; font-size: 18px; font-weight: 700; color: #15803d;
-                  overflow: hidden; flex-shrink: 0;
-                ">
-                  ${student.photoURL ? `<img src="${escapeHtml(student.photoURL)}" alt="Avatar" style="width:100%; height:100%; object-fit:cover;" />` : initials}
+            <div class="student-roster-card">
+              <div class="student-roster-top">
+                <div class="student-roster-avatar">
+                  ${student.photoURL ? `<img src="${escapeHtml(student.photoURL)}" alt="Avatar" />` : initials}
                 </div>
-                <div>
-                  <h4 style="margin: 0; font-size: 14.5px; font-weight: 700; color: #1a1816;">${escapeHtml(student.displayName || "Student")}</h4>
-                  <p style="margin: 1px 0 0; font-size: 12px; color: #72685d;">${escapeHtml(student.email || "")}</p>
+                <div class="student-roster-info">
+                  <h4 class="student-roster-name">${escapeHtml(student.displayName || "Student")}</h4>
+                  <p class="student-roster-email">${escapeHtml(student.email || "")}</p>
                 </div>
               </div>
-
-              <div style="display: flex; align-items: center; gap: 6px; flex-wrap: wrap;">
-                <span style="font-size: 11.5px; font-weight: 700; padding: 3px 8px; border-radius: 8px; border: 1.5px solid #1a1816; background: #e0f2fe; color: #0369a1;">
-                  ${escapeHtml(classDisplayName)}
-                </span>
-                <span style="font-size: 11.5px; font-weight: 700; padding: 3px 8px; border-radius: 8px; border: 1.5px solid #1a1816; background: #fdfaf3; color: #1a1816;">
-                  ${escapeHtml(groupDisplayName)}
-                </span>
-                <span style="font-size: 11px; font-weight: 800; padding: 2px 7px; border-radius: 6px; background: #dcfce7; color: #15803d; border: 1px solid #15803d;">
-                  Active
-                </span>
+              <div class="student-roster-tags">
+                <span class="student-tag student-tag-class">${escapeHtml(classDisplayName)}</span>
+                <span class="student-tag student-tag-group">${escapeHtml(groupDisplayName)}</span>
               </div>
             </div>
           `;

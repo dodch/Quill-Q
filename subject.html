@@ -25,14 +25,15 @@
   <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700&family=Patrick+Hand&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="https://cdn-uicons.flaticon.com/2.6.0/uicons-solid-rounded/css/uicons-solid-rounded.css" />
   <link rel="stylesheet" href="https://cdn-uicons.flaticon.com/2.6.0/uicons-regular-rounded/css/uicons-regular-rounded.css" />
-  <link rel="stylesheet" href="styles.min.css?v=89" />
+  <link rel="stylesheet" href="styles.min.css?v=151" />
+  <script>(function(){try{var p=localStorage.getItem("quill_doc_reading_theme")||"auto";var t=p==="auto"?((window.matchMedia&&window.matchMedia("(prefers-color-scheme: dark)").matches)?"dark":"light"):p;if(t==="dark"){document.documentElement.setAttribute("data-doc-theme","dark");}}catch(e){}})();</script>
 
   <style>
     html, body {
       height: auto !important;
       min-height: 100vh !important;
-      overflow-x: hidden !important;
-      overflow-y: auto !important;
+      overflow-x: clip !important;
+      overflow-y: visible !important;
     }
 
     @media (max-width: 768px) {
@@ -63,16 +64,17 @@
         bottom: calc(24px + env(safe-area-inset-bottom, 0px)) !important;
         left: auto !important;
         top: auto !important;
-        width: 60px !important;
-        height: 60px !important;
-        min-width: 60px !important;
-        min-height: 60px !important;
+        width: 56px !important;
+        height: 56px !important;
+        min-width: 56px !important;
+        min-height: 56px !important;
         padding: 0 !important;
         margin: 0 !important;
         border-radius: 50% !important;
-        border: 2.5px solid #1a1816 !important;
-        background: #f6cf7c !important;
-        box-shadow: 4px 6px 0px #1a1816 !important;
+        border: none !important;
+        background: #d96b43 !important;
+        color: #ffffff !important;
+        box-shadow: 0 10px 26px rgba(217, 107, 67, 0.34) !important;
         display: flex !important;
         align-items: center !important;
         justify-content: center !important;
@@ -88,21 +90,21 @@
       }
 
       #btn-create-document i {
-        font-size: 1.7rem !important;
+        font-size: 1.45rem !important;
         line-height: 1 !important;
         top: 0 !important;
         margin: 0 !important;
+        color: #ffffff !important;
       }
 
       #btn-create-document:hover {
-        transform: translateY(-3px) scale(1.08) !important;
-        box-shadow: 5px 8px 0px #1a1816 !important;
-        background: #ffd978 !important;
+        transform: translateY(-2px) scale(1.04) !important;
+        box-shadow: 0 14px 30px rgba(217, 107, 67, 0.4) !important;
+        background: #c45a34 !important;
       }
 
       #btn-create-document:active {
-        transform: translateY(2px) scale(0.95) !important;
-        box-shadow: 1px 2px 0px #1a1816 !important;
+        transform: scale(0.96) !important;
       }
 
       .create-menu-wrap {
@@ -112,7 +114,7 @@
       .create-action-menu {
         position: fixed !important;
         right: 20px !important;
-        bottom: calc(96px + env(safe-area-inset-bottom, 0px)) !important;
+        bottom: calc(92px + env(safe-area-inset-bottom, 0px)) !important;
         top: auto !important;
         left: auto !important;
         z-index: 999999 !important;
@@ -124,10 +126,10 @@
         position: static !important;
         width: auto !important;
         height: auto !important;
-        border-radius: 14px !important;
-        padding: 10px 22px !important;
+        border-radius: 12px !important;
+        padding: 10px 20px !important;
         display: inline-flex !important;
-        box-shadow: 3px 4px 0 #1a1816 !important;
+        box-shadow: none !important;
       }
 
       .docs-empty-state .btn-create-doc span {
@@ -138,48 +140,68 @@
 </head>
 <body class="subject-hub-page">
 
+  <!-- Unified Shared Quill-Q Top Navbar -->
+  <header class="mobile-top-bar subject-shared-topbar">
+    <div class="mobile-bar-left">
+      <a href="index.html?view=subjects" class="mobile-nav-back-btn" id="btn-back-dashboard" title="Back to Subjects" aria-label="Back to Subjects">
+        <i class="fi fi-rr-arrow-small-left"></i>
+        <span>Subjects</span>
+      </a>
+    </div>
+    <a href="index.html" class="mobile-bar-brand" title="Quill-Q Home" style="text-decoration: none;">
+      <span style="font-family: 'Patrick Hand', cursive; font-size: 26px; font-weight: 700; color: #1a1816;">Quill-Q</span>
+    </a>
+    <div class="mobile-bar-right">
+      <button type="button" class="mobile-search-toggle-btn" id="subject-topbar-search-btn" aria-label="Search (Ctrl+K)" title="Search (Ctrl+K)">
+        <span class="topbar-search-left">
+          <i class="fi fi-rr-search"></i>
+          <span class="topbar-search-label">Search subjects, docs, homework...</span>
+        </span>
+        <span class="topbar-search-kbd">Ctrl K</span>
+      </button>
+      <button type="button" class="topbar-theme-btn" id="btn-global-theme-toggle" aria-label="Toggle dark mode" title="Toggle dark mode">
+        <i class="fi fi-rr-moon" id="global-theme-icon"></i>
+      </button>
+      <a href="index.html?view=profile" class="mobile-top-avatar-btn" id="mobile-top-avatar-btn" aria-label="My Profile" title="My Profile">
+        <img src="assets/avatar.jpg" alt="Profile" id="nav-user-avatar" decoding="async" />
+      </a>
+    </div>
+  </header>
+
   <div class="subject-hub-container">
-    <!-- Streamlined Header: Back button + Subject Title + Subject Switcher -->
+    <!-- Clean Minimalist Subject Header: Title + Class/Subject Switcher -->
     <header class="subject-top-nav subject-top-nav-compact">
       <div class="subject-nav-left">
-        <a href="index.html" class="subject-back-btn" id="btn-back-dashboard" title="Return to Dashboard" aria-label="Return to Dashboard">
-          <i class="fi fi-rr-arrow-left"></i>
-        </a>
         <div class="subject-nav-brand">
-          <span id="subject-header-title">Subject</span>
+          <h1 id="subject-header-title">Subject</h1>
         </div>
       </div>
 
-      <!-- Compact Class & Subject Switcher Dropdowns on Right -->
-      <div class="subject-switcher-compact-wrap" style="display: flex; align-items: center; gap: 8px;">
-        <select id="subject-class-select" class="subject-switcher-select" aria-label="Select class" style="display: none;">
+      <!-- Compact Class & Subject Switcher Pill -->
+      <div class="subject-switcher-compact-wrap compact-switcher-bar">
+        <select id="subject-class-select" class="subject-switcher-select compact-class-select" aria-label="Select class" style="display: none;">
           <!-- Dynamically populated for teachers & admins -->
         </select>
-        <select id="subject-select" class="subject-switcher-select" aria-label="Select subject">
+        <span class="compact-switcher-divider" id="subject-switcher-divider" aria-hidden="true" style="display: none;"></span>
+        <select id="subject-select" class="subject-switcher-select compact-class-select" aria-label="Select subject">
           <!-- Dynamically populated from registry -->
         </select>
       </div>
     </header>
 
-    <!-- Subject Section Tabs (Docs vs Exercises) -->
-    <div class="subject-section-tabs" id="subject-section-tabs" role="tablist">
-      <button type="button" class="subject-tab-btn active" id="tab-btn-docs" role="tab" aria-selected="true" data-tab="docs">
-        <i class="fi fi-rr-document"></i>
-        <span>Docs</span>
-        <span class="subject-tab-count" id="tab-count-docs">0</span>
-      </button>
-      <button type="button" class="subject-tab-btn" id="tab-btn-exercises" role="tab" aria-selected="false" data-tab="exercises">
-        <i class="fi fi-rr-edit"></i>
-        <span>Exercises</span>
-        <span class="subject-tab-count" id="tab-count-exercises">0</span>
-      </button>
-    </div>
-
-    <!-- Document Library Toolbar & Actions -->
+    <!-- Unified Toolbar: Docs/Exercises Tabs + Create Button -->
     <div class="docs-action-bar">
-      <div class="docs-search-wrap">
-        <i class="fi fi-rr-search docs-search-icon"></i>
-        <input type="text" id="docs-search-input" class="docs-search-input" placeholder="Search lesson notes, summaries, topics..." />
+      <div class="subject-section-tabs" id="subject-section-tabs" role="tablist">
+        <button type="button" class="subject-tab-btn active" id="tab-btn-docs" role="tab" aria-selected="true" data-tab="docs">
+          <i class="fi fi-rr-document"></i>
+          <span>Docs</span>
+          <span class="subject-tab-count" id="tab-count-docs">0</span>
+        </button>
+        <button type="button" class="subject-tab-btn" id="tab-btn-exercises" role="tab" aria-selected="false" data-tab="exercises">
+          <i class="fi fi-rr-edit"></i>
+          <span>Exercises</span>
+          <span class="subject-tab-count" id="tab-count-exercises">0</span>
+        </button>
       </div>
 
       <div class="docs-action-right">
@@ -334,6 +356,7 @@
   <script src="academic-config.js?v=64"></script>
   <script src="subjects-config.js"></script>
   <script src="custom-dialog.js"></script>
-  <script src="subject.js?v=11"></script>
+  <script src="subject.js?v=17"></script>
+  <script defer src="winter-snow.js?v=17"></script>
 </body>
 </html>

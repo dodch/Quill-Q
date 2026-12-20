@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>Quill-Q</title>
-  <meta name="description" content="Quill-Q student dashboard – see what's happening now, what's next, your subjects, homework and weekly schedule." />
+  <meta name="description" content="Quill-Q student dashboard – access your subjects, study docs, homework, and class chat in one clean workspace." />
   
   <!-- Theme Color (Light & Dark) -->
   <meta name="theme-color" content="#f7f4ea" media="(prefers-color-scheme: light)" />
@@ -43,7 +43,8 @@
     <link rel="stylesheet" href="https://cdn-uicons.flaticon.com/2.6.0/uicons-solid-straight/css/uicons-solid-straight.css" />
     <link rel="stylesheet" href="https://cdn-uicons.flaticon.com/2.6.0/uicons-solid-rounded/css/uicons-solid-rounded.css" />
   </noscript>
-  <link rel="stylesheet" href="styles.min.css?v=85" />
+  <link rel="stylesheet" href="styles.min.css?v=152" />
+  <script>(function(){try{var p=localStorage.getItem("quill_doc_reading_theme")||"auto";var t=p==="auto"?((window.matchMedia&&window.matchMedia("(prefers-color-scheme: dark)").matches)?"dark":"light"):p;if(t==="dark"){document.documentElement.setAttribute("data-doc-theme","dark");}}catch(e){}})();</script>
 
   <!-- Speculation Rules API for instant 0ms pre-rendering of subject & editor pages -->
   <script type="speculationrules">
@@ -207,7 +208,7 @@
           </div>
           <div class="auth-perk-item">
             <span class="perk-check">✓</span>
-            <span>Live course schedule & homework synced</span>
+            <span>Live subjects, docs & homework synced</span>
           </div>
         </div>
       </div>
@@ -380,7 +381,7 @@
         </div>
 
         <p style="font-size: 13.5px; color: #877d71; margin-bottom: 24px;">
-          Once the admin approves your account, you'll get immediate access to all lectures, schedules, and homework sync.
+          Once the admin approves your account, you'll get immediate access to all lectures, docs, and homework sync.
         </p>
 
         <div style="display: flex; gap: 12px; justify-content: center;">
@@ -398,25 +399,8 @@
 
   <!-- Dashboard App Screen -->
   <div class="app dashboard-hidden" id="dashboard-app">
-    <!-- Decorative blobs (Matches Reference Layout Exactly) -->
-    <svg class="blob blob-yellow-right" viewBox="0 0 100 240" preserveAspectRatio="none" aria-hidden="true">
-      <path d="M 100,0 C 70,8 35,40 18,90 C 2,135 30,165 18,205 C 10,225 35,238 100,240 Z" />
-    </svg>
-    <svg class="blob blob-blue-bottom" viewBox="0 0 200 180" preserveAspectRatio="none" aria-hidden="true">
-      <path d="M 200,30 C 150,28 100,50 65,95 C 30,140 25,160 0,180 L 200,180 Z" />
-    </svg>
-
     <!-- Sidebar -->
     <aside class="sidebar">
-      <svg class="blob blob-blue-logo" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
-        <path d="M 0,0 L 80,0 C 80,25 70,55 50,75 C 30,95 15,100 0,100 Z" />
-      </svg>
-      <svg class="blob blob-yellow-logo" viewBox="0 0 80 80" aria-hidden="true">
-        <circle cx="40" cy="40" r="38" />
-      </svg>
-      <svg class="blob blob-orange" viewBox="0 0 220 200" preserveAspectRatio="none" aria-hidden="true">
-        <path d="M 0,55 C 35,18 75,18 105,50 C 135,82 140,118 175,142 C 205,162 218,180 220,200 L 0,200 Z" />
-      </svg>
 
       <div class="brand">
         <div class="logo-morph-container" aria-label="Quill-Q morphing logo">
@@ -432,22 +416,6 @@
         <p class="tagline">We Believe That Education<br />Is For Everyone</p>
       </div>
 
-      <div class="doodles" aria-hidden="true">
-        <!-- sketched eraser -->
-        <svg class="doodle doodle-eraser" viewBox="0 0 60 50" fill="none" stroke="#2b2b2b" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round">
-          <path d="M6 26 26 8l28 14-20 20z" />
-          <path d="M6 26v6l28 16v-6" />
-          <path d="M34 48l20-20v-6" />
-          <path d="M16 17l28 14" />
-          <path d="M12 30l6-5M18 33l7-6M24 37l6-5" stroke-width="1.2" />
-        </svg>
-        <!-- sketched plus -->
-        <svg class="doodle doodle-plus" viewBox="0 0 60 60" fill="none" stroke="#2b2b2b" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round">
-          <path d="M22 6h16v16h16v16H38v16H22V38H6V22h16z" transform="rotate(12 30 30)" />
-          <path d="M26 14l8 8M24 20l10 10M18 28l8 8M30 34l10 10M36 28l8 8" stroke-width="1.1" transform="rotate(12 30 30)" />
-        </svg>
-      </div>
-
       <nav class="nav" aria-label="Main navigation">
         <a href="#" class="nav-item active" id="nav-home" data-page="home">
           <svg viewBox="0 0 24 24" class="nav-icon home-icon"><path d="M3 11 12 3l9 8" fill="none" stroke="#e07a5f" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M5 10v10h5v-6h4v6h5V10" fill="#f6c7a8" stroke="#e07a5f" stroke-width="2" stroke-linejoin="round"/></svg>
@@ -460,10 +428,6 @@
         <a href="#" class="nav-item" id="nav-homeworks" data-page="homeworks">
           <svg viewBox="0 0 24 24" class="nav-icon" fill="none" stroke="#333" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M16 3l5 5-11 11H5v-5z"/><path d="M13 6l5 5"/><path d="M3 21h18"/></svg>
           <span>Homeworks</span>
-        </a>
-        <a href="#" class="nav-item" id="nav-schedule" data-page="schedule">
-          <svg viewBox="0 0 24 24" class="nav-icon" fill="none" stroke="#333" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/><path d="M7 14h2M11 14h2M15 14h2M7 17h2M11 17h2"/></svg>
-          <span>Schedule</span>
         </a>
         <a href="#" class="nav-item" id="nav-chat" data-page="chat">
           <span class="nav-icon-wrap" style="position: relative; display: inline-flex;">
@@ -506,17 +470,24 @@
           <i class="fi fi-rr-arrow-small-left"></i>
           <span>Home</span>
         </button>
-        <!-- Profile Avatar Button on Left (Visible on Home) -->
-        <button type="button" class="mobile-top-avatar-btn" id="mobile-top-avatar-btn" aria-label="My Profile" title="My Profile">
-          <img src="assets/avatar.jpg" alt="Profile" id="mobile-top-avatar" decoding="async" />
-        </button>
       </div>
       <div class="mobile-bar-brand" id="mobile-bar-brand" title="Quill-Q Home" style="cursor: pointer;">
         <span id="mobile-bar-title" style="font-family: 'Patrick Hand', cursive; font-size: 26px; font-weight: 700; color: #1a1816; transition: all 0.2s ease;">Quill-Q</span>
       </div>
       <div class="mobile-bar-right">
-        <button type="button" class="mobile-search-toggle-btn" id="mobile-search-toggle-btn" aria-label="Toggle search">
-          <i class="fi fi-rr-search"></i>
+        <button type="button" class="mobile-search-toggle-btn" id="mobile-search-toggle-btn" aria-label="Search (Ctrl+K)" title="Search (Ctrl+K)">
+          <span class="topbar-search-left">
+            <i class="fi fi-rr-search"></i>
+            <span class="topbar-search-label">Search subjects, docs, homework...</span>
+          </span>
+          <span class="topbar-search-kbd">Ctrl K</span>
+        </button>
+        <button type="button" class="topbar-theme-btn" id="btn-global-theme-toggle" aria-label="Toggle dark mode" title="Toggle dark mode">
+          <i class="fi fi-rr-moon" id="global-theme-icon"></i>
+        </button>
+        <!-- Profile Avatar Button on Right (Always Visible) -->
+        <button type="button" class="mobile-top-avatar-btn" id="mobile-top-avatar-btn" aria-label="My Profile" title="My Profile">
+          <img src="assets/avatar.jpg" alt="Profile" id="mobile-top-avatar" decoding="async" />
         </button>
       </div>
     </header>
@@ -529,32 +500,32 @@
       <section class="col-left">
         <!-- HOME VIEW -->
         <div class="view-panel" id="view-home">
-          <header class="greeting">
-            <img src="assets/avatar.jpg" alt="Profile picture" class="avatar" id="home-greeting-avatar" referrerpolicy="no-referrer" decoding="async" onerror="this.src='assets/avatar.jpg'" />
-            <div class="greeting-user-meta">
-              <h2>Hello,<br /><strong id="home-greeting-name">Student</strong></h2>
-              <div class="user-role-chip" id="home-user-role-chip">
-                <span class="user-role-icon" id="home-user-role-icon"><i class="fi fi-ss-student"></i></span>
-                <span class="user-role-text" id="home-user-role-text">Student</span>
-                <span class="user-role-dot" id="home-user-role-dot">•</span>
-                <span class="user-role-academic" id="home-user-academic">English Business Grp 1</span>
-              </div>
+          <!-- Minimalist Inline Class & Group Switcher (Teachers & Admins) -->
+          <div class="home-schedule-preview-header" id="home-schedule-preview-header" style="display: none;">
+            <div class="compact-switcher-bar">
+              <i class="fi fi-rr-eye compact-switcher-icon" aria-hidden="true"></i>
+              <select id="home-schedule-class-select" class="compact-class-select" aria-label="Select class">
+                <!-- Populated dynamically -->
+              </select>
+              <span class="compact-switcher-divider" aria-hidden="true"></span>
+              <select id="home-schedule-group-select" class="compact-class-select compact-group-select" aria-label="Select group">
+                <option value="grp1">Group 1</option>
+                <option value="grp2">Group 2</option>
+              </select>
             </div>
-          </header>
+          </div>
 
-          <!-- Real-Time Alerts & Notification Banner Grid -->
+          <!-- Minimalist Inline Notification Banner -->
           <section class="home-notif-section" id="home-notif-section" aria-label="Notification Center">
             <div class="home-notif-grid">
-              <!-- Card 1: Enable / Manage Notifications -->
               <div class="card home-notif-card notif-main-card">
-                <div class="notif-tape-strip" aria-hidden="true"></div>
                 <div class="notif-card-header">
-                  <div class="notif-badge-icon">
+                  <div class="notif-badge-icon" aria-hidden="true">
                     <i class="fi fi-rr-bell-ring"></i>
                   </div>
                   <div class="notif-card-text">
-                    <h3 class="notif-card-title">Live Homework & Reminder Alerts</h3>
-                    <p class="notif-card-subtitle">Get instant alerts the moment a classmate or teacher posts new homework or study notes.</p>
+                    <h3 class="notif-card-title">Live Alerts</h3>
+                    <p class="notif-card-subtitle">Get notified when new homework or study notes are posted.</p>
                   </div>
                 </div>
                 <div class="notif-card-action-row">
@@ -564,103 +535,58 @@
                   </button>
                 </div>
               </div>
-
-              <!-- Card 2: Quick Status / iOS PWA Guide Tip -->
-              <div class="card home-notif-card notif-ios-card" id="card-ios-helper">
-                <div class="notif-card-header">
-                  <div class="notif-badge-icon notif-icon-alt">
-                    <i class="fi fi-rr-mobile"></i>
-                  </div>
-                  <div class="notif-card-text">
-                    <h3 class="notif-card-title">iPhone & iPad Setup</h3>
-                    <p class="notif-card-subtitle">Apple requires adding Quill-Q to your Home Screen to unlock push notifications.</p>
-                  </div>
-                </div>
-                <div class="notif-card-action-row">
-                  <button type="button" class="btn-ios-guide" id="btn-open-ios-guide">
-                    <span>How to set up on iOS</span>
-                    <i class="fi fi-rr-arrow-small-right"></i>
-                  </button>
-                </div>
-              </div>
             </div>
           </section>
 
-          <!-- Group Preview Switcher for Teachers & Admins -->
-          <div class="home-schedule-preview-header" id="home-schedule-preview-header" style="display: none;">
-            <div class="home-preview-meta">
-              <span class="home-preview-icon"><i class="fi fi-sr-chalkboard-user"></i></span>
-              <div class="home-preview-texts">
-                <span class="home-preview-label">Previewing Class &amp; Group</span>
-                <span class="home-preview-badge" id="home-schedule-active-badge">Group 1 (2ANG-AFF 1)</span>
-              </div>
-            </div>
-            <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
-              <select id="home-schedule-class-select" class="modal-form-select" style="padding: 5px 10px; font-size: 12.5px; border-radius: 10px; border: 2px solid #1a1816; background: #fffdf8; box-shadow: 2px 2px 0px #1a1816; cursor: pointer;">
-                <!-- Populated dynamically -->
-              </select>
-              <div class="schedule-group-switcher home-group-switcher" id="home-group-switcher" role="tablist">
-                <button type="button" class="group-tab-btn active" data-group="grp1" id="btn-home-sched-grp1">Group 1</button>
-                <button type="button" class="group-tab-btn" data-group="grp2" id="btn-home-sched-grp2">Group 2</button>
-              </div>
-            </div>
-          </div>
-
-          <section class="quick-glance" aria-label="Today's Status">
-            <article class="card status-card" id="status-card">
-              <span class="status-card-tag" id="status-card-tag">STATUS</span>
-              <div class="status-now">
-                <h4 class="status-label" id="status-now-label">Happening Now</h4>
-                <div class="status-body">
-                  <span class="live-dot" id="live-dot" aria-label="Live"><span></span></span>
-                  <div>
-                    <p class="now-subject" id="now-subject">Writing</p>
-                    <p class="now-meta" id="now-time">10:00 – 11:30</p>
-                    <p class="now-meta now-room" id="now-room-wrap">
-                      <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="#555" stroke-width="2"><path d="M12 22s7-7 7-12a7 7 0 0 0-14 0c0 5 7 12 7 12z"/><circle cx="12" cy="10" r="2.5"/></svg>
-                      <span id="now-room">Salle-15</span>
-                    </p>
-                  </div>
+          <!-- Minimalist Home Workspace Overview -->
+          <section class="home-overview-section" id="home-overview-section" aria-label="Workspace Overview">
+            <div class="home-quick-cards">
+              <button type="button" class="home-quick-card" data-nav-page="subjects">
+                <span class="home-quick-badge view-hidden" id="home-badge-subjects" aria-label="Unread subjects">0</span>
+                <span class="home-quick-icon-clip" aria-hidden="true"><span class="home-quick-icon icon-soft-peach"><i class="fi fi-rr-books"></i></span></span>
+                <div class="home-quick-card-body">
+                  <span class="home-quick-title">Subjects</span>
+                  <span class="home-quick-meta" id="home-stat-subjects">Browse lessons &amp; docs</span>
                 </div>
-                <div class="progress" aria-label="Class progress"><span id="progress-bar"></span></div>
-              </div>
-              <div class="status-divider" aria-hidden="true"><span></span></div>
-              <div class="status-next">
-                <h4 class="status-label" id="status-next-label">Up Next</h4>
-                <div class="status-body">
-                  <div class="next-icon-wrap" aria-label="Next class">
-                    <span class="next-color-circle"></span>
-                    <svg viewBox="0 0 24 24" class="next-quill-svg" fill="none" stroke="#685bb8" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-                      <path d="M20 3 C11 4 6 11 5 18 L3 21" />
-                      <path d="M20 3 C19 11 13 17 5 18" />
-                      <path d="M12 11 L8 14" stroke-width="1.8" />
-                    </svg>
-                  </div>
-                  <div>
-                    <p class="next-subject" id="next-subject">British History</p>
-                    <p class="next-meta" id="next-time">11:30 – 13:00 • Amphi 1</p>
-                  </div>
-                </div>
-              </div>
-
-              <!-- Full-width mobile footer bar on status card for easy tap -->
-              <button type="button" class="status-schedule-expand-bar" id="btn-toggle-today-schedule" aria-expanded="false" aria-controls="home-schedule-section">
-                <span class="sched-expand-bar-left">
-                  <i class="fi fi-rr-calendar-lines-pen"></i>
-                  <span id="sched-expand-title">Today's Schedule</span>
-                </span>
-                <span class="sched-expand-bar-pill">
-                  <span id="sched-expand-action">Expand</span>
-                  <i class="fi fi-rr-angle-small-down" id="sched-expand-chevron"></i>
-                </span>
               </button>
-            </article>
-          </section>
 
-          <section class="schedule home-schedule-section" id="home-schedule-section" aria-label="Today's Schedule">
-            <div class="card schedule-card">
-              <h3 id="schedule-title" class="schedule-inner-title"><i class="fi fi-rr-calendar-clock" style="font-size: 13px; color: #e07a5f;"></i> <span>Today's Schedule</span></h3>
-              <ul class="timeline" id="timeline"></ul>
+              <button type="button" class="home-quick-card" data-nav-page="homeworks">
+                <span class="home-quick-badge view-hidden" id="home-badge-homeworks" aria-label="Pending homeworks">0</span>
+                <span class="home-quick-icon-clip" aria-hidden="true"><span class="home-quick-icon icon-soft-amber"><i class="fi fi-rr-edit"></i></span></span>
+                <div class="home-quick-card-body">
+                  <span class="home-quick-title">Homeworks</span>
+                  <span class="home-quick-meta" id="home-stat-homeworks">All caught up</span>
+                </div>
+              </button>
+
+              <button type="button" class="home-quick-card" data-nav-page="chat">
+                <span class="home-quick-badge view-hidden" id="home-badge-chat" aria-label="Unread chat messages">0</span>
+                <span class="home-quick-icon-clip" aria-hidden="true"><span class="home-quick-icon icon-soft-blue"><i class="fi fi-rr-comment-alt-dots"></i></span></span>
+                <div class="home-quick-card-body">
+                  <span class="home-quick-title">Class Chat</span>
+                  <span class="home-quick-meta" id="home-stat-chat">Group discussion</span>
+                </div>
+              </button>
+
+              <button type="button" class="home-quick-card view-hidden" id="home-quick-card-approvals" data-nav-page="approvals">
+                <span class="home-quick-badge view-hidden" id="home-badge-approvals" aria-label="Pending student approvals">0</span>
+                <span class="home-quick-icon-clip" aria-hidden="true"><span class="home-quick-icon icon-soft-green"><i class="fi fi-rr-user-check"></i></span></span>
+                <div class="home-quick-card-body">
+                  <span class="home-quick-title">My Students</span>
+                  <span class="home-quick-meta" id="home-stat-approvals">Manage class roster</span>
+                </div>
+              </button>
+            </div>
+
+            <!-- Recently Added (Fetched from Server) -->
+            <div class="home-subjects-strip">
+              <div class="home-section-header">
+                <h3 class="home-section-title">Recently Added</h3>
+                <button type="button" class="home-section-link" data-nav-page="subjects">All subjects <i class="fi fi-rr-arrow-small-right"></i></button>
+              </div>
+              <div class="home-recent-grid" id="home-recent-grid">
+                <div class="home-subjects-empty">Loading recently added content...</div>
+              </div>
             </div>
           </section>
 
@@ -695,18 +621,6 @@
                 <div class="mobile-hub-details">
                   <span class="mobile-hub-title">Homeworks</span>
                   <span class="mobile-hub-caption">Tasks &amp; Pin</span>
-                </div>
-                <i class="fi fi-rr-angle-small-right mobile-hub-arrow"></i>
-              </button>
-
-              <!-- Weekly Schedule -->
-              <button type="button" class="mobile-nav-hub-card card-nav-schedule" data-target-page="schedule">
-                <div class="mobile-hub-icon-wrap icon-schedule">
-                  <i class="fi fi-sr-calendar"></i>
-                </div>
-                <div class="mobile-hub-details">
-                  <span class="mobile-hub-title">Timetable</span>
-                  <span class="mobile-hub-caption">Weekly Schedule</span>
                 </div>
                 <i class="fi fi-rr-angle-small-right mobile-hub-arrow"></i>
               </button>
@@ -752,332 +666,6 @@
           </section>
         </div>
 
-        <!-- DEDICATED SCHEDULE VIEW (Matches Reference Photo Exactly) -->
-        <div class="view-panel view-hidden" id="view-schedule">
-          <div class="schedule-view-header">
-            <div class="schedule-title-wrap">
-              <h2 class="schedule-view-title">Schedule</h2>
-              <span class="schedule-group-badge" id="schedule-active-group-badge">Groupe 1 (2ANG-AFF 1)</span>
-            </div>
-            <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
-              <!-- Class switcher for teachers & admins -->
-              <div id="schedule-class-switcher-wrap" style="display: none; align-items: center; gap: 6px;">
-                <label for="schedule-class-select" style="font-size: 13px; font-weight: 700; color: #1a1816; font-family: 'Plus Jakarta Sans', sans-serif;">Class:</label>
-                <select id="schedule-class-select" class="modal-form-select" style="padding: 6px 12px; font-size: 13px; border-radius: 10px; border: 2px solid #1a1816; background: #fffdf8; box-shadow: 2px 2px 0px #1a1816; cursor: pointer;">
-                  <!-- Populated dynamically -->
-                </select>
-              </div>
-              <div class="schedule-group-switcher" id="schedule-group-switcher" role="tablist">
-                <button type="button" class="group-tab-btn active" data-group="grp1" id="btn-sched-grp1">Group 1</button>
-                <button type="button" class="group-tab-btn" data-group="grp2" id="btn-sched-grp2">Group 2</button>
-              </div>
-            </div>
-          </div>
-
-          <!-- Weekly Schedule Section -->
-          <section class="weekly-schedule-sec">
-            <div class="week-cards-row">
-              <!-- Monday (Active by default) -->
-              <div class="week-paper-card active-day" data-day="Mon">
-                <div class="paper-fold-corner"></div>
-                <div class="week-card-inner">
-                  <span class="week-day-title">Mon</span>
-                  <span class="week-class-badge badge-cream">5 Class</span>
-                </div>
-              </div>
-              <!-- Tuesday -->
-              <div class="week-paper-card" data-day="Tue">
-                <div class="paper-fold-corner"></div>
-                <div class="week-card-inner">
-                  <span class="week-day-title">Tue</span>
-                  <span class="week-class-badge badge-green">4 Class</span>
-                </div>
-              </div>
-              <!-- Wednesday -->
-              <div class="week-paper-card" data-day="Wed">
-                <div class="paper-fold-corner"></div>
-                <div class="week-card-inner">
-                  <span class="week-day-title">Wed</span>
-                  <span class="week-class-badge badge-yellow">4 Class</span>
-                </div>
-              </div>
-              <!-- Thursday -->
-              <div class="week-paper-card" data-day="Thu">
-                <div class="paper-fold-corner"></div>
-                <div class="week-card-inner">
-                  <span class="week-day-title">Thu</span>
-                  <span class="week-class-badge badge-blue">4 Class</span>
-                </div>
-              </div>
-              <!-- Friday -->
-              <div class="week-paper-card" data-day="Fri">
-                <div class="paper-fold-corner"></div>
-                <div class="week-card-inner">
-                  <span class="week-day-title">Fri</span>
-                  <span class="week-class-badge badge-yellow">5 Class</span>
-                </div>
-              </div>
-              <!-- Saturday -->
-              <div class="week-paper-card" data-day="Sat">
-                <div class="paper-fold-corner"></div>
-                <div class="week-card-inner">
-                  <span class="week-day-title">Sat</span>
-                  <span class="week-class-badge badge-peach">0 Class</span>
-                </div>
-              </div>
-            </div>
-          </section>
-
-          <!-- Today's Schedule Section (Exact Match) -->
-          <section class="today-schedule-detailed">
-            <h3 class="schedule-subheading" id="detailed-sched-subheading">Today's Schedule (Monday, Oct 19) — <span style="font-weight: 500; font-size: 14.5px; color: #786e63;">Groupe: 2ANG-AFF 1</span></h3>
-
-            <div class="detailed-timeline" id="detailed-timeline">
-              <!-- Item 1: Entrepreneurial Skills (Droit) -->
-              <div class="dtl-row">
-                <div class="dtl-side-connector">
-                  <div class="dtl-node-box">
-                    <svg viewBox="0 0 34 34" class="sched-subject-icon icon-scroll" fill="none">
-                      <rect x="7" y="6" width="20" height="22" rx="2.5" fill="#faf6ed" stroke="#25211e" stroke-width="1.8" />
-                      <line x1="11" y1="11" x2="23" y2="11" stroke="#25211e" stroke-width="1.4" stroke-linecap="round" />
-                      <line x1="11" y1="16" x2="23" y2="16" stroke="#25211e" stroke-width="1.4" stroke-linecap="round" />
-                      <line x1="11" y1="21" x2="18" y2="21" stroke="#25211e" stroke-width="1.4" stroke-linecap="round" />
-                      <circle cx="21" cy="21" r="2.5" fill="#e88971" stroke="#25211e" stroke-width="1.2" />
-                    </svg>
-                  </div>
-                  <svg class="svg-branch-line" viewBox="0 0 20 6" fill="none">
-                    <path d="M 1 2.9 L 5.5 3.1 M 8.5 2.9 L 13.5 3.0 M 16.5 3.1 L 20 2.9" stroke="#4a423a" stroke-width="2" stroke-linecap="round" />
-                  </svg>
-                  <svg class="svg-stem-down" viewBox="0 0 8 46" fill="none">
-                    <path d="M 4 2.5 L 3.9 8.1 M 4.1 13.1 L 3.8 19.3 M 4.2 24.3 L 4.0 30.9 M 3.9 35.9 L 4.1 42.5" stroke="#4a423a" stroke-width="2" stroke-linecap="round" />
-                  </svg>
-                </div>
-                <div class="dtl-card standard-card">
-                  <div class="dtl-main-info">
-                    <span class="dtl-time">08:30 – 10:00</span>
-                    <span class="dtl-dash">—</span>
-                    <span class="dtl-subject">Entrepreneurial Skills (Droit)</span>
-                    <span class="dtl-bullet">•</span>
-                    <span class="dtl-room">Salle-14</span>
-                  </div>
-                  <div class="dtl-prof-info">
-                    <svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="#2b2623" stroke-width="1.6" stroke-linecap="round">
-                      <circle cx="10" cy="6" r="3.2" fill="#ffd8c2" stroke="#2b2623"/>
-                      <path d="M4 17c0-3.3 2.7-6 6-6s6 2.7 6 6" />
-                    </svg>
-                    <span class="dtl-prof-name" dir="rtl">شنيس علي صلاح</span>
-                  </div>
-                </div>
-              </div>
-
-              <!-- Item 2: Writing (ACTIVE NOW) -->
-              <div class="dtl-row dtl-row-active">
-                <div class="dtl-side-connector">
-                  <div class="dtl-node-box pulse-node-box">
-                    <span class="pulse-aura"></span>
-                    <span class="pulse-center"></span>
-                  </div>
-                  <svg class="svg-branch-line" viewBox="0 0 20 6" fill="none">
-                    <path d="M 1 2.9 L 5.2 3.1 M 8.2 2.8 L 13.2 3.0 M 16.2 3.1 L 20 2.9" stroke="#4a423a" stroke-width="2" stroke-linecap="round" />
-                  </svg>
-                  <svg class="svg-stem-down" viewBox="0 0 8 46" fill="none">
-                    <path d="M 4 2.5 L 4.1 8.2 M 3.9 13.2 L 4.2 19.2 M 4.0 24.2 L 3.8 30.8 M 4.1 35.8 L 3.9 42.5" stroke="#4a423a" stroke-width="2" stroke-linecap="round" />
-                  </svg>
-                </div>
-                <div class="dtl-card active-card">
-                  <svg class="doodle-sound-left" viewBox="0 0 24 24" fill="none">
-                    <path d="M5 21 C 2 13, 8 5, 20 2" stroke="#df8e66" stroke-width="2.2" stroke-linecap="round" />
-                    <path d="M12 23 C 9 17, 13 10, 22 7" stroke="#df8e66" stroke-width="2.2" stroke-linecap="round" />
-                  </svg>
-                  <svg class="doodle-sound-right" viewBox="0 0 24 24" fill="none">
-                    <path d="M19 21 C 22 13, 16 5, 4 2" stroke="#df8e66" stroke-width="2.2" stroke-linecap="round" />
-                    <path d="M12 23 C 15 17, 11 10, 2 7" stroke="#df8e66" stroke-width="2.2" stroke-linecap="round" />
-                  </svg>
-
-                  <div class="dtl-active-inner">
-                    <div class="dtl-active-top">
-                      <div class="dtl-main-info">
-                        <span class="dtl-subject">Writing</span>
-                      </div>
-                    </div>
-                    <div class="dtl-active-meta-row">
-                      <span class="active-now-tag">Active Now</span>
-                      <span class="active-meta-room">Salle-15</span>
-                      <span class="meta-pipe">|</span>
-                      <span class="active-timespan">10:00 – 11:30</span>
-                    </div>
-                  </div>
-                  <div class="dtl-active-right-art">
-                    <svg viewBox="0 0 54 40" class="sched-open-book-svg" fill="none">
-                      <path d="M27 34 C19 32 9 32 2 34 L2 10 C9 8 19 8 27 10 C35 8 45 8 52 10 L52 34 C45 32 35 32 27 34 Z" fill="#9cb7cb" stroke="#25211e" stroke-width="1.8" stroke-linejoin="round"/>
-                      <path d="M27 31 C19 29 10 29 4 31 L4 8 C10 6 19 6 27 8 Z" fill="#ffffff" stroke="#25211e" stroke-width="1.6" stroke-linejoin="round"/>
-                      <path d="M27 31 C35 29 44 29 50 31 L50 8 C44 6 35 6 27 8 Z" fill="#ffffff" stroke="#25211e" stroke-width="1.6" stroke-linejoin="round"/>
-                      <line x1="27" y1="8" x2="27" y2="31" stroke="#25211e" stroke-width="1.8" stroke-linecap="round"/>
-                      <rect x="8" y="11" width="7" height="6" rx="1" fill="#e8cfbf" stroke="#25211e" stroke-width="1" />
-                      <line x1="18" y1="13" x2="23" y2="13" stroke="#25211e" stroke-width="1.2" stroke-linecap="round"/>
-                      <line x1="8" y1="21" x2="23" y2="21" stroke="#25211e" stroke-width="1.2" stroke-linecap="round"/>
-                      <line x1="8" y1="25" x2="20" y2="25" stroke="#25211e" stroke-width="1.2" stroke-linecap="round"/>
-                      <line x1="31" y1="13" x2="46" y2="13" stroke="#25211e" stroke-width="1.2" stroke-linecap="round"/>
-                      <line x1="31" y1="17" x2="46" y2="17" stroke="#25211e" stroke-width="1.2" stroke-linecap="round"/>
-                      <line x1="31" y1="21" x2="46" y2="21" stroke="#25211e" stroke-width="1.2" stroke-linecap="round"/>
-                      <line x1="31" y1="25" x2="43" y2="25" stroke="#25211e" stroke-width="1.2" stroke-linecap="round"/>
-                    </svg>
-                    <span class="active-prof-name" dir="rtl">نسرين بن الصادق</span>
-                  </div>
-                </div>
-              </div>
-
-              <!-- Item 3: British History -->
-              <div class="dtl-row">
-                <div class="dtl-side-connector">
-                  <div class="dtl-node-box">
-                    <svg viewBox="0 0 32 36" class="sched-subject-icon icon-reading" fill="none">
-                      <rect x="5" y="3" width="22" height="30" rx="3.5" fill="#e5987d" stroke="#25211e" stroke-width="1.8" />
-                      <line x1="11" y1="3" x2="11" y2="33" stroke="#25211e" stroke-width="1.5" />
-                      <circle cx="8" cy="10" r="1.2" fill="#25211e" />
-                      <circle cx="8" cy="18" r="1.2" fill="#25211e" />
-                      <circle cx="8" cy="26" r="1.2" fill="#25211e" />
-                      <rect x="15" y="12" width="8" height="12" rx="1.5" fill="#faf6ed" stroke="#25211e" stroke-width="1.3" />
-                      <line x1="17" y1="16" x2="21" y2="16" stroke="#25211e" stroke-width="1" />
-                      <line x1="17" y1="19" x2="21" y2="19" stroke="#25211e" stroke-width="1" />
-                    </svg>
-                  </div>
-                  <svg class="svg-branch-line" viewBox="0 0 20 6" fill="none">
-                    <path d="M 1 3.1 L 5.4 2.9 M 8.4 3.0 L 13.4 3.2 M 16.4 2.9 L 20 3.0" stroke="#4a423a" stroke-width="2" stroke-linecap="round" />
-                  </svg>
-                  <svg class="svg-stem-down" viewBox="0 0 8 46" fill="none">
-                    <path d="M 4 2.5 L 3.9 8.1 M 4.1 13.1 L 3.8 19.3 M 4.2 24.3 L 4.0 30.9 M 3.9 35.9 L 4.1 42.5" stroke="#4a423a" stroke-width="2" stroke-linecap="round" />
-                  </svg>
-                </div>
-                <div class="dtl-card standard-card">
-                  <div class="dtl-main-info">
-                    <span class="dtl-time">11:30 – 13:00</span>
-                    <span class="dtl-dash">—</span>
-                    <span class="dtl-subject">British History</span>
-                    <span class="dtl-bullet">•</span>
-                    <span class="dtl-room">Amphi 1</span>
-                  </div>
-                  <div class="dtl-prof-info">
-                    <svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="#2b2623" stroke-width="1.6" stroke-linecap="round">
-                      <circle cx="10" cy="6" r="3.2" fill="#ffd8c2" stroke="#2b2623"/>
-                      <path d="M4 17c0-3.3 2.7-6 6-6s6 2.7 6 6" />
-                    </svg>
-                    <span class="dtl-prof-name" dir="rtl">عيادي روضة</span>
-                  </div>
-                </div>
-              </div>
-
-              <!-- Break Cutout: 30 min break -->
-              <div class="dtl-row dtl-row-break">
-                <div class="dtl-side-connector dtl-break-connector">
-                  <div class="dtl-node-box dtl-break-node">
-                    <svg viewBox="0 0 34 34" class="sched-subject-icon icon-break" fill="none">
-                      <rect x="7" y="10" width="16" height="15" rx="3.5" fill="#ece6db" stroke="#25211e" stroke-width="1.7" />
-                      <path d="M23 13h2.5a3 3 0 0 1 0 6H23" stroke="#25211e" stroke-width="1.7" stroke-linecap="round" />
-                      <path d="M10 5.5c0 1.2 1 1.8 1 2.8M15 5.5c0 1.2 1 1.8 1 2.8M20 5.5c0 1.2 1 1.8 1 2.8" stroke="#8a7c6d" stroke-width="1.3" stroke-linecap="round" />
-                      <line x1="5" y1="27" x2="25" y2="27" stroke="#25211e" stroke-width="1.7" stroke-linecap="round" />
-                    </svg>
-                  </div>
-                  <svg class="svg-branch-line" viewBox="0 0 20 6" fill="none">
-                    <path d="M 1 2.9 L 5.5 3.1 M 8.5 2.9 L 13.5 3.0 M 16.5 3.1 L 20 2.9" stroke="#786f63" stroke-width="1.8" stroke-linecap="round" />
-                  </svg>
-                  <svg class="svg-stem-down" viewBox="0 0 8 46" fill="none">
-                    <path d="M 4 2.5 L 3.9 8.1 M 4.1 13.1 L 3.8 19.3 M 4.2 24.3 L 4.0 30.9 M 3.9 35.9 L 4.1 42.5" stroke="#786f63" stroke-width="1.8" stroke-linecap="round" />
-                  </svg>
-                </div>
-                <div class="dtl-card dtl-break-card">
-                  <div class="dtl-break-info">
-                    <span class="break-pill-tag">☕ 30 min break</span>
-                    <span class="dtl-dash">—</span>
-                    <span class="dtl-time break-time">01:00 PM – 01:30 PM</span>
-                    <span class="dtl-bullet">•</span>
-                    <span class="break-status-note">Recess / Free Time</span>
-                  </div>
-                  <div class="dtl-break-badge-wrap">
-                    <span class="break-cutout-tag">Empty Slot</span>
-                  </div>
-                </div>
-              </div>
-
-              <!-- Item 4: Financial English 1 -->
-              <div class="dtl-row">
-                <div class="dtl-side-connector">
-                  <div class="dtl-node-box">
-                    <svg viewBox="0 0 34 34" class="sched-subject-icon icon-math" fill="none">
-                      <path d="M4 22 A 13 13 0 0 1 30 22 Z" fill="#faf6ed" stroke="#25211e" stroke-width="1.8" stroke-linejoin="round" />
-                      <path d="M11 22 A 6 6 0 0 1 23 22 Z" fill="#ffffff" stroke="#25211e" stroke-width="1.4" />
-                      <line x1="17" y1="9" x2="17" y2="12.5" stroke="#25211e" stroke-width="1.3" />
-                      <line x1="9.5" y1="14" x2="11.8" y2="16" stroke="#25211e" stroke-width="1.2" />
-                      <line x1="24.5" y1="14" x2="22.2" y2="16" stroke="#25211e" stroke-width="1.2" />
-                      <line x1="6.5" y1="19" x2="9" y2="19.5" stroke="#25211e" stroke-width="1.1" />
-                      <line x1="27.5" y1="19" x2="25" y2="19.5" stroke="#25211e" stroke-width="1.1" />
-                    </svg>
-                  </div>
-                  <svg class="svg-branch-line" viewBox="0 0 20 6" fill="none">
-                    <path d="M 1 2.9 L 5.5 3.1 M 8.5 2.9 L 13.5 3.0 M 16.5 3.1 L 20 2.9" stroke="#4a423a" stroke-width="2" stroke-linecap="round" />
-                  </svg>
-                  <svg class="svg-stem-down" viewBox="0 0 8 46" fill="none">
-                    <path d="M 4 2.5 L 3.9 8.1 M 4.1 13.1 L 3.8 19.3 M 4.2 24.3 L 4.0 30.9 M 3.9 35.9 L 4.1 42.5" stroke="#4a423a" stroke-width="2" stroke-linecap="round" />
-                  </svg>
-                </div>
-                <div class="dtl-card standard-card">
-                  <div class="dtl-main-info">
-                    <span class="dtl-time">01:30 PM – 02:30 PM</span>
-                    <span class="dtl-dash">—</span>
-                    <span class="dtl-subject">Financial English 1</span>
-                    <span class="dtl-bullet">•</span>
-                    <span class="dtl-room">Amphi 6</span>
-                  </div>
-                  <div class="dtl-prof-info">
-                    <svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="#2b2623" stroke-width="1.6" stroke-linecap="round">
-                      <circle cx="10" cy="6" r="3.2" fill="#ffd8c2" stroke="#2b2623"/>
-                      <path d="M4 17c0-3.3 2.7-6 6-6s6 2.7 6 6" />
-                    </svg>
-                    <span class="dtl-prof-name" dir="rtl">غربي إيمان</span>
-                  </div>
-                </div>
-              </div>
-
-              <!-- Item 5: Drama / Poetry / Novel -->
-              <div class="dtl-row">
-                <div class="dtl-side-connector">
-                  <div class="dtl-node-box">
-                    <svg viewBox="0 0 32 36" class="sched-subject-icon icon-reading" fill="none">
-                      <rect x="5" y="3" width="22" height="30" rx="3.5" fill="#e5987d" stroke="#25211e" stroke-width="1.8" />
-                      <line x1="11" y1="3" x2="11" y2="33" stroke="#25211e" stroke-width="1.5" />
-                      <circle cx="8" cy="10" r="1.2" fill="#25211e" />
-                      <circle cx="8" cy="18" r="1.2" fill="#25211e" />
-                      <circle cx="8" cy="26" r="1.2" fill="#25211e" />
-                      <rect x="15" y="12" width="8" height="12" rx="1.5" fill="#faf6ed" stroke="#25211e" stroke-width="1.3" />
-                      <line x1="17" y1="16" x2="21" y2="16" stroke="#25211e" stroke-width="1" />
-                      <line x1="17" y1="19" x2="21" y2="19" stroke="#25211e" stroke-width="1" />
-                    </svg>
-                  </div>
-                  <svg class="svg-branch-line" viewBox="0 0 20 6" fill="none">
-                    <path d="M 1 2.9 L 5.5 3.1 M 8.5 2.9 L 13.5 3.0 M 16.5 3.1 L 20 2.9" stroke="#4a423a" stroke-width="2" stroke-linecap="round" />
-                  </svg>
-                </div>
-                <div class="dtl-card standard-card">
-                  <div class="dtl-main-info">
-                    <span class="dtl-time">02:30 PM – 04:00 PM</span>
-                    <span class="dtl-dash">—</span>
-                    <span class="dtl-subject">Drama / Poetry / Novel</span>
-                    <span class="dtl-bullet">•</span>
-                    <span class="dtl-room">lab-3</span>
-                  </div>
-                  <div class="dtl-prof-info">
-                    <svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="#2b2623" stroke-width="1.6" stroke-linecap="round">
-                      <circle cx="10" cy="6" r="3.2" fill="#ffd8c2" stroke="#2b2623"/>
-                      <path d="M4 17c0-3.3 2.7-6 6-6s6 2.7 6 6" />
-                    </svg>
-                    <span class="dtl-prof-name" dir="rtl">بن شهيدة مريم</span>
-                  </div>
-                </div>
-              </div>
-            </div>
-          </section>
-        </div>
-
         <!-- DEDICATED SUBJECTS VIEW (Matches Reference Photo Exactly) -->
         <div class="view-panel view-hidden" id="view-subjects">
           <div class="subjects-view-header" style="display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px;">
@@ -1085,9 +673,9 @@
               <h2 class="subjects-view-title">Subjects</h2>
             </div>
             <!-- Class switcher for teachers & admins -->
-            <div id="subjects-class-switcher-wrap" style="display: none; align-items: center; gap: 8px;">
-              <label for="subjects-class-select" style="font-size: 13px; font-weight: 700; color: #1a1816; font-family: 'Plus Jakarta Sans', sans-serif;">Class:</label>
-              <select id="subjects-class-select" class="modal-form-select" style="padding: 6px 12px; font-size: 13px; border-radius: 10px; border: 2px solid #1a1816; background: #fffdf8; box-shadow: 2px 2px 0px #1a1816; cursor: pointer;">
+            <div id="subjects-class-switcher-wrap" class="compact-switcher-bar" style="display: none;">
+              <i class="fi fi-rr-graduation-cap compact-switcher-icon" aria-hidden="true"></i>
+              <select id="subjects-class-select" class="compact-class-select" aria-label="Select class">
                 <!-- Populated dynamically -->
               </select>
             </div>
@@ -1119,65 +707,68 @@
 
         <!-- DEDICATED PROFILE & ADMIN DASHBOARD VIEW -->
         <div class="view-panel view-hidden" id="view-profile">
-          <div class="profile-view-header" style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 22px; flex-wrap: wrap; gap: 12px;">
+          <div class="profile-view-header">
             <div class="profile-view-title-wrap">
-              <h2 class="subjects-view-title" style="margin: 0; font-family: 'Patrick Hand', cursive; font-size: 32px; color: #1a1816;">My Profile &amp; Account</h2>
-              <p style="margin: 2px 0 0; font-size: 14.5px; color: #72685d;">Manage your personal profile and system administration</p>
+              <h2 class="profile-view-title">My Profile</h2>
+              <p class="profile-view-subtitle">Manage your account details and workspace access</p>
             </div>
-            <div id="profile-header-admin-btn-wrap" class="view-hidden">
-              <a href="admin.html" style="display: inline-flex; align-items: center; gap: 8px; background: #e89838; color: #1a1816; font-family: 'Patrick Hand', cursive; font-size: 19px; font-weight: 700; padding: 8px 18px; border: 2.5px solid #1a1816; border-radius: 14px; box-shadow: 3px 4px 0px #1a1816; text-decoration: none; cursor: pointer;">
-                <i class="fi fi-sr-shield-check"></i>
-                <span>Admin Portal</span>
-                <i class="fi fi-rr-arrow-right"></i>
-              </a>
+            <div class="profile-header-actions">
+              <button type="button" class="profile-logout-btn" id="btn-profile-logout" title="Sign out">
+                <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"></path>
+                  <polyline points="16 17 21 12 16 7"></polyline>
+                  <line x1="21" y1="12" x2="9" y2="12"></line>
+                </svg>
+                <span>Sign Out</span>
+              </button>
             </div>
           </div>
 
-          <!-- Profile Info Bento Card -->
+          <!-- Profile Info Card -->
           <div class="profile-cards-grid">
-            <div class="profile-hero-card" style="background: #fdfaf3; border: 2.5px solid #1a1816; border-radius: 20px; padding: 24px; box-shadow: 4px 6px 0px #1a1816; margin-bottom: 24px; display: flex; align-items: center; gap: 20px; flex-wrap: wrap;">
-              <div style="position: relative;">
-                <img src="assets/avatar.jpg" alt="User avatar" id="profile-page-avatar" decoding="async" style="width: 80px; height: 80px; border-radius: 50%; border: 3px solid #1a1816; object-fit: cover; box-shadow: 2px 3px 0px #1a1816;" />
-                <span id="profile-page-badge" style="position: absolute; bottom: 0; right: 0; background: #e89838; color: #1a1816; width: 28px; height: 28px; border-radius: 50%; border: 2px solid #1a1816; display: flex; align-items: center; justify-content: center; font-size: 14px;">👑</span>
-              </div>
-              <div style="flex: 1; min-width: 200px;">
-                <div style="display: flex; align-items: center; gap: 10px; margin-bottom: 4px;">
-                  <h3 id="profile-page-fullname" style="font-family: 'Patrick Hand', cursive; font-size: 26px; margin: 0; color: #1a1816;">Adam</h3>
-                  <span id="profile-page-role-pill" class="user-role-badge" style="font-size: 11px; padding: 2px 8px; border-radius: 20px; background: #e89838; color: #1a1816; border: 1.5px solid #1a1816; font-weight: 700; text-transform: uppercase;">ADMIN</span>
+            <div class="profile-hero-card">
+              <div class="profile-hero-top">
+                <div class="profile-avatar-wrap">
+                  <img src="assets/avatar.jpg" alt="User avatar" id="profile-page-avatar" decoding="async" />
                 </div>
-                <div id="profile-page-email" style="font-size: 14px; color: #695f54; margin-bottom: 6px;">dotchadam@gmail.com</div>
-                <div style="display: flex; gap: 14px; flex-wrap: wrap; font-size: 13.5px; color: #433d36;">
-                  <div><strong style="color: #1a1816;">Role:</strong> <span id="profile-page-role-text">Administrator</span></div>
-                  <div><strong style="color: #1a1816;">Group / Subject:</strong> <span id="profile-page-academic-text">Super Admin</span></div>
-                  <div><strong style="color: #1a1816;">Status:</strong> <span id="profile-page-status-text" style="color: #166534; font-weight: 700;">Approved</span></div>
+                <div class="profile-identity">
+                  <div class="profile-name-row">
+                    <h3 id="profile-page-fullname">Adam</h3>
+                    <span id="profile-page-role-pill" class="user-role-badge">ADMIN</span>
+                  </div>
+                  <div id="profile-page-email" class="profile-email-text">dotchadam@gmail.com</div>
                 </div>
               </div>
 
-              <!-- Prominent Admin Portal Button directly inside Hero Card -->
-              <div id="profile-admin-btn-wrap" class="view-hidden" style="margin-left: auto;">
-                <a href="admin.html" id="btn-hero-admin-portal" style="display: inline-flex; align-items: center; gap: 9px; background: #e89838; color: #1a1816; font-family: 'Patrick Hand', cursive; font-size: 20px; font-weight: 700; padding: 11px 22px; border: 2.5px solid #1a1816; border-radius: 16px; box-shadow: 3px 4px 0px #1a1816; text-decoration: none; cursor: pointer; transition: transform 0.15s ease, box-shadow 0.15s ease;">
-                  <i class="fi fi-sr-shield-check" style="font-size: 20px;"></i>
-                  <span>Admin Portal</span>
-                  <i class="fi fi-rr-arrow-right" style="font-size: 15px;"></i>
-                </a>
+              <div class="profile-meta-grid">
+                <div class="profile-meta-item">
+                  <span class="profile-meta-label">Role</span>
+                  <span class="profile-meta-value" id="profile-page-role-text">Administrator</span>
+                </div>
+                <div class="profile-meta-item">
+                  <span class="profile-meta-label">Group / Subject</span>
+                  <span class="profile-meta-value" id="profile-page-academic-text">Super Admin</span>
+                </div>
+                <div class="profile-meta-item">
+                  <span class="profile-meta-label">Status</span>
+                  <span class="profile-meta-value profile-status-approved" id="profile-page-status-text">Approved</span>
+                </div>
               </div>
             </div>
 
-            <!-- ADMIN ONLY LINK: Open Dedicated Admin Portal Full Banner -->
-            <div class="admin-portal-cta-card view-hidden" id="profile-admin-cta" style="background: #ffffff; border: 2.5px solid #1a1816; border-radius: 20px; padding: 22px 24px; box-shadow: 4px 6px 0px #1a1816; margin-top: 14px;">
-              <div style="display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 14px;">
-                <div style="display: flex; align-items: center; gap: 14px;">
-                  <span style="font-size: 32px; color: #e89838; display: flex; align-items: center;"><i class="fi fi-sr-shield-check"></i></span>
-                  <div>
-                    <h3 style="font-family: 'Patrick Hand', cursive; font-size: 24px; margin: 0; color: #1a1816;">Administrator Control Center</h3>
-                    <p style="margin: 2px 0 0; font-size: 14px; color: #6d6357;">Manage member registrations, access roles, and edit the live university class timetable in the dedicated portal.</p>
-                  </div>
+            <!-- ADMIN ONLY LINK: Dedicated Admin Portal Card -->
+            <div class="admin-portal-cta-card view-hidden" id="profile-admin-cta">
+              <div class="admin-portal-cta-left">
+                <span class="admin-portal-icon" aria-hidden="true"><i class="fi fi-sr-shield-check"></i></span>
+                <div class="admin-portal-copy">
+                  <h3>Administrator Control Center</h3>
+                  <p>Manage member registrations, access roles, classes, and subjects.</p>
                 </div>
-                <a href="admin.html" class="btn-create-account" style="text-decoration: none; display: inline-flex; align-items: center; gap: 8px; padding: 10px 20px; font-size: 15px; background: #e89838;">
-                  <span>Open Admin Portal</span>
-                  <i class="fi fi-rr-arrow-right"></i>
-                </a>
               </div>
+              <a href="admin.html" class="admin-portal-btn" id="btn-hero-admin-portal">
+                <span>Open Admin Portal</span>
+                <i class="fi fi-rr-arrow-small-right"></i>
+              </a>
             </div>
           </div>
           <script>
@@ -1186,12 +777,8 @@
                 var p = JSON.parse(localStorage.getItem('quill_q_profile') || '{}');
                 var isAdm = p.role === 'admin' || (p.email && (p.email.toLowerCase().indexOf('dodchadam') !== -1 || p.email.toLowerCase().indexOf('dotchadam') !== -1));
                 if (isAdm) {
-                  var b = document.getElementById('profile-admin-btn-wrap');
-                  if (b) b.classList.remove('view-hidden');
                   var c = document.getElementById('profile-admin-cta');
                   if (c) c.classList.remove('view-hidden');
-                  var h = document.getElementById('profile-header-admin-btn-wrap');
-                  if (h) h.classList.remove('view-hidden');
                 }
               } catch(e) {}
             })();
@@ -1200,48 +787,52 @@
 
         <!-- TEACHER MY STUDENTS APPROVALS VIEW -->
         <div class="view-panel view-hidden" id="view-approvals">
-          <div class="profile-view-header" style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 22px; flex-wrap: wrap; gap: 12px;">
-            <div class="profile-view-title-wrap">
-              <h2 style="margin: 0; font-family: 'Patrick Hand', cursive; font-size: 32px; color: #1a1816;">My Students &amp; Class Approvals</h2>
-              <p style="margin: 2px 0 0; font-size: 14.5px; color: #72685d;">Review and approve student registrations for the classes you teach</p>
+          <div class="approvals-view-header">
+            <div class="approvals-view-title-wrap">
+              <h2 class="approvals-view-title">My Students</h2>
+              <p class="approvals-view-subtitle">Review and approve student registrations for the classes you teach</p>
             </div>
-            <div style="display: flex; align-items: center; gap: 8px;">
-              <button type="button" class="btn-create-account" id="btn-refresh-teacher-approvals" style="background: #fdfaf3; color: #1a1816; padding: 7px 15px; font-size: 13.5px; box-shadow: 2px 3px 0px #1a1816;">
+            <div class="approvals-header-actions">
+              <div class="compact-switcher-bar approvals-class-dropdown-wrap" id="teacher-approval-class-tabs">
+                <select id="teacher-approval-class-select" class="compact-class-select" aria-label="Filter by class">
+                  <option value="all">All Classes</option>
+                </select>
+                <span class="compact-switcher-divider" aria-hidden="true"></span>
+                <select id="teacher-approval-group-select" class="compact-class-select compact-group-select" aria-label="Filter by group">
+                  <option value="all">All Groups</option>
+                </select>
+              </div>
+              <button type="button" class="approvals-refresh-btn" id="btn-refresh-teacher-approvals">
                 <i class="fi fi-rr-refresh"></i>
-                <span>Refresh List</span>
+                <span>Refresh</span>
               </button>
             </div>
           </div>
 
-          <!-- Class Filter Tabs -->
-          <div class="schedule-day-tabs" id="teacher-approval-class-tabs" style="display: flex; gap: 8px; margin-bottom: 18px; flex-wrap: wrap;">
-            <!-- Rendered dynamically by ProfileManager / app.js -->
-          </div>
-
           <!-- Pending Students Section -->
-          <div style="background: #fffdf8; border: 2.5px solid #1a1816; border-radius: 20px; padding: 22px; box-shadow: 4px 6px 0px #1a1816; margin-bottom: 24px;">
-            <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 16px; border-bottom: 2px dashed #ded6c5; padding-bottom: 12px;">
-              <div style="display: flex; align-items: center; gap: 10px;">
-                <span style="font-size: 20px;">⏳</span>
-                <h3 style="margin: 0; font-family: 'Patrick Hand', cursive; font-size: 24px; color: #1a1816;">Pending Students (<span id="teacher-pending-count">0</span>)</h3>
+          <div class="approvals-section-card">
+            <div class="approvals-section-head">
+              <div class="approvals-section-title-wrap">
+                <span class="approvals-section-icon icon-amber" aria-hidden="true"><i class="fi fi-rr-hourglass-end"></i></span>
+                <h3 class="approvals-section-title">Pending Students (<span id="teacher-pending-count">0</span>)</h3>
               </div>
-              <span style="font-size: 12px; font-weight: 700; color: #b45309; background: #fef3c7; border: 1.5px solid #1a1816; border-radius: 20px; padding: 3px 10px;">Awaiting Review</span>
+              <span class="approvals-status-pill pill-amber">Awaiting Review</span>
             </div>
-            <div id="teacher-pending-students-list" style="display: flex; flex-direction: column; gap: 12px;">
+            <div id="teacher-pending-students-list" class="approvals-students-grid">
               <!-- Rendered dynamically -->
             </div>
           </div>
 
           <!-- Enrolled / Approved Students Section -->
-          <div style="background: #fdfaf3; border: 2.5px solid #1a1816; border-radius: 20px; padding: 22px; box-shadow: 4px 6px 0px #1a1816;">
-            <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 16px; border-bottom: 2px dashed #ded6c5; padding-bottom: 12px;">
-              <div style="display: flex; align-items: center; gap: 10px;">
-                <span style="font-size: 20px;">🎓</span>
-                <h3 style="margin: 0; font-family: 'Patrick Hand', cursive; font-size: 24px; color: #1a1816;">Enrolled Students (<span id="teacher-enrolled-count">0</span>)</h3>
+          <div class="approvals-section-card">
+            <div class="approvals-section-head">
+              <div class="approvals-section-title-wrap">
+                <span class="approvals-section-icon icon-green" aria-hidden="true"><i class="fi fi-rr-graduation-cap"></i></span>
+                <h3 class="approvals-section-title">Enrolled Students (<span id="teacher-enrolled-count">0</span>)</h3>
               </div>
-              <span style="font-size: 12px; font-weight: 700; color: #15803d; background: #dcfce7; border: 1.5px solid #1a1816; border-radius: 20px; padding: 3px 10px;">Active Roster</span>
+              <span class="approvals-status-pill pill-green">Active Roster</span>
             </div>
-            <div id="teacher-enrolled-students-list" style="display: flex; flex-direction: column; gap: 12px;">
+            <div id="teacher-enrolled-students-list" class="approvals-students-grid">
               <!-- Rendered dynamically -->
             </div>
           </div>
@@ -1325,19 +916,15 @@
           </div>
         </div>
 
-        <!-- 1. Home & Schedule view: Paper Note Pin for Homework & Reminders -->
+        <!-- 1. Home view: Minimalist Homework & Reminders Panel -->
         <section class="homework sticky sticky-home-view" id="sticky-homework-note" aria-labelledby="hw-title">
-          <picture>
-            <source srcset="assets/paper_note_pin_tall.webp" type="image/webp" />
-            <img src="assets/paper_note_pin_tall.webp" alt="Paper note background" class="paper-bg-img" aria-hidden="true" loading="lazy" decoding="async" />
-          </picture>
-          
           <div class="sticky-inner">
             <div class="sticky-header">
-              <h3 id="hw-title" class="sticky-title">Homework &amp; Reminders</h3>
-              <svg class="hand-underline" viewBox="0 0 220 10" fill="none" preserveAspectRatio="none" aria-hidden="true">
-                <path d="M 2 5 Q 40 7.5, 80 4 T 150 6 T 218 5" stroke="#222" stroke-width="1.8" stroke-linecap="round"/>
-              </svg>
+              <div class="sticky-header-title-wrap">
+                <span class="sticky-header-dot" aria-hidden="true"></span>
+                <h3 id="hw-title" class="sticky-title">Homework &amp; Reminders</h3>
+              </div>
+              <i class="fi fi-rr-arrow-small-right sticky-header-arrow" aria-hidden="true"></i>
             </div>
             <ul class="hw-card" id="hw-list">
               <!-- Dynamically populated from Firestore & user state -->
@@ -1345,66 +932,28 @@
           </div>
         </section>
 
-        <!-- 2. Subjects view only: notes.png Paperclip Note (Quick Notes with Expiration Date) -->
-        <section class="subjects-side-wrap view-hidden" id="subjects-side-wrap">
-          <div class="sticky-paperclip-card" id="sticky-paperclip-card">
-            <button type="button" class="mobile-notes-close-btn" id="mobile-notes-close-btn" aria-label="Close quick notes">&times;</button>
-            <!-- Authentic clean unlined paper background so note lines flow dynamically -->
-            <picture>
-              <source srcset="assets/notes_clean.webp" type="image/webp" />
-              <img src="assets/notes_clean.webp" alt="Clipped note paper" class="paperclip-bg-img" aria-hidden="true" loading="lazy" decoding="async" />
-            </picture>
-            <div class="paperclip-inner">
-              <div class="paperclip-header-row">
-                <h3 class="paperclip-title">Quick Notes</h3>
-                <button type="button" class="btn-paperclip-add-note" id="btn-add-quick-note" title="Add a quick note with expiration date">
-                  <i class="fi fi-rr-plus"></i>
-                  <span>Add Note</span>
-                </button>
-              </div>
-
-              <!-- Real-time scrollable notes list -->
-              <div class="paperclip-notes-list" id="paperclip-notes-list">
-                <div class="paperclip-empty-msg">No quick notes yet. Click "+ Add Note" to post one!</div>
-              </div>
-            </div>
-          </div>
-        </section>
-
-        <!-- Mobile Floating Edge Half-Circle Trigger (Right Side of Viewport) -->
-        <button type="button" class="mobile-quick-notes-edge-btn" id="mobile-quick-notes-trigger" aria-label="Open Quick Notes" title="Quick Notes">
-          <div class="edge-btn-icon-wrap" id="mobile-notes-trigger-content">
-            <i class="fi fi-rr-plus" id="mobile-notes-icon-empty"></i>
-            <i class="fi fi-rr-document" id="mobile-notes-icon-note" style="display:none;"></i>
-            <span class="mobile-notes-badge" id="mobile-notes-badge" style="display:none;"></span>
-          </div>
-        </button>
-        <div class="mobile-notes-backdrop" id="mobile-notes-backdrop"></div>
-
-        <!-- 3. Homeworks view only: notes.png Paperclip Note with Quick Actions -->
+        <!-- 3. Homeworks view only: Minimalist Quick Actions Panel -->
         <section class="homeworks-side-wrap view-hidden" id="homeworks-side-wrap">
-          <div class="sticky-paperclip-card">
-            <!-- Authentic clean unlined paper background for Quick Actions -->
-            <picture>
-              <source srcset="assets/notes_clean.webp" type="image/webp" />
-              <img src="assets/notes_clean.webp" alt="Clipped note paper" class="paperclip-bg-img" aria-hidden="true" loading="lazy" decoding="async" />
-            </picture>
-            <div class="paperclip-inner homeworks-note-inner">
-              <h3 class="homeworks-note-title">Quick Actions</h3>
-              <div class="quick-actions-buttons">
-                <button type="button" class="quick-action-btn" id="btn-quick-add-hw">
-                  <span class="qa-btn-icon">
-                    <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="#1a1816" stroke-width="2.5" stroke-linecap="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
-                  </span>
-                  <span>Add Homework</span>
-                </button>
-                <button type="button" class="quick-action-btn" id="btn-quick-add-rem">
-                  <span class="qa-btn-icon">
-                    <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="#1a1816" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><polyline points="12 6 12 12 16 14"/></svg>
-                  </span>
-                  <span>Add Reminder</span>
-                </button>
-              </div>
+          <div class="hw-side-card">
+            <div class="hw-side-header">
+              <span class="sticky-header-dot" aria-hidden="true"></span>
+              <h3 class="hw-side-title">Quick Actions</h3>
+            </div>
+            <div class="quick-actions-buttons">
+              <button type="button" class="quick-action-btn qa-btn-primary" id="btn-quick-add-hw">
+                <span class="qa-btn-icon">
+                  <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+                </span>
+                <span class="qa-btn-text">Add Homework</span>
+                <i class="fi fi-rr-arrow-small-right qa-btn-arrow" aria-hidden="true"></i>
+              </button>
+              <button type="button" class="quick-action-btn qa-btn-secondary" id="btn-quick-add-rem">
+                <span class="qa-btn-icon">
+                  <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15.5 14"/></svg>
+                </span>
+                <span class="qa-btn-text">Add Reminder</span>
+                <i class="fi fi-rr-arrow-small-right qa-btn-arrow" aria-hidden="true"></i>
+              </button>
             </div>
           </div>
         </section>
@@ -1600,7 +1149,7 @@
           type="search" 
           id="omni-search-input" 
           class="omni-search-input" 
-          placeholder="Search docs, exercises, subjects, homework, schedule..." 
+          placeholder="Search docs, exercises, subjects, homework..." 
           autocomplete="off" 
           spellcheck="false" 
         />
@@ -1608,7 +1157,7 @@
           <i class="fi fi-rr-cross-small"></i>
         </button>
         <button type="button" class="omni-search-close-btn" id="omni-search-close-btn" aria-label="Close search">
-          <span class="omni-key-pill">ESC</span>
+          <i class="fi fi-rr-cross-small"></i>
         </button>
       </div>
 
@@ -1616,34 +1165,21 @@
       <div class="omni-search-toolbar">
         <div class="omni-search-filters" id="omni-search-filters">
           <button type="button" class="search-filter-pill active" data-type="all">All</button>
-          <button type="button" class="search-filter-pill" data-type="docs"><i class="fi fi-rr-document"></i> Docs</button>
-          <button type="button" class="search-filter-pill" data-type="exercises"><i class="fi fi-rr-edit"></i> Exercises</button>
-          <button type="button" class="search-filter-pill" data-type="subjects"><i class="fi fi-rr-books"></i> Subjects</button>
-          <button type="button" class="search-filter-pill" data-type="homework"><i class="fi fi-rr-list-check"></i> Homework</button>
-          <button type="button" class="search-filter-pill" data-type="schedule"><i class="fi fi-rr-calendar"></i> Schedule</button>
+          <button type="button" class="search-filter-pill" data-type="docs">Docs</button>
+          <button type="button" class="search-filter-pill" data-type="exercises">Exercises</button>
+          <button type="button" class="search-filter-pill" data-type="subjects">Subjects</button>
+          <button type="button" class="search-filter-pill" data-type="homework">Homework</button>
         </div>
         <div class="omni-search-status">
-          <span class="search-results-count" id="omni-search-count">Real-time Search</span>
+          <span class="search-results-count" id="omni-search-count"></span>
           <span class="search-loading-indicator view-hidden" id="omni-search-spinner">
-            <span class="search-spinner-dot"></span> Syncing server docs...
+            <span class="search-spinner-dot"></span> Syncing...
           </span>
         </div>
       </div>
 
       <!-- Results Scroll Container -->
       <div class="omni-search-results-list" id="omni-search-results-list"></div>
-
-      <!-- Footer with Keyboard Hints -->
-      <div class="omni-search-footer">
-        <div class="omni-footer-hints">
-          <span><kbd>↑</kbd><kbd>↓</kbd> Navigate</span>
-          <span><kbd>↵</kbd> Select</span>
-          <span><kbd>ESC</kbd> Close</span>
-        </div>
-        <div class="omni-footer-brand">
-          <span>Quill-Q Omni-Search</span>
-        </div>
-      </div>
     </div>
   </div>
 
@@ -1658,6 +1194,7 @@
 
   <script defer src="academic-config.js?v=64"></script>
   <script defer src="profile-manager.js?v=64"></script>
-  <script defer src="app.min.js?v=76"></script>
+  <script defer src="app.min.js?v=95"></script>
+  <script defer src="winter-snow.js?v=17"></script>
 </body>
 </html>

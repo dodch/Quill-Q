@@ -2442,14 +2442,7 @@
     }
 
     if (count === 0) {
-      const emptyMsg = canManageNotes
-        ? `No notes pinned yet.<br/>Tap "+ Note" to pin one!`
-        : `No notes pinned by teacher.`;
-      listEl.innerHTML = `
-        <div style="font-family: 'Caveat', cursive; font-size: 1.3rem; color: #8e8579; text-align: center; padding: 24px 10px;">
-          ${emptyMsg}
-        </div>
-      `;
+      listEl.innerHTML = "";
       closeMobilePinnedDrawer();
       return;
     }
@@ -2729,6 +2722,7 @@
       if (document.body) {
         document.body.setAttribute("data-doc-theme", theme);
       }
+      document.documentElement.setAttribute("data-doc-theme", theme);
       document.documentElement.style.setProperty("--doc-warmth-sepia", String(warmthSepia));
       document.documentElement.style.setProperty("--doc-warmth-brightness", String(warmthBrightness));
 
