@@ -17625,6 +17625,23 @@ body.editor-page[data-doc-theme="paper"] .a4-rail-add-btn {
   }
 }
 
+/* Breathing room between A4 pages in read-only mode (edit mode already has .a4-page-break-divider) */
+body.editor-page .a4-page-container:not(:last-child):not(:has(.a4-page-break-divider)) {
+  margin-bottom: 28px;
+}
+
+@media (max-width: 768px) {
+  body.editor-page .a4-page-container:not(:last-child):not(:has(.a4-page-break-divider)) {
+    margin-bottom: 20px;
+  }
+}
+
+@media print {
+  body.editor-page .a4-page-container:not(:last-child):not(:has(.a4-page-break-divider)) {
+    margin-bottom: 0 !important;
+  }
+}
+
 /* Minimalist Insert Page Divider (Light, Paper & Dark) */
 body.editor-page .a4-page-break-divider {
   max-width: 880px !important;
