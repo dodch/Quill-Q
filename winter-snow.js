@@ -1030,12 +1030,60 @@
   const BGM_SRC = "assets/winter-bgm.mp3";
   const BGM_MUTE_KEY = "quill_bgm_muted";
   const BGM_TIME_KEY = "quill_bgm_time";
+  const BGM_HINT_KEY = "quill_bgm_hint_shown";
   const BGM_VOLUME = 0.22;
   let bgmAudio = null;
   let bgmBtn = null;
+  let bgmHintEl = null;
+  let bgmHintTimer = null;
   let bgmStyleEl = null;
   let bgmMuted = false;
   let bgmLastSave = 0;
+
+  function dismissBgmHint() {
+    if (bgmHintTimer) {
+      clearTimeout(bgmHintTimer);
+      bgmHintTimer = null;
+    }
+    if (bgmHintEl) {
+      bgmHintEl.classList.remove("is-visible");
+      const el = bgmHintEl;
+      bgmHintEl = null;
+      setTimeout(() => { if (el.parentNode) el.parentNode.removeChild(el); }, 260);
+    }
+  }
+
+  function showBgmHintOnce() {
+    try {
+      if (localStorage.getItem(BGM_HINT_KEY) === "1") return;
+    } catch (e) {}
+    const anchor = document.getElementById("btn-global-prefs-toggle") || bgmBtn;
+    if (!anchor || anchor.offsetParent === null) return;
+
+    try {
+      localStorage.setItem(BGM_HINT_KEY, "1");
+    } catch (e) {}
+
+    dismissBgmHint();
+    const r = anchor.getBoundingClientRect();
+    const hint = document.createElement("div");
+    hint.className = "quill-bgm-hint";
+    hint.setAttribute("role", "status");
+    hint.textContent = "Mute sound from here";
+    const rightOffset = Math.max(10, Math.round(window.innerWidth - r.right - 4));
+    const arrowRight = Math.max(10, Math.round(r.width / 2 - 1));
+    hint.style.top = Math.round(r.bottom + 10) + "px";
+    hint.style.right = rightOffset + "px";
+    hint.style.setProperty("--hint-arrow-right", arrowRight + "px");
+    hint.addEventListener("click", dismissBgmHint);
+    document.body.appendChild(hint);
+    bgmHintEl = hint;
+
+    requestAnimationFrame(() => {
+      if (bgmHintEl) bgmHintEl.classList.add("is-visible");
+    });
+    bgmHintTimer = setTimeout(dismissBgmHint, 5500);
+  }
 
   try {
     if (localStorage.getItem(BGM_MUTE_KEY) === "1") bgmMuted = true;
@@ -1153,7 +1201,189 @@
           background: rgba(255, 255, 255, 0.12);
         }
         @media print {
-          #btn-global-bgm-toggle { display: none !important; }
+          #btn-global-bgm-toggle,
+          .quill-prefs-wrap { display: none !important; }
+        }
+        /* Compact Settings dropdown combining Sound + Dark Mode on all screen sizes */
+        .quill-prefs-wrap {
+          display: inline-flex;
+          position: relative;
+          flex-shrink: 0;
+        }
+        .quill-has-prefs #btn-global-bgm-toggle,
+        .quill-has-prefs #btn-global-theme-toggle {
+          display: none !important;
+        }
+        #btn-global-prefs-toggle {
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          padding: 0;
+          line-height: 1;
+          cursor: pointer;
+        }
+        #btn-global-prefs-toggle i {
+          width: 16px;
+          height: 16px;
+          font-size: 15px;
+          line-height: 1;
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          transform: translateY(0.5px);
+        }
+        #btn-global-prefs-toggle i::before {
+          display: block;
+          line-height: 1;
+        }
+        .quill-prefs-menu {
+          position: absolute;
+          top: calc(100% + 10px);
+          right: 0;
+          min-width: 196px;
+          padding: 6px;
+          border-radius: 14px;
+          background: #fdfcf8;
+          border: 1px solid #e2dcd0;
+          box-shadow: 0 14px 34px rgba(24, 20, 14, 0.16), 0 2px 8px rgba(24, 20, 14, 0.06);
+          display: flex;
+          flex-direction: column;
+          gap: 2px;
+          z-index: 1200;
+          opacity: 0;
+          transform: translateY(-6px) scale(0.96);
+          transform-origin: top right;
+          pointer-events: none;
+          transition: opacity 0.16s ease, transform 0.18s cubic-bezier(0.22, 1, 0.36, 1);
+        }
+        .quill-prefs-wrap.is-open .quill-prefs-menu {
+          opacity: 1;
+          transform: translateY(0) scale(1);
+          pointer-events: auto;
+        }
+        .quill-prefs-item {
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          gap: 12px;
+          width: 100%;
+          min-height: 36px;
+          padding: 8px 12px;
+          border: none;
+          border-radius: 10px;
+          background: transparent;
+          color: #1f1d1a;
+          font-family: "Inter", system-ui, sans-serif;
+          font-size: 13px;
+          font-weight: 600;
+          line-height: 1;
+          cursor: pointer;
+          transition: background-color 0.14s ease;
+        }
+        .quill-prefs-item:hover {
+          background: rgba(28, 25, 23, 0.06);
+        }
+        .quill-prefs-item-left {
+          display: inline-flex;
+          align-items: center;
+          gap: 10px;
+          line-height: 1;
+        }
+        .quill-prefs-item-left i {
+          width: 16px;
+          height: 16px;
+          font-size: 15px;
+          line-height: 1;
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          flex-shrink: 0;
+        }
+        .quill-prefs-item-left i::before {
+          display: block;
+          line-height: 1;
+        }
+        .quill-prefs-item-left span {
+          display: inline-flex;
+          align-items: center;
+          line-height: 1;
+        }
+        .quill-prefs-state {
+          display: inline-flex;
+          align-items: center;
+          font-size: 12px;
+          font-weight: 600;
+          line-height: 1;
+          color: #7c7366;
+        }
+        .quill-prefs-state.is-on {
+          color: #d96b43;
+        }
+        html[data-doc-theme="dark"] .quill-prefs-menu,
+        body[data-doc-theme="dark"] .quill-prefs-menu {
+          background: #22201d;
+          border-color: #36322b;
+          box-shadow: 0 16px 38px rgba(0, 0, 0, 0.5);
+        }
+        html[data-doc-theme="dark"] .quill-prefs-item,
+        body[data-doc-theme="dark"] .quill-prefs-item {
+          color: #f0ece3;
+        }
+        html[data-doc-theme="dark"] .quill-prefs-item:hover,
+        body[data-doc-theme="dark"] .quill-prefs-item:hover {
+          background: rgba(255, 255, 255, 0.06);
+        }
+        html[data-doc-theme="dark"] .quill-prefs-state,
+        body[data-doc-theme="dark"] .quill-prefs-state {
+          color: #9e9689;
+        }
+        html[data-doc-theme="dark"] .quill-prefs-state.is-on,
+        body[data-doc-theme="dark"] .quill-prefs-state.is-on {
+          color: #f0926c;
+        }
+        /* First-time subtle tooltip pointing to Sound / Settings button */
+        .quill-bgm-hint {
+          position: fixed;
+          z-index: 1250;
+          padding: 7px 11px;
+          border-radius: 10px;
+          background: #1f1d1a;
+          color: #f7f4ea;
+          font-family: "Inter", system-ui, sans-serif;
+          font-size: 12px;
+          font-weight: 500;
+          line-height: 1.25;
+          white-space: nowrap;
+          box-shadow: 0 10px 26px rgba(0, 0, 0, 0.24);
+          cursor: pointer;
+          opacity: 0;
+          transform: translateY(-4px);
+          transition: opacity 0.24s ease, transform 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+          pointer-events: auto;
+        }
+        .quill-bgm-hint.is-visible {
+          opacity: 1;
+          transform: translateY(0);
+        }
+        .quill-bgm-hint::before {
+          content: "";
+          position: absolute;
+          top: -5px;
+          right: var(--hint-arrow-right, 14px);
+          width: 10px;
+          height: 10px;
+          background: inherit;
+          transform: rotate(45deg);
+          border-radius: 2px;
+        }
+        html[data-doc-theme="dark"] .quill-bgm-hint,
+        body[data-doc-theme="dark"] .quill-bgm-hint {
+          background: #f5f1e8;
+          color: #1c1a17;
+          box-shadow: 0 12px 28px rgba(0, 0, 0, 0.48);
+        }
+        @media print {
+          .quill-bgm-hint { display: none !important; }
         }
       `;
       document.head.appendChild(bgmStyleEl);
@@ -1186,7 +1416,10 @@
         saveBgmTime();
       }
     });
-    bgmAudio.addEventListener("play", updateBgmButton);
+    bgmAudio.addEventListener("play", () => {
+      updateBgmButton();
+      showBgmHintOnce();
+    });
     bgmAudio.addEventListener("pause", updateBgmButton);
     window.addEventListener("pagehide", saveBgmTime);
     window.addEventListener("beforeunload", saveBgmTime);
@@ -1206,6 +1439,89 @@
     if (themeBtn && themeBtn.parentNode) {
       bgmBtn.className = "topbar-theme-btn";
       themeBtn.parentNode.insertBefore(bgmBtn, themeBtn);
+
+      // Build compact Settings button combining Sound + Dark Mode on <= 540px
+      const prefsWrap = document.createElement("div");
+      prefsWrap.className = "quill-prefs-wrap";
+      prefsWrap.innerHTML = `
+        <button type="button" class="topbar-theme-btn" id="btn-global-prefs-toggle" aria-label="Display & sound settings" title="Settings" aria-expanded="false">
+          <i class="fi fi-rr-settings"></i>
+        </button>
+        <div class="quill-prefs-menu" role="menu" aria-label="Settings">
+          <button type="button" class="quill-prefs-item" id="btn-prefs-sound" role="menuitem">
+            <span class="quill-prefs-item-left"><i class="fi fi-rr-volume" id="prefs-sound-icon"></i><span>Sound</span></span>
+            <span class="quill-prefs-state" id="prefs-sound-state">On</span>
+          </button>
+          <button type="button" class="quill-prefs-item" id="btn-prefs-theme" role="menuitem">
+            <span class="quill-prefs-item-left"><i class="fi fi-rr-moon" id="prefs-theme-icon"></i><span>Dark Mode</span></span>
+            <span class="quill-prefs-state" id="prefs-theme-state">Off</span>
+          </button>
+        </div>
+      `;
+      themeBtn.parentNode.classList.add("quill-has-prefs");
+      themeBtn.parentNode.insertBefore(prefsWrap, themeBtn.nextSibling);
+
+      const prefsBtn = prefsWrap.querySelector("#btn-global-prefs-toggle");
+      const prefsSoundBtn = prefsWrap.querySelector("#btn-prefs-sound");
+      const prefsThemeBtn = prefsWrap.querySelector("#btn-prefs-theme");
+      const prefsSoundIcon = prefsWrap.querySelector("#prefs-sound-icon");
+      const prefsSoundState = prefsWrap.querySelector("#prefs-sound-state");
+      const prefsThemeIcon = prefsWrap.querySelector("#prefs-theme-icon");
+      const prefsThemeState = prefsWrap.querySelector("#prefs-theme-state");
+
+      const syncPrefsState = () => {
+        const dark = isDarkTheme();
+        const soundOn = !bgmMuted;
+        if (prefsSoundIcon) prefsSoundIcon.className = soundOn ? "fi fi-rr-volume" : "fi fi-rr-volume-mute";
+        if (prefsSoundState) {
+          prefsSoundState.textContent = soundOn ? "On" : "Muted";
+          prefsSoundState.classList.toggle("is-on", soundOn);
+        }
+        if (prefsThemeIcon) prefsThemeIcon.className = dark ? "fi fi-rr-sun" : "fi fi-rr-moon";
+        if (prefsThemeState) {
+          prefsThemeState.textContent = dark ? "On" : "Off";
+          prefsThemeState.classList.toggle("is-on", dark);
+        }
+      };
+
+      const closePrefs = () => {
+        prefsWrap.classList.remove("is-open");
+        if (prefsBtn) prefsBtn.setAttribute("aria-expanded", "false");
+      };
+
+      if (prefsBtn) {
+        prefsBtn.addEventListener("click", (e) => {
+          e.stopPropagation();
+          dismissBgmHint();
+          syncPrefsState();
+          const willOpen = !prefsWrap.classList.contains("is-open");
+          prefsWrap.classList.toggle("is-open", willOpen);
+          prefsBtn.setAttribute("aria-expanded", willOpen ? "true" : "false");
+        });
+      }
+      if (prefsSoundBtn) {
+        prefsSoundBtn.addEventListener("click", (e) => {
+          e.stopPropagation();
+          toggleBgm();
+          syncPrefsState();
+        });
+      }
+      if (prefsThemeBtn) {
+        prefsThemeBtn.addEventListener("click", (e) => {
+          e.stopPropagation();
+          themeBtn.click();
+          setTimeout(syncPrefsState, 0);
+        });
+      }
+      document.addEventListener("click", (e) => {
+        if (prefsWrap.classList.contains("is-open") && !prefsWrap.contains(e.target)) {
+          closePrefs();
+        }
+      });
+      document.addEventListener("keydown", (e) => {
+        if (e.key === "Escape") closePrefs();
+      });
+      syncPrefsState();
     } else if (editorRight) {
       bgmBtn.className = "editor-bgm-btn";
       editorRight.insertBefore(bgmBtn, editorRight.firstChild);
