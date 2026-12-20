@@ -1944,12 +1944,22 @@
 
         if (confirmed) {
           try {
-            await db.collection("users").doc(uid).update({
-              status: "revoked",
-              revokedAt: firebase.firestore.FieldValue.serverTimestamp(),
-              revokedBy: currentUser ? currentUser.uid : null
-            });
-            showToast(`Access revoked for ${name}.`, "warning");
+            const targetUser = cachedMembers.find((u) => u.id === uid);
+            const targetEmail = (targetUser && targetUser.email ? targetUser.email : "").toLowerCase().trim();
+            const matchingIds = new Set([uid]);
+            if (targetEmail) {
+              cachedMembers.forEach((u) => {
+                if ((u.email || "").toLowerCase().trim() === targetEmail) matchingIds.add(u.id);
+              });
+            }
+            await Promise.all(Array.from(matchingIds).map((id) =>
+              db.collection("users").doc(id).update({
+                status: "revoked",
+                revokedAt: firebase.firestore.FieldValue.serverTimestamp(),
+                revokedBy: currentUser ? currentUser.uid : null
+              })
+            ));
+            showToast(`Access revoked for ${name}${matchingIds.size > 1 ? ` (${matchingIds.size} records)` : ""}.`, "warning");
           } catch (e) {
             showToast("Revoke failed: " + e.message, "error");
           }
