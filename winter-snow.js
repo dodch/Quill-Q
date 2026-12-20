@@ -511,13 +511,24 @@
     holidayDecorEl.style.display = show ? "block" : "none";
   }
 
+  const MOCHI_VIS_KEY = "quill_mochi_visible";
+  let mochiVisible = true;
+  try { mochiVisible = localStorage.getItem(MOCHI_VIS_KEY) !== "0"; } catch (e) {}
+
+  function isOnHomeView() {
+    const viewHome = document.getElementById("view-home");
+    if (!viewHome) return false;
+    return !viewHome.classList.contains("view-hidden");
+  }
+
   function updateCatVisibility() {
     if (!catRootEl) return;
     const onEditor = Boolean(document.body && document.body.classList.contains("editor-page"));
     const onSubject = Boolean(document.body && document.body.classList.contains("subject-hub-page"));
     const onAdmin = Boolean(document.body && document.body.classList.contains("admin-page-body"));
-    const show = isEnabled && kittenDocReady && Boolean(kittenUid) && !onEditor && !onSubject && !onAdmin && !isHtmlPageViewerOpen();
+    const show = isEnabled && mochiVisible && kittenDocReady && Boolean(kittenUid) && !onEditor && !onSubject && !onAdmin && !isHtmlPageViewerOpen() && isOnHomeView();
     catRootEl.style.display = show ? "block" : "none";
+    if (!show && typeof stopPurr === "function") stopPurr(true);
   }
 
   /* ================= Mochi's Study Treats (kitten study game) ================= */
@@ -848,9 +859,27 @@
       qkEls.miniFill.style.width = pct + "%";
       qkEls.miniFill.className = "qk-mini-fill" + (onEditor && studyStatus === "studying" ? " is-studying" : "");
     }
-    qkEls.barFill.style.width = Math.round(s.fullness) + "%";
-    qkEls.barFill.className = "qk-bar-fill" + (s.fullness < 12 ? " is-starving" : (hungry ? " is-hungry" : ""));
-    qkEls.studyFill.style.width = pct + "%";
+    // Update circular progress rings (r = 25, circumference = 157.08)
+    const RING_C = 157.08;
+    const setRing = (el, p) => {
+      if (!el) return;
+      const clamped = Math.max(0, Math.min(100, p));
+      el.style.strokeDasharray = `${RING_C}`;
+      el.style.strokeDashoffset = `${(RING_C * (1 - clamped / 100)).toFixed(2)}`;
+    };
+    setRing(qkEls.studyFill, pct);
+    setRing(qkEls.barFill, s.fullness);
+    qkEls.barFill.setAttribute("class", "qk-ring-prog qk-full-fill" + (s.fullness < 12 ? " is-starving" : (hungry ? " is-hungry" : "")));
+    const bedPct = Math.min(100, Math.round(((s.bedStudyMs || 0) / BED_GOAL_MS) * 100));
+    const bedMinsRing = Math.floor((s.bedStudyMs || 0) / 60000);
+    if (qkEls.socksWrap) {
+      const showSocksRing = s.fed >= 1 && !s.hasBed;
+      qkEls.socksWrap.style.display = showSocksRing ? "flex" : "none";
+      if (showSocksRing) {
+        setRing(qkEls.socksFill, bedPct);
+        if (qkEls.socksVal) qkEls.socksVal.textContent = `${bedMinsRing}/30m`;
+      }
+    }
     qkEls.bowl.setAttribute("data-level", String(Math.min(3, s.treats)));
     qkEls.bowl.setAttribute("aria-label", `Food bowl, ${s.treats} treats. ${statusLine}.`);
     const dev = isKittenDev();
@@ -896,46 +925,49 @@
     else if (coldStage === 3) qkEls.statusLine.textContent = `${KITTEN_NAME} is freezing asleep! Read 30 min for red socks.`;
     else if (coldStage === 2) qkEls.statusLine.textContent = `${KITTEN_NAME} is very cold and sad. Read 30 min for red socks.`;
     else if (coldStage === 1) qkEls.statusLine.textContent = `${KITTEN_NAME} is cold! Read 30 min for cozy red socks.`;
-    // Update navbar Settings menu Mochi shortcut if present
+    // Update navbar Settings menu Mochi shortcut + mission notification dots
+    const m1Done = s.todayTreats >= 1 || mins >= 10;
+    const m2Done = s.todayTreats >= 2;
+    const m3Done = s.fullness >= 50;
+    const hasColdQuest = s.fed >= 1 && !s.hasBed;
+    const hasMissionAlert = Boolean(kittenDocReady && kittenUid && (coldStage > 0 || hungry || hasColdQuest || !m1Done || !m2Done || !m3Done));
     const prefsMochiState = document.getElementById("prefs-mochi-state");
     if (prefsMochiState) {
       prefsMochiState.textContent = coldStage > 0 ? "Cold" : (hungry ? "Hungry" : `Lv ${bond}`);
       prefsMochiState.classList.toggle("is-on", hungry || coldStage > 0);
     }
-    // Render daily missions inside Mochi modal
+    const prefsBtnEl = document.getElementById("btn-global-prefs-toggle");
+    if (prefsBtnEl) prefsBtnEl.classList.toggle("has-mochi-alert", hasMissionAlert);
+    const prefsMochiDot = document.getElementById("prefs-mochi-dot");
+    if (prefsMochiDot) prefsMochiDot.classList.toggle("is-visible", hasMissionAlert);
+    // Render compact minimalist missions inside Mochi modal
     if (qkEls.missions) {
-      const m1Done = s.todayTreats >= 1 || mins >= 10;
-      const m2Done = s.todayTreats >= 2;
-      const m3Done = s.fullness >= 50;
       const bedMins = Math.floor((s.bedStudyMs || 0) / 60000);
-      const missionRow = (done, title, sub, meta) => `
+      const missionRow = (done, title, meta) => `
         <div class="qk-mission ${done ? "is-done" : ""}">
           <span class="qk-mission-check">${done ? "✓" : ""}</span>
-          <div class="qk-mission-text">
-            <strong>${title}</strong>
-            <span>${sub}</span>
-          </div>
+          <span class="qk-mission-title">${title}</span>
           <span class="qk-mission-meta">${meta}</span>
         </div>
       `;
       const bedMission = (s.fed >= 1 || s.hasBed)
-        ? missionRow(s.hasBed, "Cozy red socks", "Read 30 active min to warm Mochi's paws", s.hasBed ? "Wearing" : `${bedMins}/30m`)
+        ? missionRow(s.hasBed, "Cozy red socks", s.hasBed ? "Warm" : `${bedMins}/30m`)
         : "";
       qkEls.missions.innerHTML = [
         bedMission,
-        missionRow(m1Done, "Warm-up read", "Read 10 active min in a doc", m1Done ? "Done" : `${mins}/10m`),
-        missionRow(m2Done, "Focus session", "Earn 2 treats today", m2Done ? "Done" : `${Math.min(2, s.todayTreats)}/2`),
-        missionRow(m3Done, "Happy kitty", "Keep fullness at 50% or higher", `${Math.round(s.fullness)}%`)
+        missionRow(m1Done, "Warm-up read", m1Done ? "Done" : `${mins}/10m`),
+        missionRow(m2Done, "Focus session", m2Done ? "Done" : `${Math.min(2, s.todayTreats)}/2`),
+        missionRow(m3Done, "Keep full (50%+)", `${Math.round(s.fullness)}%`)
       ].join("");
     }
-    qkEls.stats.innerHTML = `
-      <div><b>${s.treats}</b>Treats</div>
-      <div><b>${s.todayTreats}/${DAILY_TREAT_CAP}</b>Today</div>
-      <div><b>${fmtStudy(s.totalStudyMs)}</b>Total</div>
-      <div><b>${Math.round(s.fullness)}%</b>Full</div>
-      <div><b>Lv ${bond}</b>Bond</div>
-      <div><b>${s.fed}</b>Fed</div>
-    `;
+    if (qkEls.visBtn) {
+      qkEls.visBtn.classList.toggle("is-on", mochiVisible);
+      qkEls.visBtn.setAttribute("aria-checked", mochiVisible ? "true" : "false");
+      qkEls.visBtn.setAttribute("title", mochiVisible ? "Hide Mochi" : "Show Mochi");
+    }
+    if (qkEls.studyVal) qkEls.studyVal.textContent = `${mins}/10m`;
+    if (qkEls.fullVal) qkEls.fullVal.textContent = `${Math.round(s.fullness)}%`;
+    qkEls.stats.innerHTML = `<b>${s.treats}</b> treats · <b>${s.todayTreats}/${DAILY_TREAT_CAP}</b> today · <b>Lv ${bond}</b>`;
   }
 
   function markStudyInput(strong) {
@@ -1774,18 +1806,113 @@
           justify-content: center;
         }
         .qk-modal-close:hover { background: rgba(28, 25, 23, 0.06); color: #1f1d1a; }
-        .qk-status-line { font-size: 12px; font-weight: 600; color: #7c7366; margin-bottom: 12px; }
-        .qk-meters { display: flex; flex-direction: column; gap: 7px; margin-bottom: 12px; }
-        .qk-meter-row { display: flex; align-items: center; gap: 8px; font-size: 11.5px; color: #7c7366; }
-        .qk-meter-row span:first-child { width: 52px; flex-shrink: 0; }
-        .qk-bar { flex: 1; height: 6px; border-radius: 99px; background: rgba(28, 25, 23, 0.1); overflow: hidden; }
-        .qk-bar-fill { display: block; height: 100%; background: #5fa777; border-radius: inherit; transition: width 0.4s ease; }
-        .qk-bar-fill.is-study { background: #d96b43; }
-        .qk-bar-fill.is-hungry { background: #e0a23b; }
-        .qk-bar-fill.is-starving { background: #e0614b; }
+        .qk-ios-switch {
+          position: relative;
+          width: 36px;
+          height: 21px;
+          padding: 0;
+          border: none;
+          border-radius: 999px;
+          background: rgba(28, 25, 23, 0.2);
+          cursor: pointer;
+          transition: background-color 0.2s ease;
+          flex-shrink: 0;
+        }
+        .qk-ios-switch.is-on {
+          background: #5fa777;
+        }
+        .qk-ios-thumb {
+          position: absolute;
+          top: 2px;
+          left: 2px;
+          width: 17px;
+          height: 17px;
+          border-radius: 50%;
+          background: #ffffff;
+          box-shadow: 0 1px 3px rgba(0, 0, 0, 0.26);
+          transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+          pointer-events: none;
+        }
+        .qk-ios-switch.is-on .qk-ios-thumb {
+          transform: translateX(15px);
+        }
+        html[data-doc-theme="dark"] .qk-ios-switch:not(.is-on),
+        body[data-doc-theme="dark"] .qk-ios-switch:not(.is-on) {
+          background: rgba(255, 255, 255, 0.18);
+        }
+        .qk-status-line { font-size: 12.5px; font-weight: 500; color: #7c7366; margin-bottom: 14px; }
+        .qk-rings {
+          display: flex;
+          align-items: flex-start;
+          justify-content: center;
+          gap: 24px;
+          margin: 6px 0 18px;
+        }
+        .qk-ring-item {
+          display: flex;
+          flex-direction: column;
+          align-items: center;
+          gap: 5px;
+          min-width: 68px;
+        }
+        .qk-ring {
+          position: relative;
+          width: 62px;
+          height: 62px;
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+        }
+        .qk-ring svg {
+          width: 62px;
+          height: 62px;
+          transform: rotate(-90deg);
+        }
+        .qk-ring-track {
+          fill: none;
+          stroke: rgba(28, 25, 23, 0.1);
+          stroke-width: 5;
+        }
+        .qk-ring-prog {
+          fill: none;
+          stroke: #5fa777;
+          stroke-width: 5;
+          stroke-linecap: round;
+          stroke-dasharray: 157.08;
+          stroke-dashoffset: 157.08;
+          transition: stroke-dashoffset 0.5s cubic-bezier(0.22, 1, 0.36, 1), stroke 0.3s ease;
+        }
+        .qk-ring-prog.is-study { stroke: #d96b43; }
+        .qk-ring-prog.is-socks { stroke: #5f9cd9; }
+        .qk-ring-prog.is-hungry { stroke: #e0a23b; }
+        .qk-ring-prog.is-starving { stroke: #e0614b; }
+        .qk-ring-icon {
+          position: absolute;
+          font-size: 18px;
+          line-height: 1;
+          color: #1f1d1a;
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+        }
+        .qk-ring-icon.is-study { color: #d96b43; }
+        .qk-ring-icon.is-full { color: #5fa777; }
+        .qk-ring-icon.is-socks { color: #5f9cd9; }
+        .qk-ring-val {
+          font-size: 13px;
+          font-weight: 700;
+          color: #1f1d1a;
+          line-height: 1.1;
+        }
+        .qk-ring-lbl {
+          font-size: 10.5px;
+          font-weight: 500;
+          color: #8c8275;
+          line-height: 1;
+        }
         .qk-feed-btn {
           width: 100%;
-          height: 36px;
+          height: 38px;
           margin-bottom: 8px;
           border: none;
           border-radius: 10px;
@@ -1801,46 +1928,46 @@
         .qk-feed-btn:disabled { opacity: 0.45; cursor: default; }
         .qk-dev-reset-btn {
           width: 100%;
-          height: 30px;
-          margin: 0 0 12px;
-          border: 1px solid rgba(28, 25, 23, 0.16);
-          border-radius: 9px;
+          height: 28px;
+          margin: 0;
+          border: 1px solid rgba(28, 25, 23, 0.14);
+          border-radius: 8px;
           background: transparent;
           color: #6e665b;
           font-family: "Inter", system-ui, sans-serif;
-          font-size: 11.5px;
+          font-size: 11px;
           font-weight: 600;
           cursor: pointer;
         }
         .qk-dev-reset-btn:hover { background: rgba(28, 25, 23, 0.06); }
         .qk-section-label {
-          font-size: 10.5px;
+          font-size: 10px;
           font-weight: 700;
           text-transform: uppercase;
-          letter-spacing: 0.06em;
+          letter-spacing: 0.08em;
           color: #8c8275;
-          margin: 12px 0 7px;
+          margin: 14px 0 6px;
         }
-        .qk-missions { display: flex; flex-direction: column; gap: 6px; }
+        .qk-missions { display: flex; flex-direction: column; gap: 2px; }
         .qk-mission {
           display: flex;
           align-items: center;
           gap: 10px;
-          padding: 9px 11px;
-          border-radius: 11px;
-          background: #f5f1e7;
-          border: 1px solid #eae3d5;
+          padding: 7px 2px;
         }
-        .qk-mission.is-done { opacity: 0.72; }
+        .qk-mission + .qk-mission {
+          border-top: 1px solid rgba(28, 25, 23, 0.06);
+        }
+        .qk-mission.is-done { opacity: 0.65; }
         .qk-mission-check {
-          width: 18px;
-          height: 18px;
+          width: 16px;
+          height: 16px;
           border-radius: 50%;
           border: 1.5px solid #c9c0b1;
           display: inline-flex;
           align-items: center;
           justify-content: center;
-          font-size: 10.5px;
+          font-size: 9.5px;
           font-weight: 700;
           color: #ffffff;
           flex-shrink: 0;
@@ -1849,24 +1976,24 @@
           background: #5fa777;
           border-color: #5fa777;
         }
-        .qk-mission-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
-        .qk-mission-text strong { font-size: 12.5px; color: #1f1d1a; }
-        .qk-mission-text span { font-size: 11px; color: #7c7366; }
-        .qk-mission-meta { font-size: 11px; font-weight: 700; color: #7c7366; flex-shrink: 0; }
+        .qk-mission-title { flex: 1; min-width: 0; font-size: 12.5px; font-weight: 500; color: #1f1d1a; }
+        .qk-mission-meta { font-size: 11.5px; font-weight: 600; color: #8c8275; flex-shrink: 0; }
         .qk-mission.is-done .qk-mission-meta { color: #4c9163; }
-        .qk-modal-card ul { margin: 8px 0 0; padding-left: 16px; font-size: 11.5px; color: #6e665b; }
-        .qk-modal-card li { margin-bottom: 3px; }
         .qk-rules-stats {
           margin-top: 12px;
           padding-top: 12px;
-          border-top: 1px solid #ece7db;
-          display: grid;
-          grid-template-columns: repeat(3, 1fr);
-          gap: 9px 10px;
-          font-size: 11px;
+          border-top: 1px solid rgba(28, 25, 23, 0.08);
+          text-align: center;
+          font-size: 12px;
           color: #7c7366;
         }
-        .qk-rules-stats b { display: block; color: #1f1d1a; font-size: 13.5px; font-weight: 700; }
+        .qk-rules-stats b { color: #1f1d1a; font-weight: 600; }
+        .qk-footnote {
+          margin: 6px 0 0;
+          text-align: center;
+          font-size: 11px;
+          color: #9b9284;
+        }
         html[data-doc-theme="dark"] .qk-modal-card,
         body[data-doc-theme="dark"] .qk-modal-card {
           background: #22201d;
@@ -1878,14 +2005,18 @@
         body[data-doc-theme="dark"] .qk-modal-card h4,
         html[data-doc-theme="dark"] .qk-rules-stats b,
         body[data-doc-theme="dark"] .qk-rules-stats b,
-        html[data-doc-theme="dark"] .qk-mission-text strong,
-        body[data-doc-theme="dark"] .qk-mission-text strong { color: #f3efe6; }
+        html[data-doc-theme="dark"] .qk-mission-title,
+        body[data-doc-theme="dark"] .qk-mission-title { color: #f3efe6; }
         html[data-doc-theme="dark"] .qk-modal-close:hover,
         body[data-doc-theme="dark"] .qk-modal-close:hover { background: rgba(255, 255, 255, 0.08); color: #f3efe6; }
-        html[data-doc-theme="dark"] .qk-bar,
-        body[data-doc-theme="dark"] .qk-bar { background: rgba(255, 255, 255, 0.12); }
-        html[data-doc-theme="dark"] .qk-mission,
-        body[data-doc-theme="dark"] .qk-mission { background: #2a2723; border-color: #38342d; }
+        html[data-doc-theme="dark"] .qk-ring-track,
+        body[data-doc-theme="dark"] .qk-ring-track { stroke: rgba(255, 255, 255, 0.1); }
+        html[data-doc-theme="dark"] .qk-ring-val,
+        body[data-doc-theme="dark"] .qk-ring-val { color: #f3efe6; }
+        html[data-doc-theme="dark"] .qk-ring-lbl,
+        body[data-doc-theme="dark"] .qk-ring-lbl { color: #9e9689; }
+        html[data-doc-theme="dark"] .qk-mission + .qk-mission,
+        body[data-doc-theme="dark"] .qk-mission + .qk-mission { border-top-color: rgba(255, 255, 255, 0.07); }
         html[data-doc-theme="dark"] .qk-mission-check,
         body[data-doc-theme="dark"] .qk-mission-check { border-color: #5c554a; }
         html[data-doc-theme="dark"] .qk-dev-reset-btn,
@@ -1896,14 +2027,22 @@
         body[data-doc-theme="dark"] .qk-status-line,
         html[data-doc-theme="dark"] .qk-meter-row,
         body[data-doc-theme="dark"] .qk-meter-row,
-        html[data-doc-theme="dark"] .qk-modal-card ul,
-        body[data-doc-theme="dark"] .qk-modal-card ul,
-        html[data-doc-theme="dark"] .qk-mission-text span,
-        body[data-doc-theme="dark"] .qk-mission-text span,
+        html[data-doc-theme="dark"] .qk-meter-val,
+        body[data-doc-theme="dark"] .qk-meter-val,
+        html[data-doc-theme="dark"] .qk-footnote,
+        body[data-doc-theme="dark"] .qk-footnote,
         html[data-doc-theme="dark"] .qk-rules-stats,
-        body[data-doc-theme="dark"] .qk-rules-stats { border-top-color: #36322b; color: #9e9689; }
+        body[data-doc-theme="dark"] .qk-rules-stats { border-top-color: rgba(255, 255, 255, 0.08); color: #9e9689; }
         @media (max-width: 640px) {
-          #quill-winter-cat .qk-bowl-wrap { left: 16px; }
+          #quill-winter-cat .qk-bowl-wrap {
+            left: 14px;
+            transform: scale(0.84);
+            transform-origin: bottom left;
+          }
+          #quill-winter-cat .qcat_wrapper {
+            transform: scale(0.84);
+            transform-origin: bottom center;
+          }
         }
         @media print {
           .qk-modal-backdrop { display: none !important; }
@@ -2445,35 +2584,65 @@
       modalBackdrop.innerHTML = `
         <div class="qk-modal-card">
           <div class="qk-rules-head">
-            <h4>${KITTEN_NAME}</h4>
-            <button type="button" class="qk-modal-close" aria-label="Close">&times;</button>
+            <div style="display:inline-flex;align-items:center;gap:8px;">
+              <button type="button" class="qk-back-btn" id="qk-prefs-back" aria-label="Back to settings" title="Back">
+                <i class="fi fi-rr-angle-small-left"></i>
+              </button>
+              <h4>${KITTEN_NAME}</h4>
+            </div>
+            <div style="display:inline-flex;align-items:center;gap:6px;">
+              <button type="button" class="qk-ios-switch is-on" id="qk-vis-toggle" role="switch" aria-checked="true" aria-label="Show Mochi" title="Show Mochi">
+                <span class="qk-ios-thumb"></span>
+              </button>
+              <button type="button" class="qk-modal-close" aria-label="Close">&times;</button>
+            </div>
           </div>
           <div class="qk-status-line"></div>
-          <div class="qk-meters">
-            <div class="qk-meter-row">
-              <span>Study</span>
-              <span class="qk-bar"><span class="qk-bar-fill is-study"></span></span>
+          <div class="qk-rings">
+            <div class="qk-ring-item">
+              <div class="qk-ring">
+                <svg viewBox="0 0 62 62" aria-hidden="true">
+                  <circle class="qk-ring-track" cx="31" cy="31" r="25"></circle>
+                  <circle class="qk-ring-prog is-study qk-study-prog" cx="31" cy="31" r="25"></circle>
+                </svg>
+                <span class="qk-ring-icon is-study" aria-hidden="true"><i class="fi fi-rr-clock"></i></span>
+              </div>
+              <span class="qk-ring-val qk-study-val">0/10m</span>
+              <span class="qk-ring-lbl">Study</span>
             </div>
-            <div class="qk-meter-row">
-              <span>Fullness</span>
-              <span class="qk-bar"><span class="qk-bar-fill qk-full-fill"></span></span>
+            <div class="qk-ring-item">
+              <div class="qk-ring">
+                <svg viewBox="0 0 62 62" aria-hidden="true">
+                  <circle class="qk-ring-track" cx="31" cy="31" r="25"></circle>
+                  <circle class="qk-ring-prog qk-full-fill" cx="31" cy="31" r="25"></circle>
+                </svg>
+                <span class="qk-ring-icon is-full" aria-hidden="true"><i class="fi fi-rr-paw"></i></span>
+              </div>
+              <span class="qk-ring-val qk-full-val">70%</span>
+              <span class="qk-ring-lbl">Fullness</span>
+            </div>
+            <div class="qk-ring-item qk-socks-ring-wrap" style="display:none;">
+              <div class="qk-ring">
+                <svg viewBox="0 0 62 62" aria-hidden="true">
+                  <circle class="qk-ring-track" cx="31" cy="31" r="25"></circle>
+                  <circle class="qk-ring-prog is-socks qk-socks-prog" cx="31" cy="31" r="25"></circle>
+                </svg>
+                <span class="qk-ring-icon is-socks" aria-hidden="true"><i class="fi fi-rr-snowflake"></i></span>
+              </div>
+              <span class="qk-ring-val qk-socks-val">0/30m</span>
+              <span class="qk-ring-lbl">Red socks</span>
             </div>
           </div>
           <button type="button" class="qk-feed-btn">Feed ${KITTEN_NAME}</button>
-          <div id="qk-dev-controls" style="display:none;gap:6px;margin-bottom:10px;">
-            <button type="button" class="qk-dev-reset-btn" id="qk-dev-cold-btn" style="margin:0;flex:1;">Dev: Cold +1</button>
-            <button type="button" class="qk-dev-reset-btn" id="qk-dev-bed-btn" style="margin:0;flex:1;">Dev: Red socks</button>
-            <button type="button" class="qk-dev-reset-btn" id="qk-dev-reset-btn" style="margin:0;flex:1;">Dev: Reset</button>
+          <div id="qk-dev-controls" style="display:none;gap:6px;margin-bottom:4px;">
+            <button type="button" class="qk-dev-reset-btn" id="qk-dev-cold-btn" style="flex:1;">Cold +1</button>
+            <button type="button" class="qk-dev-reset-btn" id="qk-dev-bed-btn" style="flex:1;">Red socks</button>
+            <button type="button" class="qk-dev-reset-btn" id="qk-dev-reset-btn" style="flex:1;">Reset</button>
           </div>
-          <div class="qk-section-label">Daily Missions</div>
+          <div class="qk-section-label">Missions</div>
           <div class="qk-missions"></div>
           <div class="qk-rules-stats"></div>
-          <div class="qk-section-label">How it works</div>
-          <ul>
-            <li>Read a doc or full page to earn 1 treat per 10 active minutes (max ${DAILY_TREAT_CAP}/day).</li>
-            <li>Pauses when switching tabs, idling 2 min, or without real scroll/click/typing.</li>
-            <li>Only one tab counts at a time.</li>
-          </ul>
+          <p class="qk-footnote">10 min active reading = 1 treat · max ${DAILY_TREAT_CAP}/day</p>
         </div>
       `;
       document.body.appendChild(modalBackdrop);
@@ -2499,7 +2668,13 @@
         dot: catRootEl.querySelector(".qk-dot"),
         miniFill: catRootEl.querySelector(".qk-mini-fill"),
         statusLine: modalBackdrop.querySelector(".qk-status-line"),
-        studyFill: modalBackdrop.querySelector(".qk-bar-fill.is-study"),
+        studyFill: modalBackdrop.querySelector(".qk-study-prog"),
+        studyVal: modalBackdrop.querySelector(".qk-study-val"),
+        fullVal: modalBackdrop.querySelector(".qk-full-val"),
+        socksWrap: modalBackdrop.querySelector(".qk-socks-ring-wrap"),
+        socksFill: modalBackdrop.querySelector(".qk-socks-prog"),
+        socksVal: modalBackdrop.querySelector(".qk-socks-val"),
+        visBtn: modalBackdrop.querySelector("#qk-vis-toggle"),
         barFill: modalBackdrop.querySelector(".qk-full-fill"),
         feedBtn: modalBackdrop.querySelector(".qk-feed-btn"),
         missions: modalBackdrop.querySelector(".qk-missions"),
@@ -2682,6 +2857,15 @@
         e.stopPropagation();
         feed();
       });
+      if (qkEls.visBtn) {
+        qkEls.visBtn.addEventListener("click", (e) => {
+          e.stopPropagation();
+          mochiVisible = !mochiVisible;
+          try { localStorage.setItem(MOCHI_VIS_KEY, mochiVisible ? "1" : "0"); } catch (err) {}
+          updateCatVisibility();
+          renderKittenHud();
+        });
+      }
       const devColdBtn = modalBackdrop.querySelector("#qk-dev-cold-btn");
       if (devColdBtn) {
         devColdBtn.addEventListener("click", (e) => {
@@ -2759,7 +2943,8 @@
         if (Date.now() - lastMoveAt > 4000 && Math.random() < 0.12) walkToBowl(false);
       }, 2000);
 
-      // Cold reminder every 10 seconds while on the Home screen
+      // Cold reminder: subtle "brr..." bubble every 10s, toast once per minute
+      let lastColdToastAt = 0;
       const coldTimer = setInterval(() => {
         if (!isEnabled || document.hidden) return;
         if (!catRootEl || catRootEl.style.display === "none") return;
@@ -2767,17 +2952,33 @@
         const cs = getColdStage(st);
         if (cs <= 0) return;
         spawnZ(cs >= 3 ? "brr!" : "brr...");
-        const msgs = {
-          1: `${KITTEN_NAME} is cold! Read 30 min for cozy red socks.`,
-          2: `${KITTEN_NAME} is very cold and sad. Read 30 min for red socks.`,
-          3: `${KITTEN_NAME} is freezing! Read 30 min for red socks.`,
-          4: `${KITTEN_NAME} is snowed in! Read 30 min for cozy red socks.`
-        };
-        showKittenToast(msgs[cs] || `${KITTEN_NAME} is cold.`);
+        const now = Date.now();
+        if (now - lastColdToastAt >= 60000) {
+          lastColdToastAt = now;
+          const msgs = {
+            1: `${KITTEN_NAME} is cold! Read 30 min for cozy red socks.`,
+            2: `${KITTEN_NAME} is very cold and sad. Read 30 min for red socks.`,
+            3: `${KITTEN_NAME} is freezing! Read 30 min for red socks.`,
+            4: `${KITTEN_NAME} is snowed in! Read 30 min for cozy red socks.`
+          };
+          showKittenToast(msgs[cs] || `${KITTEN_NAME} is cold.`);
+        }
       }, 10000);
 
       renderKittenHud();
       catIntervals.push(moveTimer, jumpTimer, hungerTimer, coldTimer);
+
+      // Show Mochi only on Home view; hide immediately when switching to Chat, Homeworks, Subjects, etc.
+      const viewHome = document.getElementById("view-home");
+      if (viewHome && typeof MutationObserver === "function") {
+        const viewObs = new MutationObserver(() => updateCatVisibility());
+        viewObs.observe(viewHome, { attributes: true, attributeFilter: ["class"] });
+      }
+      const mainEl = document.querySelector(".main");
+      if (mainEl && typeof MutationObserver === "function") {
+        const mainObs = new MutationObserver(() => updateCatVisibility());
+        mainObs.observe(mainEl, { attributes: true, attributeFilter: ["data-current-page"] });
+      }
     }
 
     updateCatVisibility();
@@ -3408,6 +3609,7 @@
   // Background Ambient Music (Looping + Navbar Mute Button)
   const BGM_SRC = "assets/winter-bgm.mp3";
   const BGM_MUTE_KEY = "quill_bgm_muted";
+  const SOUND_MODE_KEY = "quill_sound_mode";
   const BGM_TIME_KEY = "quill_bgm_time";
   const BGM_HINT_KEY = "quill_bgm_hint_shown";
   const BGM_VOLUME = 0.22;
@@ -3417,6 +3619,8 @@
   let bgmHintTimer = null;
   let bgmStyleEl = null;
   let bgmMuted = false;
+  let purrMuted = false;
+  let soundMode = "all"; // "all" | "sfx" | "mute"
   let bgmLastSave = 0;
 
   // Cat Purring Sound (looping 60s clip, plays while petting Mochi)
@@ -3436,7 +3640,7 @@
   }
 
   function startPurr() {
-    if (bgmMuted || !isEnabled) return;
+    if (purrMuted || !isEnabled) return;
     const audio = ensurePurrAudio();
     if (purrFadeTimer) {
       clearInterval(purrFadeTimer);
@@ -3447,7 +3651,7 @@
       if (p && typeof p.catch === "function") p.catch(() => {});
     }
     purrFadeTimer = setInterval(() => {
-      if (!purrAudio || bgmMuted || !isEnabled) {
+      if (!purrAudio || purrMuted || !isEnabled) {
         clearInterval(purrFadeTimer);
         purrFadeTimer = null;
         return;
@@ -3534,8 +3738,34 @@
   }
 
   try {
-    if (localStorage.getItem(BGM_MUTE_KEY) === "1") bgmMuted = true;
+    const savedMode = localStorage.getItem(SOUND_MODE_KEY);
+    if (savedMode === "all" || savedMode === "sfx" || savedMode === "mute") {
+      soundMode = savedMode;
+    } else if (localStorage.getItem(BGM_MUTE_KEY) === "1") {
+      soundMode = "mute";
+    }
+    bgmMuted = (soundMode === "sfx" || soundMode === "mute");
+    purrMuted = (soundMode === "mute");
   } catch (e) {}
+
+  function setSoundMode(mode) {
+    const next = (mode === "sfx" || mode === "mute") ? mode : "all";
+    soundMode = next;
+    bgmMuted = (next === "sfx" || next === "mute");
+    purrMuted = (next === "mute");
+    try {
+      localStorage.setItem(SOUND_MODE_KEY, next);
+      localStorage.setItem(BGM_MUTE_KEY, bgmMuted ? "1" : "0");
+    } catch (e) {}
+    if (bgmMuted && bgmAudio) {
+      bgmAudio.pause();
+      saveBgmTime();
+    } else if (!bgmMuted) {
+      tryPlayBgm();
+    }
+    if (purrMuted) stopPurr(true);
+    updateBgmButton();
+  }
 
   function saveBgmTime() {
     if (!bgmAudio || !Number.isFinite(bgmAudio.currentTime)) return;
@@ -3684,6 +3914,204 @@
         #btn-global-prefs-toggle i::before {
           display: block;
           line-height: 1;
+        }
+        #btn-global-prefs-toggle {
+          position: relative;
+        }
+        #btn-global-prefs-toggle::after {
+          content: "";
+          position: absolute;
+          top: 2px;
+          right: 2px;
+          width: 8px;
+          height: 8px;
+          border-radius: 50%;
+          background: #ef4444;
+          border: 1.5px solid #f7f4ea;
+          opacity: 0;
+          transform: scale(0.5);
+          pointer-events: none;
+          transition: opacity 0.2s ease, transform 0.2s ease;
+        }
+        #btn-global-prefs-toggle.has-mochi-alert::after {
+          opacity: 1;
+          transform: scale(1);
+        }
+        html[data-doc-theme="dark"] #btn-global-prefs-toggle::after,
+        body[data-doc-theme="dark"] #btn-global-prefs-toggle::after {
+          border-color: #171614;
+        }
+        .quill-mochi-dot {
+          width: 6px;
+          height: 6px;
+          border-radius: 50%;
+          background: #ef4444;
+          display: none;
+          flex-shrink: 0;
+        }
+        .quill-mochi-dot.is-visible {
+          display: inline-block;
+        }
+        .quill-theme-group {
+          position: relative;
+        }
+        .quill-theme-submenu {
+          display: none;
+          flex-direction: column;
+          gap: 2px;
+          position: absolute;
+          top: -6px;
+          right: calc(100% + 8px);
+          min-width: 152px;
+          padding: 6px;
+          border-radius: 14px;
+          background: #f7f4ea;
+          border: 1px solid rgba(28, 25, 23, 0.12);
+          box-shadow: 0 12px 30px rgba(0, 0, 0, 0.14);
+          z-index: 120;
+        }
+        /* Invisible hover bridge so moving the cursor across the 8px gap keeps it open */
+        .quill-theme-submenu::after {
+          content: "";
+          position: absolute;
+          top: 0;
+          right: -12px;
+          width: 14px;
+          height: 100%;
+        }
+        .quill-theme-group.is-sub-open .quill-theme-submenu {
+          display: flex;
+        }
+        .quill-theme-opt {
+          width: 100%;
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          gap: 8px;
+          padding: 6px 10px;
+          border: none;
+          border-radius: 9px;
+          background: transparent;
+          color: #6e665b;
+          font-family: "Inter", system-ui, sans-serif;
+          font-size: 12.5px;
+          font-weight: 500;
+          cursor: pointer;
+          text-align: left;
+          transition: background-color 0.15s ease, color 0.15s ease;
+        }
+        .quill-theme-opt:hover {
+          background: rgba(28, 25, 23, 0.06);
+          color: #1f1d1a;
+        }
+        .quill-theme-opt.is-active {
+          color: #d96b43;
+          font-weight: 600;
+        }
+        .quill-theme-opt-left {
+          display: inline-flex;
+          align-items: center;
+          gap: 8px;
+        }
+        .quill-theme-opt i {
+          font-size: 13px;
+        }
+        .quill-theme-check {
+          font-size: 11px;
+          opacity: 0;
+        }
+        .quill-theme-opt.is-active .quill-theme-check {
+          opacity: 1;
+        }
+        html[data-doc-theme="dark"] .quill-theme-submenu,
+        body[data-doc-theme="dark"] .quill-theme-submenu {
+          background: #22201d;
+          border-color: rgba(255, 255, 255, 0.12);
+          box-shadow: 0 16px 36px rgba(0, 0, 0, 0.48);
+        }
+        html[data-doc-theme="dark"] .quill-theme-opt,
+        body[data-doc-theme="dark"] .quill-theme-opt {
+          color: #b9b1a4;
+        }
+        html[data-doc-theme="dark"] .quill-theme-opt:hover,
+        body[data-doc-theme="dark"] .quill-theme-opt:hover {
+          background: rgba(255, 255, 255, 0.08);
+          color: #f3efe6;
+        }
+        html[data-doc-theme="dark"] .quill-theme-opt.is-active,
+        body[data-doc-theme="dark"] .quill-theme-opt.is-active {
+          color: #e5835c;
+        }
+        .quill-prefs-menu {
+          transition: opacity 0.2s ease, transform 0.24s cubic-bezier(0.22, 1, 0.36, 1), width 0.28s cubic-bezier(0.22, 1, 0.36, 1), padding 0.24s ease;
+        }
+        .quill-prefs-menu.is-mochi-expanded {
+          width: min(332px, calc(100vw - 24px));
+          padding: 0;
+          overflow: hidden;
+        }
+        .quill-prefs-main {
+          display: flex;
+          flex-direction: column;
+          gap: 2px;
+        }
+        .quill-prefs-menu.is-mochi-expanded .quill-prefs-main {
+          display: none;
+        }
+        .quill-prefs-mochi-slot {
+          display: none;
+          animation: qkExpandIn 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+        }
+        .quill-prefs-menu.is-mochi-expanded .quill-prefs-mochi-slot {
+          display: block;
+        }
+        @keyframes qkExpandIn {
+          from { opacity: 0; transform: translateY(6px) scale(0.98); }
+          to { opacity: 1; transform: translateY(0) scale(1); }
+        }
+        .quill-prefs-mochi-slot .qk-modal-card {
+          width: 100%;
+          max-width: none;
+          max-height: calc(100vh - 96px);
+          overflow-y: auto;
+          padding: 16px 18px 14px;
+          border: none;
+          box-shadow: none;
+          background: transparent;
+          animation: none;
+          border-radius: 16px;
+        }
+        .qk-back-btn {
+          width: 28px;
+          height: 28px;
+          margin-left: -4px;
+          border-radius: 50%;
+          border: none;
+          background: transparent;
+          color: #7c7366;
+          display: none;
+          align-items: center;
+          justify-content: center;
+          font-size: 14px;
+          cursor: pointer;
+          transition: background-color 0.15s ease, color 0.15s ease;
+        }
+        .qk-back-btn:hover { background: rgba(28, 25, 23, 0.06); color: #1f1d1a; }
+        .quill-prefs-mochi-slot .qk-back-btn { display: inline-flex; }
+        .quill-prefs-mochi-slot .qk-modal-close { display: none; }
+        html[data-doc-theme="dark"] .qk-back-btn:hover,
+        body[data-doc-theme="dark"] .qk-back-btn:hover { background: rgba(255, 255, 255, 0.08); color: #f3efe6; }
+        .quill-prefs-menu.is-mochi-expanded .qk-rings {
+          gap: 16px;
+          margin: 4px 0 14px;
+        }
+        .quill-prefs-menu.is-mochi-expanded .qk-ring,
+        .quill-prefs-menu.is-mochi-expanded .qk-ring svg {
+          width: 56px;
+          height: 56px;
+        }
+        .quill-prefs-menu.is-mochi-expanded .qk-ring-item {
+          min-width: 60px;
         }
         .quill-prefs-menu {
           position: absolute;
@@ -3897,18 +4325,53 @@
           <i class="fi fi-rr-settings"></i>
         </button>
         <div class="quill-prefs-menu" role="menu" aria-label="Settings">
-          <button type="button" class="quill-prefs-item" id="btn-prefs-sound" role="menuitem">
-            <span class="quill-prefs-item-left"><i class="fi fi-rr-volume" id="prefs-sound-icon"></i><span>Sound</span></span>
-            <span class="quill-prefs-state" id="prefs-sound-state">On</span>
-          </button>
-          <button type="button" class="quill-prefs-item" id="btn-prefs-theme" role="menuitem">
-            <span class="quill-prefs-item-left"><i class="fi fi-rr-moon" id="prefs-theme-icon"></i><span>Dark Mode</span></span>
-            <span class="quill-prefs-state" id="prefs-theme-state">Off</span>
-          </button>
+          <div class="quill-prefs-main">
+          <div class="quill-theme-group" id="quill-sound-group">
+            <button type="button" class="quill-prefs-item" id="btn-prefs-sound" role="menuitem" aria-haspopup="true" aria-expanded="false">
+              <span class="quill-prefs-item-left"><i class="fi fi-rr-volume" id="prefs-sound-icon"></i><span>Sound</span></span>
+              <span class="quill-prefs-state" id="prefs-sound-state">All</span>
+            </button>
+            <div class="quill-theme-submenu" role="menu" aria-label="Sound mode">
+              <button type="button" class="quill-theme-opt" data-sound-pref="all" role="menuitemradio">
+                <span class="quill-theme-opt-left"><i class="fi fi-rr-volume"></i><span>All sounds</span></span>
+                <span class="quill-theme-check">✓</span>
+              </button>
+              <button type="button" class="quill-theme-opt" data-sound-pref="sfx" role="menuitemradio">
+                <span class="quill-theme-opt-left"><i class="fi fi-rr-volume-down"></i><span>Mute music</span></span>
+                <span class="quill-theme-check">✓</span>
+              </button>
+              <button type="button" class="quill-theme-opt" data-sound-pref="mute" role="menuitemradio">
+                <span class="quill-theme-opt-left"><i class="fi fi-rr-volume-mute"></i><span>Mute all</span></span>
+                <span class="quill-theme-check">✓</span>
+              </button>
+            </div>
+          </div>
+          <div class="quill-theme-group" id="quill-theme-group">
+            <button type="button" class="quill-prefs-item" id="btn-prefs-theme" role="menuitem" aria-haspopup="true" aria-expanded="false">
+              <span class="quill-prefs-item-left"><i class="fi fi-rr-moon" id="prefs-theme-icon"></i><span>Dark Mode</span></span>
+              <span class="quill-prefs-state" id="prefs-theme-state">Auto</span>
+            </button>
+            <div class="quill-theme-submenu" role="menu" aria-label="Theme mode">
+              <button type="button" class="quill-theme-opt" data-theme-pref="light" role="menuitemradio">
+                <span class="quill-theme-opt-left"><i class="fi fi-rr-sun"></i><span>Light</span></span>
+                <span class="quill-theme-check">✓</span>
+              </button>
+              <button type="button" class="quill-theme-opt" data-theme-pref="dark" role="menuitemradio">
+                <span class="quill-theme-opt-left"><i class="fi fi-rr-moon"></i><span>Dark</span></span>
+                <span class="quill-theme-check">✓</span>
+              </button>
+              <button type="button" class="quill-theme-opt" data-theme-pref="auto" role="menuitemradio">
+                <span class="quill-theme-opt-left"><i class="fi fi-rr-laptop-mobile"></i><span>Auto (device)</span></span>
+                <span class="quill-theme-check">✓</span>
+              </button>
+            </div>
+          </div>
           <button type="button" class="quill-prefs-item" id="btn-prefs-mochi" role="menuitem">
-            <span class="quill-prefs-item-left"><i class="fi fi-rr-paw"></i><span>${KITTEN_NAME}</span></span>
+            <span class="quill-prefs-item-left"><i class="fi fi-rr-paw"></i><span>${KITTEN_NAME}</span><span class="quill-mochi-dot" id="prefs-mochi-dot" aria-hidden="true"></span></span>
             <span class="quill-prefs-state" id="prefs-mochi-state">Lv 1</span>
           </button>
+          </div>
+          <div class="quill-prefs-mochi-slot" id="quill-prefs-mochi-slot"></div>
         </div>
       `;
       themeBtn.parentNode.classList.add("quill-has-prefs");
@@ -3922,23 +4385,116 @@
       const prefsThemeIcon = prefsWrap.querySelector("#prefs-theme-icon");
       const prefsThemeState = prefsWrap.querySelector("#prefs-theme-state");
 
+      const THEME_PREF_KEY = "quill_doc_reading_theme";
+      const soundGroup = prefsWrap.querySelector("#quill-sound-group");
+      const soundOpts = prefsWrap.querySelectorAll("[data-sound-pref]");
+      const themeGroup = prefsWrap.querySelector("#quill-theme-group");
+      const themeOpts = prefsWrap.querySelectorAll("[data-theme-pref]");
+      const themeMql = window.matchMedia ? window.matchMedia("(prefers-color-scheme: dark)") : null;
+      const getThemePref = () => {
+        try {
+          const v = localStorage.getItem(THEME_PREF_KEY);
+          if (v === "light" || v === "dark" || v === "auto") return v;
+        } catch (e) {}
+        return "auto";
+      };
+      const applyThemePref = (pref) => {
+        const mode = (pref === "light" || pref === "dark") ? pref : "auto";
+        try { localStorage.setItem(THEME_PREF_KEY, mode); } catch (e) {}
+        const resolved = mode === "auto"
+          ? (themeMql && themeMql.matches ? "dark" : "light")
+          : mode;
+        document.documentElement.setAttribute("data-doc-theme", resolved);
+        if (document.body) document.body.setAttribute("data-doc-theme", resolved);
+        if (themeBtn) {
+          const tIcon = themeBtn.querySelector("i");
+          if (tIcon) tIcon.className = resolved === "dark" ? "fi fi-rr-sun" : "fi fi-rr-moon";
+        }
+        syncPrefsState();
+      };
+      if (themeMql) {
+        const onSysTheme = () => {
+          if (getThemePref() === "auto") applyThemePref("auto");
+        };
+        if (typeof themeMql.addEventListener === "function") themeMql.addEventListener("change", onSysTheme);
+        else if (typeof themeMql.addListener === "function") themeMql.addListener(onSysTheme);
+      }
+
       const syncPrefsState = () => {
+        const pref = getThemePref();
         const dark = isDarkTheme();
-        const soundOn = !bgmMuted;
-        if (prefsSoundIcon) prefsSoundIcon.className = soundOn ? "fi fi-rr-volume" : "fi fi-rr-volume-mute";
+        if (prefsSoundIcon) {
+          prefsSoundIcon.className = soundMode === "mute"
+            ? "fi fi-rr-volume-mute"
+            : (soundMode === "sfx" ? "fi fi-rr-volume-down" : "fi fi-rr-volume");
+        }
         if (prefsSoundState) {
-          prefsSoundState.textContent = soundOn ? "On" : "Muted";
-          prefsSoundState.classList.toggle("is-on", soundOn);
+          prefsSoundState.textContent = soundMode === "mute" ? "Muted" : (soundMode === "sfx" ? "No music" : "All");
+          prefsSoundState.classList.toggle("is-on", soundMode !== "mute");
         }
-        if (prefsThemeIcon) prefsThemeIcon.className = dark ? "fi fi-rr-sun" : "fi fi-rr-moon";
+        soundOpts.forEach((opt) => {
+          const active = opt.getAttribute("data-sound-pref") === soundMode;
+          opt.classList.toggle("is-active", active);
+          opt.setAttribute("aria-checked", active ? "true" : "false");
+        });
+        if (prefsThemeIcon) {
+          prefsThemeIcon.className = pref === "auto"
+            ? "fi fi-rr-laptop-mobile"
+            : (dark ? "fi fi-rr-moon" : "fi fi-rr-sun");
+        }
         if (prefsThemeState) {
-          prefsThemeState.textContent = dark ? "On" : "Off";
-          prefsThemeState.classList.toggle("is-on", dark);
+          prefsThemeState.textContent = pref === "auto" ? "Auto" : (pref === "dark" ? "Dark" : "Light");
+          prefsThemeState.classList.toggle("is-on", pref === "dark" || pref === "auto");
         }
+        themeOpts.forEach((opt) => {
+          const active = opt.getAttribute("data-theme-pref") === pref;
+          opt.classList.toggle("is-active", active);
+          opt.setAttribute("aria-checked", active ? "true" : "false");
+        });
+      };
+
+      const closeSubmenus = () => {
+        if (soundGroup) soundGroup.classList.remove("is-sub-open");
+        if (themeGroup) themeGroup.classList.remove("is-sub-open");
+        if (prefsSoundBtn) prefsSoundBtn.setAttribute("aria-expanded", "false");
+        if (prefsThemeBtn) prefsThemeBtn.setAttribute("aria-expanded", "false");
+      };
+
+      const prefsMenu = prefsWrap.querySelector(".quill-prefs-menu");
+      const prefsMochiSlot = prefsWrap.querySelector("#quill-prefs-mochi-slot");
+      const collapseMochiPanel = () => {
+        if (prefsMenu) prefsMenu.classList.remove("is-mochi-expanded");
+      };
+      const expandMochiPanel = () => {
+        const modalBackdrop = document.getElementById("qk-modal");
+        const card = modalBackdrop ? modalBackdrop.querySelector(".qk-modal-card") : null;
+        if (card && prefsMochiSlot && card.parentNode !== prefsMochiSlot) {
+          prefsMochiSlot.appendChild(card);
+          const backBtn = card.querySelector("#qk-prefs-back");
+          if (backBtn && !backBtn.dataset.bound) {
+            backBtn.dataset.bound = "1";
+            backBtn.addEventListener("click", (ev) => {
+              ev.stopPropagation();
+              collapseMochiPanel();
+            });
+          }
+        }
+        if (typeof renderKittenHud === "function") renderKittenHud();
+        if (prefsMenu) prefsMenu.classList.add("is-mochi-expanded");
+        if (prefsWrap) prefsWrap.classList.add("is-open");
+        if (prefsBtn) prefsBtn.setAttribute("aria-expanded", "true");
+        closeSubmenus();
+      };
+      window.QuillKittenOpen = () => {
+        dismissBgmHint();
+        syncPrefsState();
+        expandMochiPanel();
       };
 
       const closePrefs = () => {
         prefsWrap.classList.remove("is-open");
+        collapseMochiPanel();
+        closeSubmenus();
         if (prefsBtn) prefsBtn.setAttribute("aria-expanded", "false");
       };
 
@@ -3949,29 +4505,68 @@
           syncPrefsState();
           const willOpen = !prefsWrap.classList.contains("is-open");
           prefsWrap.classList.toggle("is-open", willOpen);
+          if (!willOpen) {
+            collapseMochiPanel();
+            closeSubmenus();
+          }
           prefsBtn.setAttribute("aria-expanded", willOpen ? "true" : "false");
         });
       }
+      const openSubmenu = (group, btn) => {
+        closeSubmenus();
+        if (group) group.classList.add("is-sub-open");
+        if (btn) btn.setAttribute("aria-expanded", "true");
+      };
+
+      if (soundGroup) {
+        soundGroup.addEventListener("pointerenter", () => openSubmenu(soundGroup, prefsSoundBtn));
+        soundGroup.addEventListener("pointerleave", () => closeSubmenus());
+      }
+      if (themeGroup) {
+        themeGroup.addEventListener("pointerenter", () => openSubmenu(themeGroup, prefsThemeBtn));
+        themeGroup.addEventListener("pointerleave", () => closeSubmenus());
+      }
+
       if (prefsSoundBtn) {
         prefsSoundBtn.addEventListener("click", (e) => {
           e.stopPropagation();
-          toggleBgm();
-          syncPrefsState();
+          if (!soundGroup) return;
+          const willOpen = !soundGroup.classList.contains("is-sub-open");
+          if (willOpen) openSubmenu(soundGroup, prefsSoundBtn);
+          else closeSubmenus();
         });
       }
+      soundOpts.forEach((opt) => {
+        opt.addEventListener("click", (e) => {
+          e.stopPropagation();
+          const mode = opt.getAttribute("data-sound-pref") || "all";
+          setSoundMode(mode);
+          syncPrefsState();
+          closeSubmenus();
+        });
+      });
       if (prefsThemeBtn) {
         prefsThemeBtn.addEventListener("click", (e) => {
           e.stopPropagation();
-          themeBtn.click();
-          setTimeout(syncPrefsState, 0);
+          if (!themeGroup) return;
+          const willOpen = !themeGroup.classList.contains("is-sub-open");
+          if (willOpen) openSubmenu(themeGroup, prefsThemeBtn);
+          else closeSubmenus();
         });
       }
+      themeOpts.forEach((opt) => {
+        opt.addEventListener("click", (e) => {
+          e.stopPropagation();
+          const mode = opt.getAttribute("data-theme-pref") || "auto";
+          applyThemePref(mode);
+          closeSubmenus();
+        });
+      });
       const prefsMochiBtn = prefsWrap.querySelector("#btn-prefs-mochi");
       if (prefsMochiBtn) {
         prefsMochiBtn.addEventListener("click", (e) => {
           e.stopPropagation();
-          closePrefs();
-          if (typeof window.QuillKittenOpen === "function") window.QuillKittenOpen();
+          expandMochiPanel();
         });
       }
       document.addEventListener("click", (e) => {

@@ -544,6 +544,16 @@
       }
     } catch (err) {
       console.error("Error loading document:", err);
+      if (err && (err.code === "permission-denied" || err.code === "unauthenticated")) {
+        if (editorContainer) editorContainer.innerHTML = "";
+        if (window.QuillNet && typeof window.QuillNet.wipeOfflineCache === "function") {
+          await window.QuillNet.wipeOfflineCache();
+        } else {
+          try { sessionStorage.clear(); } catch (e) {}
+        }
+        window.location.replace("index.html");
+        return;
+      }
       showToast("Error loading document: " + err.message, "error");
       renderEditorLoadError(docId, err.message);
     }
@@ -2869,6 +2879,42 @@
             status: isSuperAdminUser(null, user) ? "approved" : "pending"
           };
         }
+
+        // Enforce account approval before loading or rendering any document
+        if (!currentProfile || (currentProfile.status !== "approved" && !isSuperAdminUser(currentProfile, user))) {
+          if (editorContainer) editorContainer.innerHTML = "";
+          if (window.QuillNet && typeof window.QuillNet.wipeOfflineCache === "function") {
+            await window.QuillNet.wipeOfflineCache();
+          } else {
+            try { sessionStorage.clear(); } catch (e) {}
+          }
+          window.location.replace("index.html");
+          return;
+        }
+
+        // Live revocation watcher while reading/editing a document
+        try {
+          db.collection("users").doc(user.uid).onSnapshot((uSnap) => {
+            if (!uSnap.exists) return;
+            const uData = uSnap.data();
+            if (!uData) return;
+            currentProfile = uData;
+            try { localStorage.setItem("quill_q_profile", JSON.stringify(uData)); } catch (e) {}
+            if (uData.status !== "approved" && !isSuperAdminUser(uData, user)) {
+              canEditDocument = false;
+              hasPendingChanges = false;
+              if (editorContainer) editorContainer.innerHTML = "";
+              const htmlViewer = document.getElementById("html-page-viewer-overlay");
+              if (htmlViewer) htmlViewer.innerHTML = "";
+              if (window.QuillNet && typeof window.QuillNet.wipeOfflineCache === "function") {
+                window.QuillNet.wipeOfflineCache().finally(() => window.location.replace("index.html"));
+              } else {
+                try { sessionStorage.clear(); } catch (e) {}
+                window.location.replace("index.html");
+              }
+            }
+          });
+        } catch (e) {}
 
         // Auto-retry pending save when connection returns
         window.addEventListener("online", () => {

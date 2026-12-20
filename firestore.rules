@@ -82,7 +82,7 @@ service cloud.firestore {
       );
       allow update: if isAuthenticated() && (
         isSuperAdmin() ||
-        (isTeacherOrAdmin() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'approvedBy', 'approvedByName', 'approvedAt', 'declinedBy', 'declinedAt'])) ||
+        (isTeacherOrAdmin() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'approvedBy', 'approvedByName', 'approvedAt', 'declinedBy', 'declinedAt', 'revokedBy', 'revokedAt'])) ||
         (request.auth.uid == userId && (
           (resource.data.status == "pending" && request.resource.data.status == "pending") ||
           (request.resource.data.role == resource.data.role &&
@@ -92,7 +92,7 @@ service cloud.firestore {
       allow delete: if isSuperAdmin();
 
       match /tasks/{taskId} {
-        allow read, write: if isAuthenticated() && (request.auth.uid == userId || isSuperAdmin());
+        allow read, write: if isApprovedUser() && (request.auth.uid == userId || isSuperAdmin());
       }
 
       match /fcmTokens/{tokenId} {

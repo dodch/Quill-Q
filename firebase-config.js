@@ -82,12 +82,27 @@ var QuillNet = {
     try {
       return await QuillNet.withTimeout(docRef.get({ source: "server" }), timeoutMs, "Server fetch");
     } catch (serverErr) {
+      // Security: NEVER serve IndexedDB cache when the server denies permission!
+      if (serverErr && (serverErr.code === "permission-denied" || serverErr.code === "unauthenticated")) {
+        throw serverErr;
+      }
       try {
         const cached = await docRef.get({ source: "cache" });
         if (cached && cached.exists) return cached;
       } catch (cacheErr) {}
       throw serverErr;
     }
+  },
+
+  wipeOfflineCache: async function () {
+    try { sessionStorage.clear(); } catch (e) {}
+    try {
+      if (typeof firebase !== "undefined" && firebase.apps && firebase.apps.length && typeof firebase.firestore === "function") {
+        const fdb = firebase.firestore();
+        await fdb.terminate();
+        await fdb.clearPersistence();
+      }
+    } catch (e) {}
   },
 
   detectInAppBrowser: function () {

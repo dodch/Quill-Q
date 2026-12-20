@@ -1192,68 +1192,60 @@
 
       grid.innerHTML = classes.map((c) => {
         const groups = c.groups || [];
+        const subjects = c.subjects || [];
         return `
-          <div class="admin-class-card" style="background: #ffffff; border: 2.5px solid #1a1816; border-radius: 18px; padding: 20px; box-shadow: 3px 4px 0px #1a1816; display: flex; flex-direction: column; justify-content: space-between;">
-            <div>
-              <div style="display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; margin-bottom: 8px;">
-                <div>
-                  <h3 style="margin: 0; font-family: 'Patrick Hand', cursive; font-size: 22px; color: #1a1816;">${escapeHtml(c.name)}</h3>
-                  <div style="display: flex; gap: 6px; align-items: center; margin-top: 4px;">
-                    <span style="font-size: 11px; font-weight: 800; background: #e89838; color: #1a1816; border: 1.5px solid #1a1816; border-radius: 8px; padding: 2px 7px;">${escapeHtml(c.code)}</span>
-                    <span style="font-size: 11.5px; font-weight: 600; color: #72685d;">${escapeHtml(c.year || '2nd Year')}</span>
-                  </div>
+          <div class="admin-class-card adm-class-card">
+            <div class="adm-card-head">
+              <div>
+                <h3 class="adm-card-title">${escapeHtml(c.name)}</h3>
+                <div class="adm-card-meta">
+                  <span class="adm-code-badge">${escapeHtml(c.code)}</span>
+                  <span class="adm-year">${escapeHtml(c.year || '2nd Year')}</span>
                 </div>
-                <button type="button" class="btn-slot-move btn-edit-class" data-id="${c.id}" title="Edit Class Details" style="width: 32px; height: 32px;">
+              </div>
+              <div class="adm-card-actions">
+                <button type="button" class="adm-icon-btn btn-edit-class" data-id="${c.id}" title="Edit Class Details" aria-label="Edit Class">
                   <i class="fi fi-rr-edit"></i>
                 </button>
-              </div>
-
-              <p style="font-size: 13.5px; color: #63594e; margin: 8px 0 16px; line-height: 1.4;">${escapeHtml(c.description || 'No description provided.')}</p>
-
-              <!-- Groups inside this class -->
-              <div style="border-top: 2px dashed #ded6c5; padding-top: 12px; margin-bottom: 14px;">
-                <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px;">
-                  <strong style="font-size: 13px; color: #1a1816; text-transform: uppercase; letter-spacing: 0.5px;">Groups (${groups.length}):</strong>
-                  <button type="button" class="btn-create-account btn-add-group-to-class" data-id="${c.id}" style="background: #fdfaf3; color: #1a1816; padding: 3px 8px; font-size: 11.5px; box-shadow: 1px 2px 0px #1a1816;">
-                    + Add Group
+                ${classes.length > 1 ? `
+                  <button type="button" class="adm-icon-btn is-danger btn-delete-class" data-id="${c.id}" data-name="${escapeHtml(c.name)}" title="Delete Class" aria-label="Delete Class">
+                    <i class="fi fi-rr-trash"></i>
                   </button>
-                </div>
-                <div style="display: flex; flex-wrap: wrap; gap: 6px;">
-                  ${groups.map((g) => `
-                    <span style="display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 700; background: #fdfaf3; border: 1.5px solid #1a1816; border-radius: 10px; padding: 4px 10px; box-shadow: 1.5px 1.5px 0px #1a1816;">
-                      <span>${escapeHtml(g.name)}</span>
-                      <span style="font-size: 10px; color: #72685d; font-weight: 600;">(${escapeHtml(g.code || g.id)})</span>
-                    </span>
-                  `).join("")}
-                </div>
-              </div>
-
-              <!-- Subjects inside this class -->
-              <div style="border-top: 2px dashed #ded6c5; padding-top: 12px; margin-bottom: 14px;">
-                <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px;">
-                  <strong style="font-size: 13px; color: #1a1816; text-transform: uppercase; letter-spacing: 0.5px;">Subjects (${(c.subjects || []).length}):</strong>
-                  <button type="button" class="btn-create-account btn-manage-subjects" data-id="${c.id}" style="background: #fef08a; color: #1a1816; padding: 3px 8px; font-size: 11.5px; box-shadow: 1px 2px 0px #1a1816;">
-                    ⚙️ Manage Subjects
-                  </button>
-                </div>
-                <div style="display: flex; flex-wrap: wrap; gap: 6px;">
-                  ${(!c.subjects || c.subjects.length === 0) 
-                    ? `<span style="font-size: 12px; color: #8c7e71; font-style: italic;">No subjects added yet.</span>` 
-                    : c.subjects.map((s) => `
-                    <span style="display: inline-flex; align-items: center; gap: 5px; font-size: 11.5px; font-weight: 700; background: #fffdf8; border: 1.5px solid #1a1816; border-radius: 8px; padding: 3px 8px; box-shadow: 1px 1px 0px #1a1816;">
-                      <span>${escapeHtml(s.name)}</span>
-                    </span>
-                  `).join("")}
-                </div>
+                ` : ""}
               </div>
             </div>
 
-            <div style="display: flex; gap: 8px; margin-top: 10px; border-top: 1px solid #efeae0; padding-top: 12px;">
-              ${classes.length > 1 ? `
-                <button type="button" class="btn-slot-delete btn-delete-class" data-id="${c.id}" data-name="${escapeHtml(c.name)}" title="Delete Class" style="padding: 7px 12px;">
-                  <i class="fi fi-rr-trash"></i>
+            ${c.description ? `<p class="adm-card-desc">${escapeHtml(c.description)}</p>` : ""}
+
+            <div class="adm-section">
+              <div class="adm-section-head">
+                <span class="adm-section-label">Groups <em>${groups.length}</em></span>
+                <button type="button" class="adm-btn-sm btn-add-group-to-class" data-id="${c.id}">
+                  <i class="fi fi-rr-plus"></i> Add
                 </button>
-              ` : ""}
+              </div>
+              <div class="adm-pill-row">
+                ${groups.map((g) => `
+                  <span class="adm-pill">
+                    <span>${escapeHtml(g.name)}</span>
+                    <small>${escapeHtml(g.code || g.id)}</small>
+                  </span>
+                `).join("")}
+              </div>
+            </div>
+
+            <div class="adm-section">
+              <div class="adm-section-head">
+                <span class="adm-section-label">Subjects <em>${subjects.length}</em></span>
+                <button type="button" class="adm-btn-sm is-accent btn-manage-subjects" data-id="${c.id}">
+                  <i class="fi fi-rr-settings-sliders"></i> Manage
+                </button>
+              </div>
+              <div class="adm-pill-row">
+                ${subjects.length === 0
+                  ? `<span class="adm-muted">No subjects yet</span>`
+                  : subjects.map((s) => `<span class="adm-pill">${escapeHtml(s.name)}</span>`).join("")}
+              </div>
             </div>
           </div>
         `;
@@ -1350,30 +1342,29 @@
 
       if (subjects.length === 0) {
         subjectsListEl.innerHTML = `
-          <div style="padding: 20px; text-align: center; color: #72685d; font-size: 13.5px; background: #fffdf8; border: 1.5px dashed #ded6c5; border-radius: 10px;">
-            No subjects added to this class yet. Click "+ Add New Subject" to create one.
-          </div>
+          <div class="adm-empty">No subjects yet. Click "+ Add Subject" to create one.</div>
         `;
         return;
       }
 
       subjectsListEl.innerHTML = subjects.map((s) => {
+        const metaParts = [];
+        if (s.prof) metaParts.push(escapeHtml(s.prof));
+        if (s.room) metaParts.push(`Room ${escapeHtml(s.room)}`);
         return `
-          <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px; background: #ffffff; border: 1.5px solid #1a1816; border-radius: 10px; padding: 8px 12px; box-shadow: 1.5px 1.5px 0px #1a1816;">
+          <div class="adm-subject-row">
             <div>
-              <div style="font-size: 14px; font-weight: 800; color: #1a1816; display: flex; align-items: center; gap: 6px;">
+              <div class="adm-subject-name">
                 <span>${escapeHtml(s.name)}</span>
-                ${s.code ? `<span style="font-size: 10.5px; font-weight: 700; background: #e0f2fe; color: #0369a1; border: 1px solid #1a1816; border-radius: 5px; padding: 1px 5px;">${escapeHtml(s.code)}</span>` : ""}
+                ${s.code ? `<span class="adm-subject-code">${escapeHtml(s.code)}</span>` : ""}
               </div>
-              <div style="font-size: 12px; color: #72685d; margin-top: 2px;">
-                ${s.prof ? `<span>Prof: ${escapeHtml(s.prof)}</span> • ` : ""}${s.room ? `<span>Room: ${escapeHtml(s.room)}</span>` : ""}
-              </div>
+              ${metaParts.length ? `<div class="adm-subject-meta">${metaParts.join(" · ")}</div>` : ""}
             </div>
-            <div style="display: flex; gap: 6px;">
-              <button type="button" class="btn-slot-move btn-edit-subject" data-id="${s.id}" title="Edit Subject" style="width: 28px; height: 28px; font-size: 12px;">
+            <div class="adm-card-actions">
+              <button type="button" class="adm-icon-btn btn-edit-subject" data-id="${s.id}" title="Edit Subject" aria-label="Edit Subject">
                 <i class="fi fi-rr-edit"></i>
               </button>
-              <button type="button" class="btn-slot-delete btn-delete-subject" data-id="${s.id}" data-name="${escapeHtml(s.name)}" title="Delete Subject" style="width: 28px; height: 28px; font-size: 12px;">
+              <button type="button" class="adm-icon-btn is-danger btn-delete-subject" data-id="${s.id}" data-name="${escapeHtml(s.name)}" title="Delete Subject" aria-label="Delete Subject">
                 <i class="fi fi-rr-trash"></i>
               </button>
             </div>
@@ -1632,15 +1623,15 @@
     if (tabPending && tabApproved) {
       tabPending.addEventListener("click", () => {
         currentMemberTab = "pending";
-        tabPending.style.background = "#e89838";
-        tabApproved.style.background = "#f4efe4";
+        tabPending.classList.add("active");
+        tabApproved.classList.remove("active");
         renderMembersList();
       });
 
       tabApproved.addEventListener("click", () => {
         currentMemberTab = "approved";
-        tabApproved.style.background = "#e89838";
-        tabPending.style.background = "#f4efe4";
+        tabApproved.classList.add("active");
+        tabPending.classList.remove("active");
         renderMembersList();
       });
     }
@@ -1691,8 +1682,8 @@
                 playAdminNotificationChime();
                 const roleLabel = uData.role === "teacher" ? "Teacher" : "Student";
                 const uName = uData.displayName || "New user";
-                showToast(`🎓 New ${roleLabel} Registration: ${uName}`, "info");
-                sendAdminSystemNotification(`🎓 New ${roleLabel} Registration Request`, `${uName} has registered and is waiting for your approval.`);
+                showToast(`New ${roleLabel} registration: ${uName}`, "info");
+                sendAdminSystemNotification(`New ${roleLabel} Registration Request`, `${uName} has registered and is waiting for your approval.`);
               }
             }
           });
@@ -1802,68 +1793,64 @@
       }
 
       return `
-        <div class="schedule-slot-item" data-id="${user.id}" style="align-items: center; justify-content: space-between;">
-          <div style="display: flex; align-items: center; gap: 14px; flex: 1 1 300px;">
-            <img src="${avatar}" style="width: 44px; height: 44px; border-radius: 50%; border: 2px solid #1a1816; object-fit: cover;" alt="${escapeHtml(name)}" onerror="this.onerror=null;this.src='assets/avatar.jpg';" />
-            <div>
-              <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 3px;">
-                <strong style="font-size: 1.1rem; color: #1a1816;">${escapeHtml(name)}</strong>
-                <span style="font-size: 11px; padding: 2px 7px; border-radius: 6px; border: 1px solid #1a1816; font-weight: 700; background: ${isAdmin ? '#e89838' : (isTeacher ? '#a9c6ec' : '#d1fae5')};">
-                  ${roleBadge}
-                </span>
-                <span style="font-size: 11px; padding: 2px 7px; border-radius: 6px; font-weight: 600; background: ${status === 'approved' ? '#dcfce7' : '#fef3c7'}; color: ${status === 'approved' ? '#15803d' : '#b45309'};">
-                  ● ${status === 'approved' ? 'Approved' : 'Pending'}
-                </span>
-                ${classGroupBadges}
+        <div class="adm-member-row" data-id="${user.id}">
+          <div class="adm-member-left">
+            <img src="${avatar}" class="adm-member-avatar" alt="${escapeHtml(name)}" onerror="this.onerror=null;this.src='assets/avatar.jpg';" />
+            <div class="adm-member-info">
+              <div class="adm-member-name-row">
+                <strong class="adm-member-name">${escapeHtml(name)}</strong>
+                <span class="adm-role-tag ${isAdmin ? 'is-admin' : (isTeacher ? 'is-teacher' : 'is-student')}">${roleBadge}</span>
+                ${status === 'pending' ? `<span class="adm-status-tag is-pending">Pending</span>` : ""}
+                ${status === 'revoked' ? `<span class="adm-status-tag is-revoked">Revoked</span>` : ""}
               </div>
-              <div style="font-size: 0.9rem; color: #5a5148;">
-                <span>${escapeHtml(user.email || 'No email')}</span> • <span>${escapeHtml(academicDetail)}</span>
+              <div class="adm-member-meta">
+                <span>${escapeHtml(user.email || 'No email')}</span>
+                ${academicDetail ? ` · <span>${escapeHtml(academicDetail)}</span>` : ""}
               </div>
             </div>
           </div>
 
-          <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+          <div class="adm-member-actions">
             ${status === 'pending' ? `
-              <button type="button" class="btn-create-account btn-approve-user" data-id="${user.id}" data-name="${escapeHtml(name)}" style="background: #5bae86; padding: 6px 14px; font-size: 13.5px;">
-                Approve ✓
-              </button>
-              <button type="button" class="btn-create-account btn-decline-user" data-id="${user.id}" data-name="${escapeHtml(name)}" style="background: #ffc9c9; color: #991b1b; padding: 6px 14px; font-size: 13.5px;">
-                Decline ✕
-              </button>
+              <button type="button" class="adm-btn-sm is-success btn-approve-user" data-id="${user.id}" data-name="${escapeHtml(name)}">Approve</button>
+              <button type="button" class="adm-btn-sm is-danger btn-decline-user" data-id="${user.id}" data-name="${escapeHtml(name)}">Decline</button>
             ` : ""}
 
-            ${isTeacher ? `
-              <button type="button" class="btn-create-account btn-assign-classes" data-id="${user.id}" data-name="${escapeHtml(name)}" style="background: #fdfaf3; color: #1a1816; padding: 6px 12px; font-size: 13px; box-shadow: 1.5px 2px 0px #1a1816;">
-                Assign Classes
-              </button>
+            ${status === 'revoked' ? `
+              <button type="button" class="adm-btn-sm is-success btn-approve-user" data-id="${user.id}" data-name="${escapeHtml(name)}">Restore</button>
             ` : ""}
 
-            ${(!isAdmin && !isTeacher) ? `
-              <button type="button" class="btn-create-account btn-reassign-student" data-id="${user.id}" data-name="${escapeHtml(name)}" data-class="${user.classId || '2ang-aff'}" data-group="${user.group || 'grp1'}" style="background: #fdfaf3; color: #1a1816; padding: 6px 12px; font-size: 13px; box-shadow: 1.5px 2px 0px #1a1816;">
-                Reassign Class
-              </button>
+            ${isTeacher && status === 'approved' ? `
+              <button type="button" class="adm-btn-sm btn-assign-classes" data-id="${user.id}" data-name="${escapeHtml(name)}">Classes</button>
+            ` : ""}
+
+            ${(!isAdmin && !isTeacher && status === 'approved') ? `
+              <button type="button" class="adm-btn-sm btn-reassign-student" data-id="${user.id}" data-name="${escapeHtml(name)}" data-class="${user.classId || '2ang-aff'}" data-group="${user.group || 'grp1'}">Reassign</button>
             ` : ""}
 
             ${!isAdmin && status === 'approved' ? `
-              <button type="button" class="btn-slot-edit btn-toggle-role" data-id="${user.id}" data-role="${user.role || 'student'}" data-name="${escapeHtml(name)}" title="Change Role">
-                ${isTeacher ? "Switch to Student" : "Switch to Teacher"}
+              <button type="button" class="adm-btn-sm btn-toggle-role" data-id="${user.id}" data-role="${user.role || 'student'}" data-name="${escapeHtml(name)}" title="Change Role">
+                ${isTeacher ? "Make Student" : "Make Teacher"}
               </button>
-              <button type="button" class="btn-slot-delete btn-revoke-user" data-id="${user.id}" data-name="${escapeHtml(name)}" title="Revoke Approval">
-                Revoke
-              </button>
+              <button type="button" class="adm-btn-sm is-danger btn-revoke-user" data-id="${user.id}" data-name="${escapeHtml(name)}" title="Revoke Access">Revoke</button>
             ` : ""}
 
-            ${isAdmin ? `
-              <span style="font-size: 13px; font-weight: 700; color: #b45309; padding: 4px 10px; background: #fef3c7; border-radius: 8px; border: 1px solid #d97706;">
-                Super Admin 👑
-              </span>
-            ` : ""}
+            ${isAdmin ? `<span class="adm-role-tag is-admin">Super Admin</span>` : ""}
           </div>
         </div>
       `;
     }).join("");
 
-    // Attach Event Handlers
+    // Attach Event Handlers — tap card to toggle actions drawer
+    listEl.querySelectorAll(".adm-member-row").forEach((row) => {
+      row.addEventListener("click", (e) => {
+        if (e.target.closest("button, a")) return;
+        const wasOpen = row.classList.contains("is-expanded");
+        listEl.querySelectorAll(".adm-member-row.is-expanded").forEach((r) => r.classList.remove("is-expanded"));
+        if (!wasOpen) row.classList.add("is-expanded");
+      });
+    });
+
     listEl.querySelectorAll(".btn-approve-user").forEach((btn) => {
       btn.addEventListener("click", async () => {
         const uid = btn.dataset.id;
@@ -1947,7 +1934,7 @@
         const uid = btn.dataset.id;
         const name = btn.dataset.name;
         const confirmed = await showCustomConfirm(
-          `Revoke access for ${name}? Their account will return to pending approval status.`,
+          `Revoke access for ${name}? They will immediately lose access to the workspace until you restore them.`,
           "Revoke Access",
           '<i class="fi fi-rr-exclamation"></i>',
           "Revoke",
@@ -1958,7 +1945,9 @@
         if (confirmed) {
           try {
             await db.collection("users").doc(uid).update({
-              status: "pending"
+              status: "revoked",
+              revokedAt: firebase.firestore.FieldValue.serverTimestamp(),
+              revokedBy: currentUser ? currentUser.uid : null
             });
             showToast(`Access revoked for ${name}.`, "warning");
           } catch (e) {

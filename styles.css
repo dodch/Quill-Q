@@ -13558,14 +13558,26 @@ body.editor-page[data-doc-theme="dark"] .html-page-spinner {
 
 .main[data-current-page="chat"],
 .main[data-current-page="approvals"],
-.main[data-current-page="subjects"] {
+.main[data-current-page="subjects"],
+.main[data-current-page="profile"] {
   grid-template-columns: 1fr;
   max-width: 1240px;
 }
 
+.main[data-current-page="profile"] {
+  max-width: 820px;
+}
+
 .main[data-current-page="subjects"] .col-right,
-.main[data-current-page="approvals"] .col-right {
+.main[data-current-page="approvals"] .col-right,
+.main[data-current-page="profile"] .col-right {
   display: none !important;
+}
+
+.profile-footer-actions {
+  display: flex;
+  justify-content: center;
+  margin-top: 22px;
 }
 
 .col-left {

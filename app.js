@@ -1592,7 +1592,7 @@ function switchView(page) {
       const viewProfile = document.getElementById("view-profile");
       if (viewProfile) viewProfile.classList.remove("view-hidden");
       if (mainEl) mainEl.classList.remove("on-schedule-view");
-      if (hwNote) hwNote.classList.remove("view-hidden");
+      if (hwNote) hwNote.classList.add("view-hidden");
       if (subjectsSide) subjectsSide.classList.add("view-hidden");
       if (homeworksSide) homeworksSide.classList.add("view-hidden");
       renderProfileView();
@@ -5899,6 +5899,8 @@ function initFirebaseAuthAndProfile() {
               await showCustomAlert("Congratulations! Your account has been approved by the admin.", "Approved", '<i class="fi fi-rr-badge-check"></i>');
               navigateToDashboard();
               return;
+            } else if (data.status === "revoked") {
+              await showCustomAlert("Your account access has been revoked by the administrator.", "Access Revoked", '<i class="fi fi-rr-ban"></i>');
             } else if (data.status === "declined") {
               await showCustomAlert("Your account registration request has not been approved. Please contact the administrator.", "Registration Status", '<i class="fi fi-rr-cross-circle"></i>');
             } else {
@@ -5960,6 +5962,41 @@ function initFirebaseAuthAndProfile() {
     });
   }
 
+  // Real-time account status watcher: kicks revoked/declined users out immediately
+  let userStatusUnsub = null;
+  function bindUserStatusWatcher(user) {
+    if (userStatusUnsub) {
+      try { userStatusUnsub(); } catch (e) {}
+      userStatusUnsub = null;
+    }
+    if (!user || !db) return;
+    userStatusUnsub = db.collection("users").doc(user.uid).onSnapshot((snap) => {
+      if (!snap.exists) return;
+      const data = snap.data();
+      if (!data) return;
+      currentProfile = data;
+      try { localStorage.setItem("quill_q_profile", JSON.stringify(data)); } catch (e) {}
+      const isAdmin = isSuperAdminUser(data);
+      const isApproved = data.status === "approved" || isAdmin;
+      if (!isApproved && data.profileCompleted) {
+        try { sessionStorage.clear(); } catch (e) {}
+        if (window.GlobalOmniSearch) {
+          window.GlobalOmniSearch.docsIndex = [];
+          window.GlobalOmniSearch.hasDocsLoaded = false;
+        }
+        const recentEl = document.getElementById("home-recently-added-list");
+        if (recentEl) recentEl.innerHTML = "";
+        bindUserTasks(null);
+        bindServerSchedule(null);
+        bindServerChat(null);
+        bindQuickNotesListener(null);
+        navigateToPendingApproval(data);
+      }
+    }, (err) => {
+      console.warn("User status watcher error:", err);
+    });
+  }
+
   // Firebase Auth State Listener
   if (auth) {
     auth.onAuthStateChanged(async (user) => {
@@ -5986,6 +6023,7 @@ function initFirebaseAuthAndProfile() {
 
         if (profile && profile.profileCompleted) {
           applyProfileToUI(profile);
+          bindUserStatusWatcher(user);
           const isAdmin = isSuperAdminUser(profile);
           const isApproved = profile.status === "approved" || isAdmin;
 
@@ -6008,6 +6046,7 @@ function initFirebaseAuthAndProfile() {
           }
         }
       } else {
+        bindUserStatusWatcher(null);
         currentUser = null;
         currentProfile = null;
         localStorage.removeItem("quill_q_profile");

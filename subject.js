@@ -774,6 +774,17 @@
           docsLoadWatchdog = null;
         }
         console.error("Firestore document listener error:", error);
+        if (error && (error.code === "permission-denied" || error.code === "unauthenticated")) {
+          allDocumentsCache = [];
+          if (docsGrid) docsGrid.innerHTML = "";
+          if (window.QuillNet && typeof window.QuillNet.wipeOfflineCache === "function") {
+            window.QuillNet.wipeOfflineCache().finally(() => window.location.replace("index.html"));
+          } else {
+            try { sessionStorage.clear(); } catch (e) {}
+            window.location.replace("index.html");
+          }
+          return;
+        }
         if (!renderedFromCache) {
           renderDocsErrorState(error.message);
         }
@@ -1334,6 +1345,28 @@
 
         currentUser = user;
 
+        // Live revocation watcher while browsing Subject Hub
+        try {
+          db.collection("users").doc(user.uid).onSnapshot((uSnap) => {
+            if (!uSnap.exists) return;
+            const uData = uSnap.data();
+            if (!uData) return;
+            currentProfile = uData;
+            try { localStorage.setItem("quill_q_profile", JSON.stringify(uData)); } catch (e) {}
+            if (uData.status !== "approved" && !isSuperAdminUser(uData, user)) {
+              if (documentsUnsubscribe) { try { documentsUnsubscribe(); } catch (e) {} }
+              allDocumentsCache = [];
+              if (docsGrid) docsGrid.innerHTML = "";
+              if (window.QuillNet && typeof window.QuillNet.wipeOfflineCache === "function") {
+                window.QuillNet.wipeOfflineCache().finally(() => window.location.replace("index.html"));
+              } else {
+                try { sessionStorage.clear(); } catch (e) {}
+                window.location.replace("index.html");
+              }
+            }
+          });
+        } catch (e) {}
+
         // Fetch User Profile from Firestore (with localStorage cache fallback so network blips don't mark user pending)
         let cachedProfile = null;
         try {
@@ -1354,6 +1387,15 @@
           if (userDoc.exists) {
             currentProfile = userDoc.data();
             try { localStorage.setItem("quill_q_profile", JSON.stringify(currentProfile)); } catch (e) {}
+            if (currentProfile.status !== "approved" && !isSuperAdminUser(currentProfile, user)) {
+              if (window.QuillNet && typeof window.QuillNet.wipeOfflineCache === "function") {
+                await window.QuillNet.wipeOfflineCache();
+              } else {
+                try { sessionStorage.clear(); } catch (e) {}
+              }
+              window.location.replace("index.html");
+              return;
+            }
           } else if (cachedProfile) {
             currentProfile = cachedProfile;
           } else {
