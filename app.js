@@ -6012,12 +6012,15 @@ function initFirebaseAuthAndProfile() {
   }
 
   // Real-time account status watcher: kicks revoked/declined users out immediately
+  // and brings them right back in if an admin restores/approves their account
   let userStatusUnsub = null;
+  let lastApprovedState = null;
   function bindUserStatusWatcher(user) {
     if (userStatusUnsub) {
       try { userStatusUnsub(); } catch (e) {}
       userStatusUnsub = null;
     }
+    lastApprovedState = null;
     if (!user || !db) return;
     userStatusUnsub = db.collection("users").doc(user.uid).onSnapshot((snap) => {
       if (!snap.exists) return;
@@ -6027,6 +6030,8 @@ function initFirebaseAuthAndProfile() {
       try { localStorage.setItem("quill_q_profile", JSON.stringify(data)); } catch (e) {}
       const isAdmin = isSuperAdminUser(data);
       const isApproved = data.status === "approved" || isAdmin;
+      const prevApproved = lastApprovedState;
+      lastApprovedState = isApproved;
       if (!isApproved) {
         try { sessionStorage.clear(); } catch (e) {}
         if (window.GlobalOmniSearch) {
@@ -6040,6 +6045,21 @@ function initFirebaseAuthAndProfile() {
         bindServerChat(null);
         bindQuickNotesListener(null);
         navigateToPendingApproval(data);
+      } else {
+        const pendingPage = document.getElementById("pending-approval-page");
+        const isOnPendingPage = Boolean(pendingPage && !pendingPage.classList.contains("view-hidden"));
+        if ((prevApproved === false || isOnPendingPage) && data.profileCompleted) {
+          applyProfileToUI(data);
+          bindUserTasks(user);
+          bindServerSchedule(user);
+          bindServerChat(user);
+          bindQuickNotesListener(user);
+          if (typeof Notification !== "undefined" && Notification.permission === "granted") {
+            registerDeviceFCMToken().catch(console.warn);
+          }
+          navigateToDashboard();
+          renderSubjectsView();
+        }
       }
     }, (err) => {
       console.warn("User status watcher error:", err);

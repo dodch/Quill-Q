@@ -1855,23 +1855,46 @@
       btn.addEventListener("click", async () => {
         const uid = btn.dataset.id;
         const name = btn.dataset.name;
+        const targetUser = cachedMembers.find((u) => u.id === uid);
+        const isRestore = Boolean(targetUser && targetUser.status === "revoked");
         const confirmed = await showCustomConfirm(
-          `Approve registration for ${name}? They will immediately receive access to Quill-Q lectures, timetables, and homework.`,
-          "Approve Member",
+          isRestore
+            ? `Restore access for ${name}? They will immediately regain access to Quill-Q lectures, timetables, and homework.`
+            : `Approve registration for ${name}? They will immediately receive access to Quill-Q lectures, timetables, and homework.`,
+          isRestore ? "Restore Access" : "Approve Member",
           '<i class="fi fi-rr-check"></i>',
-          "Approve",
+          isRestore ? "Restore" : "Approve",
           "Cancel"
         );
 
         if (confirmed) {
           try {
-            await db.collection("users").doc(uid).update({
+            const targetEmail = (targetUser && targetUser.email ? targetUser.email : "").toLowerCase().trim();
+            const matchingIds = new Set([uid]);
+            if (isRestore && targetEmail) {
+              cachedMembers.forEach((u) => {
+                if ((u.email || "").toLowerCase().trim() === targetEmail && u.status === "revoked") {
+                  matchingIds.add(u.id);
+                }
+              });
+            }
+            const updatePayload = {
               status: "approved",
-              approvedAt: new Date().toISOString()
-            });
-            showToast(`${name} has been approved!`, "success");
+              approvedAt: new Date().toISOString(),
+              revokedAt: firebase.firestore.FieldValue.delete(),
+              revokedBy: firebase.firestore.FieldValue.delete()
+            };
+            await Promise.all(Array.from(matchingIds).map((id) =>
+              db.collection("users").doc(id).update(updatePayload)
+            ));
+            showToast(
+              isRestore
+                ? `Access restored for ${name}${matchingIds.size > 1 ? ` (${matchingIds.size} records)` : ""}!`
+                : `${name} has been approved!`,
+              "success"
+            );
           } catch (e) {
-            showToast("Approval failed: " + e.message, "error");
+            showToast((isRestore ? "Restore failed: " : "Approval failed: ") + e.message, "error");
           }
         }
       });

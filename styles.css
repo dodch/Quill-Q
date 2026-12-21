@@ -13286,15 +13286,147 @@ body[data-doc-theme="dark"] .custom-dialog-card .custom-dialog-actions .task-btn
 
 body[data-doc-theme="dark"] .inapp-toast {
   background: #24211d !important;
-  color: #efeae1 !important;
-  border-color: #3d3831 !important;
-  box-shadow: 3px 4px 0 #0d0c0b !important;
+  color: #f3ede3 !important;
+  border-color: #4a433a !important;
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.55), 0 2px 6px rgba(0, 0, 0, 0.35) !important;
+}
+
+body[data-doc-theme="dark"] .inapp-toast:hover {
+  background: #2a2621 !important;
+  border-color: #5c5448 !important;
+  box-shadow: 0 14px 32px rgba(0, 0, 0, 0.62), 0 3px 8px rgba(0, 0, 0, 0.4) !important;
+}
+
+body[data-doc-theme="dark"] .inapp-toast-title {
+  color: #f7f3eb !important;
+}
+
+body[data-doc-theme="dark"] .inapp-toast-desc {
+  color: #d6cec2 !important;
+}
+
+body[data-doc-theme="dark"] .inapp-toast-meta {
+  color: #a99f91 !important;
+}
+
+body[data-doc-theme="dark"] .inapp-toast-close {
+  color: #a99f91 !important;
+}
+
+body[data-doc-theme="dark"] .inapp-toast-close:hover {
+  color: #ffffff !important;
+}
+
+body[data-doc-theme="dark"] .inapp-toast-icon-wrap {
+  border-color: rgba(255, 255, 255, 0.16) !important;
+  box-shadow: none !important;
+}
+
+body[data-doc-theme="dark"] .inapp-toast-badge {
+  border-color: rgba(255, 255, 255, 0.14) !important;
+}
+
+body[data-doc-theme="dark"] .toast-hw .inapp-toast-icon-wrap {
+  background: #423616 !important;
+  color: #fde047 !important;
+}
+
+body[data-doc-theme="dark"] .toast-hw .inapp-toast-badge {
+  background: #3b3014 !important;
+  color: #fef08a !important;
+}
+
+body[data-doc-theme="dark"] .toast-rem .inapp-toast-icon-wrap {
+  background: #442134 !important;
+  color: #f9a8d4 !important;
+}
+
+body[data-doc-theme="dark"] .toast-rem .inapp-toast-badge {
+  background: #3c1d2e !important;
+  color: #fbcfe8 !important;
+}
+
+body[data-doc-theme="dark"] .toast-info .inapp-toast-icon-wrap {
+  background: #17344a !important;
+  color: #7dd3fc !important;
+}
+
+body[data-doc-theme="dark"] .toast-info .inapp-toast-badge {
+  background: #142d40 !important;
+  color: #bae6fd !important;
+}
+
+body[data-doc-theme="dark"] .toast-chat .inapp-toast-icon-wrap {
+  background: #1a3052 !important;
+  color: #93c5fd !important;
+}
+
+body[data-doc-theme="dark"] .toast-chat .inapp-toast-badge {
+  background: #162947 !important;
+  color: #bfdbfe !important;
+}
+
+body[data-doc-theme="dark"] .toast-warning .inapp-toast-icon-wrap {
+  background: #423616 !important;
+  color: #facc15 !important;
+}
+
+body[data-doc-theme="dark"] .toast-warning .inapp-toast-badge {
+  background: #3b3014 !important;
+  color: #fef08a !important;
+}
+
+body[data-doc-theme="dark"] .toast-error .inapp-toast-icon-wrap {
+  background: #4c1d1d !important;
+  color: #fca5a5 !important;
+}
+
+body[data-doc-theme="dark"] .toast-error .inapp-toast-badge {
+  background: #451a1a !important;
+  color: #fecaca !important;
+}
+
+body[data-doc-theme="dark"] .toast-doc .inapp-toast-icon-wrap {
+  background: #193827 !important;
+  color: #86efac !important;
+}
+
+body[data-doc-theme="dark"] .toast-doc .inapp-toast-badge {
+  background: #163122 !important;
+  color: #bbf7d0 !important;
+}
+
+body[data-doc-theme="dark"] .toast-exercise .inapp-toast-icon-wrap {
+  background: #432816 !important;
+  color: #fdba74 !important;
+}
+
+body[data-doc-theme="dark"] .toast-exercise .inapp-toast-badge {
+  background: #3b2313 !important;
+  color: #fed7aa !important;
 }
 
 body[data-doc-theme="dark"] .inapp-toast.toast-error {
-  background: #3b1c1c !important;
-  color: #ffc9c9 !important;
-  border-color: #c92a2a !important;
+  background: #341818 !important;
+  color: #ffd8d8 !important;
+  border-color: #b84242 !important;
+}
+
+body[data-doc-theme="dark"] .inapp-toast.toast-error .inapp-toast-title {
+  color: #ffe3e3 !important;
+}
+
+body[data-doc-theme="dark"] .inapp-toast.toast-error .inapp-toast-desc {
+  color: #f5c2c2 !important;
+}
+
+body[data-doc-theme="dark"] .inapp-toast.toast-error .inapp-toast-meta,
+body[data-doc-theme="dark"] .inapp-toast.toast-error .inapp-toast-close {
+  color: #dfa3a3 !important;
+}
+
+body[data-doc-theme="dark"] .inapp-toast.toast-error .inapp-toast-close:hover {
+  color: #ffffff !important;
 }
 
 body[data-doc-theme="dark"] .subject-switcher-select option {
