@@ -2665,7 +2665,11 @@
       `;
       document.body.appendChild(modalBackdrop);
 
+      const modalCard = modalBackdrop.querySelector(".qk-modal-card");
       const openKittenModal = () => {
+        if (modalCard && modalCard.parentNode !== modalBackdrop) {
+          modalBackdrop.appendChild(modalCard);
+        }
         renderKittenHud();
         modalBackdrop.classList.add("is-open");
       };
@@ -5078,6 +5082,33 @@
         body[data-doc-theme="dark"] .quill-theme-opt.is-active {
           color: #e5835c;
         }
+        @media (max-width: 640px) {
+          .quill-theme-submenu {
+            position: static;
+            right: auto;
+            top: auto;
+            min-width: 0;
+            width: 100%;
+            margin-top: 4px;
+            padding: 4px 6px 4px 10px;
+            border-radius: 10px;
+            box-shadow: none;
+            background: rgba(28, 25, 23, 0.04);
+            border: 1px solid rgba(28, 25, 23, 0.08);
+          }
+          .quill-theme-submenu::after {
+            display: none;
+          }
+          html[data-doc-theme="dark"] .quill-theme-submenu,
+          body[data-doc-theme="dark"] .quill-theme-submenu {
+            background: rgba(255, 255, 255, 0.05);
+            border-color: rgba(255, 255, 255, 0.08);
+            box-shadow: none;
+          }
+          .quill-theme-opt {
+            padding: 8px 10px;
+          }
+        }
         .quill-prefs-menu {
           transition: opacity 0.2s ease, transform 0.24s cubic-bezier(0.22, 1, 0.36, 1), width 0.28s cubic-bezier(0.22, 1, 0.36, 1), padding 0.24s ease;
         }
@@ -5500,6 +5531,11 @@
       const prefsMochiSlot = prefsWrap.querySelector("#quill-prefs-mochi-slot");
       const collapseMochiPanel = () => {
         if (prefsMenu) prefsMenu.classList.remove("is-mochi-expanded");
+        const modalBackdrop = document.getElementById("qk-modal");
+        const card = prefsMochiSlot ? prefsMochiSlot.querySelector(".qk-modal-card") : null;
+        if (card && modalBackdrop && card.parentNode !== modalBackdrop) {
+          modalBackdrop.appendChild(card);
+        }
       };
       const expandMochiPanel = () => {
         const modalBackdrop = document.getElementById("qk-modal");
@@ -5554,13 +5590,22 @@
         if (btn) btn.setAttribute("aria-expanded", "true");
       };
 
+      const allowHoverSubmenu = (e) => e.pointerType === "mouse" && window.innerWidth > 640;
       if (soundGroup) {
-        soundGroup.addEventListener("pointerenter", () => openSubmenu(soundGroup, prefsSoundBtn));
-        soundGroup.addEventListener("pointerleave", () => closeSubmenus());
+        soundGroup.addEventListener("pointerenter", (e) => {
+          if (allowHoverSubmenu(e)) openSubmenu(soundGroup, prefsSoundBtn);
+        });
+        soundGroup.addEventListener("pointerleave", (e) => {
+          if (allowHoverSubmenu(e)) closeSubmenus();
+        });
       }
       if (themeGroup) {
-        themeGroup.addEventListener("pointerenter", () => openSubmenu(themeGroup, prefsThemeBtn));
-        themeGroup.addEventListener("pointerleave", () => closeSubmenus());
+        themeGroup.addEventListener("pointerenter", (e) => {
+          if (allowHoverSubmenu(e)) openSubmenu(themeGroup, prefsThemeBtn);
+        });
+        themeGroup.addEventListener("pointerleave", (e) => {
+          if (allowHoverSubmenu(e)) closeSubmenus();
+        });
       }
 
       if (prefsSoundBtn) {
