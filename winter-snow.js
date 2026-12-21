@@ -18,6 +18,8 @@
   let ctx = null;
   let snowmanEl = null;
   let snowmanStyleEl = null;
+  let reindeerEl = null;
+  let reindeerStyleEl = null;
   let holidayDecorEl = null;
   let holidayStyleEl = null;
   let catRootEl = null;
@@ -410,6 +412,7 @@
     if (now - lastSurfaceScan < 400) return;
     lastSurfaceScan = now;
     updateSnowmanVisibility();
+    updateReindeerVisibility();
     updateHolidayDecorVisibility();
     const dark = isDarkTheme();
     if (lastDriftDark !== dark) {
@@ -503,6 +506,21 @@
     if (!snowmanEl) return;
     const show = isEnabled && isEditorDesktop() && !isHtmlPageViewerOpen();
     snowmanEl.style.display = show ? "block" : "none";
+  }
+
+  function isReindeerDesktopView() {
+    if (window.innerWidth < 1024) return false;
+    const viewSubjects = document.getElementById("view-subjects");
+    const viewHomeworks = document.getElementById("view-homeworks");
+    const onSubjects = Boolean(viewSubjects && !viewSubjects.classList.contains("view-hidden"));
+    const onHomeworks = Boolean(viewHomeworks && !viewHomeworks.classList.contains("view-hidden"));
+    return onSubjects || onHomeworks;
+  }
+
+  function updateReindeerVisibility() {
+    if (!reindeerEl) return;
+    const show = isEnabled && isReindeerDesktopView() && !isHtmlPageViewerOpen();
+    reindeerEl.style.display = show ? "block" : "none";
   }
 
   function updateHolidayDecorVisibility() {
@@ -3396,6 +3414,1021 @@
     updateSnowmanVisibility();
   }
 
+  function mountSubjectsReindeer() {
+    const viewSubjects = document.getElementById("view-subjects");
+    if (!viewSubjects) return;
+    if (!reindeerStyleEl) {
+      reindeerStyleEl = document.createElement("style");
+      reindeerStyleEl.id = "quill-winter-reindeer-style";
+      reindeerStyleEl.textContent = `
+        #quill-winter-reindeer {
+          position: fixed;
+          bottom: 0;
+          right: 130px;
+          width: 220px;
+          height: auto;
+          z-index: 12;
+          pointer-events: none;
+          user-select: none;
+          -webkit-user-select: none;
+          display: none;
+          transform: scale(0.88);
+          transform-origin: bottom right;
+        }
+        #quill-winter-reindeer,
+        #quill-winter-reindeer *,
+        #quill-winter-reindeer *::before,
+        #quill-winter-reindeer *::after {
+          box-sizing: content-box !important;
+        }
+        #quill-winter-reindeer .qdeer-stage {
+          position: relative;
+          width: 220px;
+          height: auto;
+          padding-bottom: 3px;
+          overflow: visible;
+        }
+        #quill-winter-reindeer .deer {
+          width: 50px;
+          margin: 0 auto;
+          position: relative;
+        }
+        #quill-winter-reindeer .rocking {
+          animation: qdeer-rocking .4s ease-in-out infinite alternate-reverse;
+          transform-origin: bottom left;
+          position: relative;
+          z-index: 1;
+        }
+        #quill-winter-reindeer .head {
+          position: relative;
+          width: 50px;
+        }
+        #quill-winter-reindeer .horns {
+          animation: qdeer-rocking .4s cubic-bezier(0.4, 0, 0.2, 1) infinite alternate-reverse;
+          height: 55px;
+          position: relative;
+          top: 21px;
+          width: 50px;
+        }
+        #quill-winter-reindeer .horn {
+          position: relative;
+        }
+        #quill-winter-reindeer .horn::before {
+          background-color: #91655d;
+          border-radius: 7px 7px 0 0;
+          content: '';
+          display: block;
+          height: 55px;
+          position: absolute;
+          width: 7px;
+          z-index: 1;
+        }
+        #quill-winter-reindeer .horn .line {
+          background-color: #91655d;
+          border-radius: 7px 0 0 7px;
+          height: 7px;
+          width: 20px;
+          margin-bottom: 15px;
+          position: relative;
+          top: 10px;
+        }
+        #quill-winter-reindeer .horn .line-one {
+          width: 15px;
+        }
+        #quill-winter-reindeer .horn .line-three {
+          top: -22px;
+          width: 17px;
+        }
+        #quill-winter-reindeer .horn-left {
+          top: -7px;
+          transform: rotate(-25deg);
+        }
+        #quill-winter-reindeer .horn-left::before {
+          box-shadow: inset 2px 0 0 0 #9c7169;
+        }
+        #quill-winter-reindeer .horn-left .line {
+          box-shadow: inset 0 2px 0 0 #9c7169;
+          right: 15px;
+          transform: rotate(30deg);
+        }
+        #quill-winter-reindeer .horn-left .line-one {
+          right: 10px;
+        }
+        #quill-winter-reindeer .horn-left .line-three {
+          box-shadow: inset 0 -2px 0 0 #9c7169;
+          right: -3px;
+          transform: rotate(160deg);
+        }
+        #quill-winter-reindeer .horn-right {
+          bottom: 55px;
+          left: 40px;
+          transform: rotate(25deg);
+        }
+        #quill-winter-reindeer .horn-right::before {
+          box-shadow: inset -2px 0 0 0 #835f5a;
+        }
+        #quill-winter-reindeer .horn-right .line {
+          box-shadow: inset 0 2px 0 0 #835f5a;
+          right: -2px;
+          transform: rotate(150deg);
+        }
+        #quill-winter-reindeer .horn-right .line-three {
+          right: 13px;
+          transform: rotate(20deg);
+        }
+        #quill-winter-reindeer .ears {
+          position: absolute;
+          top: 70px;
+        }
+        #quill-winter-reindeer .ear {
+          background-color: #91655d;
+          border-radius: 100% 50% 50% 50%;
+          height: 18px;
+          position: relative;
+          right: 20px;
+          top: 10px;
+          transform: rotate(30deg);
+          transform-origin: 100%;
+          width: 30px;
+        }
+        #quill-winter-reindeer .ear::before {
+          background-color: #e7beb2;
+          border-radius: 100% 50% 50% 50%;
+          height: 9px;
+          content: '';
+          display: block;
+          left: 5px;
+          position: relative;
+          top: 5px;
+          width: 15px;
+        }
+        #quill-winter-reindeer .ear-left {
+          animation: qdeer-ear-left 2s cubic-bezier(0.6, -0.28, 0.74, 0.05) infinite alternate-reverse;
+          transform: rotate(30deg);
+        }
+        #quill-winter-reindeer .ear-right {
+          animation: qdeer-ear-right 2s cubic-bezier(0.6, -0.28, 0.74, 0.05) 2s infinite alternate-reverse;
+          left: 10px;
+          right: 0;
+          top: -8px;
+          transform: rotate(160deg);
+        }
+        #quill-winter-reindeer .eyes {
+          position: absolute;
+          top: 90px;
+          right: -5px;
+          width: 32px;
+          z-index: 2;
+        }
+        #quill-winter-reindeer .eyes .eye {
+          background: linear-gradient(0deg, white 50%, #aa8275 50%);
+          border-radius: 15px;
+          height: 15px;
+          width: 15px;
+        }
+        #quill-winter-reindeer .eyes .eye::before {
+          animation: qdeer-eaves 3s infinite alternate-reverse;
+          background-color: #aa8275;
+          border-radius: 9px 9px 0 0;
+          height: 9px;
+          content: '';
+          display: block;
+          position: relative;
+          width: 15px;
+          top: -1px;
+          z-index: 1;
+        }
+        #quill-winter-reindeer .eyes .eye::after {
+          animation: qdeer-eyes 3s infinite alternate-reverse;
+          background-color: #495169;
+          border-radius: 5px;
+          height: 5px;
+          content: '';
+          display: block;
+          left: 5px;
+          position: relative;
+          top: -3px;
+          transform: translate(3px, 2px);
+          width: 5px;
+        }
+        #quill-winter-reindeer .eyes .eye-left {
+          float: left;
+        }
+        #quill-winter-reindeer .eyes .eye-right {
+          float: right;
+        }
+        #quill-winter-reindeer .nose {
+          background-color: #91655d;
+          border-radius: 0 7px 15px;
+          top: 47px;
+          height: 18px;
+          left: 40px;
+          position: relative;
+          width: 20px;
+          z-index: 2;
+        }
+        #quill-winter-reindeer .nose::before {
+          background-color: #fb5d5d;
+          border-radius: 15px;
+          content: '';
+          display: block;
+          height: 14px;
+          position: absolute;
+          right: -.5px;
+          top: -.5px;
+          width: 16px;
+        }
+        #quill-winter-reindeer .nose::after {
+          background-color: white;
+          border-radius: 5px;
+          content: '';
+          display: block;
+          height: 2px;
+          position: absolute;
+          right: 4px;
+          top: 2px;
+          width: 5px;
+        }
+        #quill-winter-reindeer .body {
+          background-color: #91655d;
+          border-radius: 50px 50px 0;
+          box-shadow: inset 7px 0 0 0 #9c7169;
+          height: 140px;
+          position: relative;
+          width: 50px;
+          z-index: 1;
+        }
+        #quill-winter-reindeer .body::before {
+          background-color: #e7beb2;
+          border-radius: 20px 0 0 20px;
+          bottom: 20px;
+          box-shadow: inset -7px 0 0 0 #c39e9a;
+          content: '';
+          display: block;
+          height: 65px;
+          position: absolute;
+          right: 0;
+          width: 20px;
+        }
+        #quill-winter-reindeer .hooves {
+          position: relative;
+          bottom: 40px;
+          right: 34px;
+        }
+        #quill-winter-reindeer .hoof-one {
+          animation: qdeer-jump .3s ease-in-out infinite alternate-reverse;
+          left: 10px;
+          position: relative;
+          top: 70px;
+          transform: rotate(25deg);
+          transform-origin: 100% 50%;
+        }
+        #quill-winter-reindeer .hoof-one .line {
+          height: 30px;
+          border: 20px solid;
+          border-radius: 40px;
+          border-color: transparent transparent #91655d transparent;
+          left: 25px;
+          width: 30px;
+          position: relative;
+          top: 5px;
+          transform: rotate(-30deg);
+        }
+        #quill-winter-reindeer .hoof-one .anim-part {
+          position: relative;
+          bottom: 23px;
+          left: 81px;
+          transform: rotate(-75deg);
+          transform-origin: left;
+        }
+        #quill-winter-reindeer .hoof-one .circle {
+          animation: qdeer-hoof-one .3s ease-in-out infinite alternate-reverse;
+          background-color: #91655d;
+          height: 20px;
+          width: 20px;
+          border-radius: 30px;
+          transform: translateX(3px) rotate(0deg);
+        }
+        #quill-winter-reindeer .hoof-one .circle-last {
+          border-radius: 20px 0 0 20px;
+          transform: translateX(2px) rotate(0deg);
+        }
+        #quill-winter-reindeer .hoof-one .circle-last::before {
+          content: '';
+          display: block;
+          border-top: 20px solid #674a4a;
+          border-left: 7px solid transparent;
+          height: 0;
+          left: 10px;
+          width: 7px;
+          position: relative;
+          z-index: 1;
+        }
+        #quill-winter-reindeer .hoof-one .circle-last::after {
+          background-color: #ffb63c;
+          border-radius: 10px;
+          bottom: 30px;
+          content: '';
+          display: block;
+          height: 40px;
+          left: 19px;
+          position: relative;
+          width: 9px;
+        }
+        #quill-winter-reindeer .hoof-two {
+          animation: qdeer-jump-two .3s ease-in-out infinite alternate-reverse;
+          left: 55px;
+          position: relative;
+          top: 10px;
+          z-index: -1;
+        }
+        #quill-winter-reindeer .hoof-two .line-one,
+        #quill-winter-reindeer .hoof-two .line-two {
+          height: 10px;
+          border: 20px solid;
+          border-radius: 40px;
+          border-color: transparent transparent #91655d transparent;
+          width: 10px;
+          position: absolute;
+        }
+        #quill-winter-reindeer .hoof-two .line-one {
+          transform: rotate(-45deg);
+        }
+        #quill-winter-reindeer .hoof-two .line-two {
+          left: 30px;
+          transform: rotate(135deg);
+        }
+        #quill-winter-reindeer .tail {
+          background-color: #9c7169;
+          bottom: 0;
+          left: 4px;
+          position: absolute;
+          width: 20px;
+          z-index: 0;
+        }
+        #quill-winter-reindeer .tail .circle {
+          animation: qdeer-tail 2s cubic-bezier(0, 0.02, 0.9, 2) infinite;
+          background-color: #9c7169;
+          border-radius: 11px;
+          height: 12px;
+          position: relative;
+          right: 2px;
+          transform: rotate(-5deg);
+          width: 12px;
+        }
+        #quill-winter-reindeer .legs {
+          position: relative;
+        }
+        #quill-winter-reindeer .legs::before {
+          background: linear-gradient(to left, #91655d 50%, #9c7169 50%);
+          bottom: 0;
+          content: '';
+          display: block;
+          height: 10px;
+          left: 7px;
+          position: absolute;
+          width: 30px;
+          z-index: 0;
+        }
+        #quill-winter-reindeer .leg-left::before,
+        #quill-winter-reindeer .leg-left::after,
+        #quill-winter-reindeer .leg-right::before,
+        #quill-winter-reindeer .leg-right::after {
+          content: '';
+          display: block;
+          position: absolute;
+          z-index: 1;
+        }
+        #quill-winter-reindeer .leg-left .anim-part {
+          animation: qdeer-leg-left .4s ease-out infinite alternate-reverse;
+          position: relative;
+          top: 1px;
+          transform: rotate(5deg) translateX(3px);
+          transform-origin: right;
+          z-index: 2;
+        }
+        #quill-winter-reindeer .leg-left .anim-part::before,
+        #quill-winter-reindeer .leg-left .anim-part::after {
+          content: '';
+          display: block;
+          position: absolute;
+          z-index: 1;
+        }
+        #quill-winter-reindeer .leg-left .anim-part::before {
+          height: 16px;
+          width: 16px;
+          border: 20px solid;
+          border-radius: 30px;
+          border-color: transparent #835f5b transparent transparent;
+          transform: rotate(-45deg);
+          top: -17px;
+          left: 17px;
+        }
+        #quill-winter-reindeer .leg-left .anim-part .line {
+          background-color: #835f5b;
+          height: 25px;
+          position: absolute;
+          width: 20px;
+          left: 51px;
+          top: 7px;
+          z-index: 2;
+          transform: skew(-9deg);
+        }
+        #quill-winter-reindeer .leg-left .anim-part::after {
+          background-color: #835f5b;
+          height: 20px;
+          left: 33px;
+          top: -20px;
+          width: 24px;
+        }
+        #quill-winter-reindeer .leg-left::after {
+          background-color: #674a4a;
+          height: 13px;
+          left: 48px;
+          top: 32px;
+          transform: skew(-8deg);
+          width: 20px;
+          z-index: 2;
+        }
+        #quill-winter-reindeer .leg-right {
+          position: relative;
+          right: 10px;
+        }
+        #quill-winter-reindeer .leg-right::before {
+          height: 30px;
+          width: 38px;
+          border: 20px solid;
+          border-radius: 40px;
+          border-color: #91655d transparent transparent transparent;
+          transform: rotate(-15deg);
+          z-index: 3;
+          top: -29px;
+          left: 21px;
+        }
+        #quill-winter-reindeer .leg-right .anim-part {
+          position: absolute;
+          left: 64px;
+          bottom: 9px;
+          transform: rotate(43deg);
+          z-index: 2;
+        }
+        #quill-winter-reindeer .leg-right .anim-part .circle {
+          animation: qdeer-leg-right .4s ease-out infinite alternate-reverse;
+          width: 20px;
+          height: 20px;
+          background-color: #91655d;
+          border-radius: 20px;
+          transform: translateX(4px) rotate(4deg);
+        }
+        #quill-winter-reindeer .leg-right .anim-part .circle-last {
+          border-radius: 20px 0 0 20px;
+        }
+        #quill-winter-reindeer .leg-right .anim-part .circle-last::before {
+          content: '';
+          display: block;
+          border-bottom: 20px solid #674a4a;
+          border-right: 2px solid transparent;
+          height: 0;
+          left: 15px;
+          width: 11px;
+          position: relative;
+          z-index: 1;
+        }
+        #quill-winter-reindeer .presents {
+          top: 3px;
+          height: 45px;
+          margin: 0 auto;
+          position: relative;
+          width: 110px;
+        }
+        #quill-winter-reindeer .presents::after {
+          animation: qdeer-shadow .4s ease-out infinite alternate-reverse;
+          background-color: #e7eff7;
+          bottom: 0;
+          border-radius: 7px;
+          content: '';
+          display: block;
+          height: 7px;
+          left: -22px;
+          position: absolute;
+          width: 170px;
+        }
+        html[data-doc-theme="dark"] #quill-winter-reindeer .presents::after,
+        body[data-doc-theme="dark"] #quill-winter-reindeer .presents::after {
+          background-color: rgba(148, 178, 210, 0.24);
+        }
+        #quill-winter-reindeer .present {
+          border-radius: 4px;
+          bottom: 3px;
+          position: absolute;
+          z-index: 1;
+        }
+        #quill-winter-reindeer .present::before,
+        #quill-winter-reindeer .present::after {
+          content: '';
+          display: block;
+          position: relative;
+        }
+        #quill-winter-reindeer .present::before {
+          border-radius: 4px 4px 2px 2px;
+          box-shadow: 0 2px 0 0 rgba(0, 0, 0, .04);
+          right: 1px;
+        }
+        #quill-winter-reindeer .present-one {
+          background-color: #fb5d5d;
+          height: 45px;
+          right: 32px;
+          width: 45px;
+          z-index: 2;
+        }
+        #quill-winter-reindeer .present-one::before {
+          background-color: #fc7676;
+          height: 12px;
+          width: 47px;
+        }
+        #quill-winter-reindeer .present-two {
+          background-color: #82dfe3;
+          height: 30px;
+          width: 30px;
+        }
+        #quill-winter-reindeer .present-two::before {
+          background-color: #97e5e8;
+          height: 10px;
+          width: 32px;
+        }
+        #quill-winter-reindeer .present-two::after {
+          background-color: #69b2cb;
+          bottom: 10px;
+          height: 100%;
+          left: 7px;
+          width: 5px;
+        }
+        #quill-winter-reindeer .present-two-right {
+          right: 5px;
+        }
+        #quill-winter-reindeer .present-three {
+          background-color: #ffb63c;
+          height: 25px;
+          left: 25px;
+          margin: auto;
+          width: 25px;
+          z-index: 2;
+        }
+        #quill-winter-reindeer .present-three::before {
+          background-color: #ffc056;
+          height: 8px;
+          width: 27px;
+        }
+        #quill-winter-reindeer .present-three::after {
+          background-color: #fb5353;
+          bottom: 8px;
+          height: 100%;
+          left: 13px;
+          width: 5px;
+        }
+        @keyframes qdeer-tail {
+          10% { transform: rotate(2deg); }
+          20% { transform: rotate(-5deg); }
+        }
+        @keyframes qdeer-shadow {
+          to { width: 185px; }
+        }
+        @keyframes qdeer-eyes {
+          50% { transform: translate(3px, 2px); }
+          60% { transform: translate(0, 0); }
+          100% { transform: translate(0, 0); }
+        }
+        @keyframes qdeer-eaves {
+          50% { transform: translateY(0); }
+          60% { transform: translateY(-1px); }
+          100% { transform: translateY(-1px); }
+        }
+        @keyframes qdeer-hoof-one {
+          to { transform: translateX(2px) rotate(5deg); }
+        }
+        @keyframes qdeer-jump {
+          to { transform: translateY(-2px) rotate(25deg); }
+        }
+        @keyframes qdeer-jump-two {
+          to { transform: translateY(2px); }
+        }
+        @keyframes qdeer-rocking {
+          to { transform: rotate(-1deg); }
+        }
+        @keyframes qdeer-ear-left {
+          85% { transform: rotate(30deg); }
+          100% { transform: rotate(-10deg); }
+        }
+        @keyframes qdeer-ear-right {
+          85% { transform: rotate(160deg); }
+          100% { transform: rotate(170deg); }
+        }
+        @keyframes qdeer-leg-right {
+          to { transform: translateX(4px) rotate(2deg); }
+        }
+        @keyframes qdeer-leg-left {
+          0% { transform: rotate(0deg) translateX(0px); }
+          50% { transform: rotate(5deg) translateX(3px); }
+        }
+        /* Interactive states & cozy ambient glow */
+        #quill-winter-reindeer .deer,
+        #quill-winter-reindeer .nose,
+        #quill-winter-reindeer .present {
+          pointer-events: auto;
+          cursor: pointer;
+          -webkit-tap-highlight-color: transparent;
+        }
+        #quill-winter-reindeer .nose::before {
+          transition: box-shadow 0.25s ease, transform 0.22s cubic-bezier(0.34, 1.56, 0.64, 1), filter 0.22s ease;
+        }
+        html[data-doc-theme="dark"] #quill-winter-reindeer .nose::before,
+        body[data-doc-theme="dark"] #quill-winter-reindeer .nose::before {
+          animation: qdeer-nose-idle 3.6s ease-in-out infinite;
+        }
+        #quill-winter-reindeer .deer:hover .nose::before {
+          box-shadow: 0 0 10px 3px rgba(251, 93, 93, 0.65), 0 0 22px 7px rgba(251, 93, 93, 0.28);
+          filter: brightness(1.1);
+        }
+        #quill-winter-reindeer .nose:hover::before {
+          transform: scale(1.16);
+          box-shadow: 0 0 14px 5px rgba(251, 93, 93, 0.85), 0 0 28px 10px rgba(255, 110, 110, 0.4);
+        }
+        #quill-winter-reindeer .qdeer-stage.is-nose-bright .nose::before {
+          animation: qdeer-nose-beacon 0.55s ease-in-out infinite alternate !important;
+        }
+        #quill-winter-reindeer .qdeer-stage.is-hop .deer {
+          animation: qdeer-hop 0.54s cubic-bezier(0.34, 1.56, 0.64, 1);
+          transform-origin: center bottom;
+        }
+        #quill-winter-reindeer .qdeer-stage.is-hop .hoof-one {
+          animation-duration: 0.14s !important;
+        }
+        #quill-winter-reindeer .qdeer-stage.is-party .rocking {
+          animation-duration: 0.18s !important;
+        }
+        #quill-winter-reindeer .qdeer-stage.is-party .horns {
+          animation-duration: 0.18s !important;
+        }
+        #quill-winter-reindeer .present {
+          transition: transform 0.2s cubic-bezier(0.34, 1.56, 0.64, 1);
+          transform-origin: center bottom;
+        }
+        #quill-winter-reindeer .present:hover {
+          transform: translateY(-2px) scale(1.04);
+        }
+        #quill-winter-reindeer .present.is-pop {
+          animation: qdeer-present-pop 0.46s cubic-bezier(0.34, 1.56, 0.64, 1);
+        }
+        #quill-winter-reindeer .qdeer-sparkle {
+          position: absolute;
+          pointer-events: none;
+          z-index: 10;
+          width: 6px;
+          height: 6px;
+          border-radius: 50%;
+          animation: qdeer-sparkle-fly 0.78s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+        }
+        #quill-winter-reindeer .qdeer-sparkle.is-star {
+          width: 8px;
+          height: 8px;
+          background: transparent !important;
+          border-radius: 0;
+          font-size: 11px;
+          line-height: 1;
+          text-align: center;
+          animation: qdeer-sparkle-fly 0.9s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+        }
+        #quill-winter-reindeer .qdeer-toast {
+          position: absolute;
+          top: -12px;
+          left: 50%;
+          transform: translate(-50%, 6px) scale(0.86);
+          background: rgba(255, 255, 255, 0.94);
+          color: #2b2420;
+          border: 1px solid rgba(145, 101, 93, 0.25);
+          border-radius: 999px;
+          padding: 4px 10px;
+          font-family: "Outfit", system-ui, -apple-system, sans-serif;
+          font-size: 11.5px;
+          font-weight: 600;
+          letter-spacing: 0.01em;
+          white-space: nowrap;
+          box-shadow: 0 6px 16px rgba(15, 23, 42, 0.14);
+          opacity: 0;
+          pointer-events: none;
+          z-index: 15;
+          transition: opacity 0.22s ease, transform 0.26s cubic-bezier(0.34, 1.56, 0.64, 1);
+        }
+        html[data-doc-theme="dark"] #quill-winter-reindeer .qdeer-toast,
+        body[data-doc-theme="dark"] #quill-winter-reindeer .qdeer-toast {
+          background: rgba(34, 31, 29, 0.94);
+          color: #f6efe9;
+          border-color: rgba(255, 255, 255, 0.16);
+          box-shadow: 0 8px 20px rgba(0, 0, 0, 0.42);
+        }
+        #quill-winter-reindeer .qdeer-toast.is-show {
+          opacity: 1;
+          transform: translate(-50%, -10px) scale(1);
+        }
+        @keyframes qdeer-nose-idle {
+          0%, 100% { box-shadow: 0 0 6px 1px rgba(251, 93, 93, 0.35); }
+          50% { box-shadow: 0 0 12px 4px rgba(251, 93, 93, 0.68), 0 0 22px 6px rgba(251, 93, 93, 0.24); }
+        }
+        @keyframes qdeer-nose-beacon {
+          0% {
+            box-shadow: 0 0 12px 4px rgba(251, 93, 93, 0.8), 0 0 24px 8px rgba(251, 93, 93, 0.42);
+            filter: brightness(1.08);
+          }
+          100% {
+            box-shadow: 0 0 18px 7px rgba(255, 110, 110, 0.95), 0 0 38px 14px rgba(251, 93, 93, 0.52);
+            filter: brightness(1.22);
+          }
+        }
+        @keyframes qdeer-hop {
+          0% { transform: translateY(0) scale(1, 1); }
+          22% { transform: translateY(2px) scale(1.05, 0.94); }
+          48% { transform: translateY(-14px) scale(0.96, 1.06); }
+          74% { transform: translateY(0) scale(1.03, 0.97); }
+          100% { transform: translateY(0) scale(1, 1); }
+        }
+        @keyframes qdeer-present-pop {
+          0% { transform: translateY(0) rotate(0deg) scale(1); }
+          25% { transform: translateY(-8px) rotate(-6deg) scale(1.08); }
+          55% { transform: translateY(-4px) rotate(5deg) scale(1.04); }
+          80% { transform: translateY(0) rotate(-2deg) scale(1.01); }
+          100% { transform: translateY(0) rotate(0deg) scale(1); }
+        }
+        @keyframes qdeer-sparkle-fly {
+          0% { opacity: 1; transform: translate(0, 0) scale(0.7); }
+          60% { opacity: 1; }
+          100% { opacity: 0; transform: translate(var(--dx, 0px), var(--dy, -36px)) scale(1.15); }
+        }
+        @media (max-width: 1023px), print {
+          #quill-winter-reindeer { display: none !important; }
+        }
+      `;
+      document.head.appendChild(reindeerStyleEl);
+    }
+
+    if (!reindeerEl) {
+      reindeerEl = document.createElement("div");
+      reindeerEl.id = "quill-winter-reindeer";
+      reindeerEl.setAttribute("aria-hidden", "true");
+      reindeerEl.innerHTML = `
+        <div class="qdeer-stage">
+          <div class="deer">
+            <div class="rocking">
+              <div class="head">
+                <div class="horns">
+                  <div class="horn horn-left">
+                    <div class="line line-one"></div>
+                    <div class="line"></div>
+                    <div class="line line-three"></div>
+                  </div>
+                  <div class="horn horn-right">
+                    <div class="line line-one"></div>
+                    <div class="line"></div>
+                    <div class="line line-three"></div>
+                  </div>
+                </div>
+                <div class="ears">
+                  <div class="ear ear-left"></div>
+                  <div class="ear ear-right"></div>
+                </div>
+                <div class="eyes">
+                  <div class="eye eye-left"></div>
+                  <div class="eye eye-right"></div>
+                </div>
+                <div class="nose"></div>
+              </div>
+              <div class="body">
+                <div class="shadow"></div>
+                <div class="hooves">
+                  <div class="hoof-one">
+                    <div class="line"></div>
+                    <div class="anim-part">
+                      <div class="circle">
+                        <div class="circle">
+                          <div class="circle">
+                            <div class="circle">
+                              <div class="circle circle-last"></div>
+                            </div>
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                  <div class="hoof-two">
+                    <div class="line-one"></div>
+                    <div class="line-two"></div>
+                  </div>
+                </div>
+              </div>
+              <div class="tail">
+                <div class="circle">
+                  <div class="circle">
+                    <div class="circle">
+                      <div class="circle">
+                        <div class="circle"></div>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+            <div class="legs">
+              <div class="leg-left">
+                <div class="anim-part">
+                  <div class="line"></div>
+                </div>
+              </div>
+              <div class="leg-right">
+                <div class="anim-part">
+                  <div class="circle">
+                    <div class="circle">
+                      <div class="circle">
+                        <div class="circle">
+                          <div class="circle">
+                            <div class="circle">
+                              <div class="circle">
+                                <div class="circle">
+                                  <div class="circle circle-last"></div>
+                                </div>
+                              </div>
+                            </div>
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+          <div class="presents">
+            <div class="present present-one"></div>
+            <div class="present present-two"></div>
+            <div class="present present-two present-two-right"></div>
+            <div class="present present-three"></div>
+          </div>
+        </div>
+      `;
+      document.body.appendChild(reindeerEl);
+
+      // Fun & cozy click interactions
+      const stage = reindeerEl.querySelector(".qdeer-stage");
+      const deerHit = reindeerEl.querySelector(".deer");
+      const noseHit = reindeerEl.querySelector(".nose");
+      const presents = reindeerEl.querySelectorAll(".present");
+      const toastEl = document.createElement("div");
+      toastEl.className = "qdeer-toast";
+      stage.appendChild(toastEl);
+
+      const phrases = [
+        "*boop* ✨",
+        "Snack break!",
+        "Merry studying!",
+        "Jingle bells ♪",
+        "Rudolph approves",
+        "Stay cozy!"
+      ];
+      let phraseIdx = 0;
+      let toastTimer = null;
+      let beaconTimer = null;
+      let partyTimer = null;
+      let comboCount = 0;
+      let lastClickAt = 0;
+
+      function showDeerToast(text) {
+        if (!toastEl) return;
+        toastEl.textContent = text;
+        toastEl.classList.remove("is-show");
+        void toastEl.offsetWidth;
+        toastEl.classList.add("is-show");
+        if (toastTimer) clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => toastEl.classList.remove("is-show"), 1900);
+      }
+
+      function burstSnowAt(clientX, clientY, count) {
+        for (let i = 0; i < count; i++) {
+          const f = createFlake(false);
+          f.x = clientX + (Math.random() - 0.5) * 42;
+          f.y = clientY + (Math.random() - 0.5) * 24;
+          f.windVx = (Math.random() - 0.5) * 2.4;
+          f.windVy = -1.0 - Math.random() * 1.4;
+          flakes.push(f);
+          if (flakes.length > 64) flakes.shift();
+        }
+      }
+
+      function spawnSparkles(localX, localY, colors, count, useStars) {
+        for (let i = 0; i < count; i++) {
+          const sp = document.createElement("span");
+          const isStar = useStars && i % 2 === 0;
+          sp.className = isStar ? "qdeer-sparkle is-star" : "qdeer-sparkle";
+          const color = colors[i % colors.length];
+          if (isStar) {
+            sp.textContent = i % 4 === 0 ? "✦" : "❄";
+            sp.style.color = color;
+          } else {
+            sp.style.backgroundColor = color;
+          }
+          const angle = -Math.PI * (0.15 + Math.random() * 0.7);
+          const dist = 24 + Math.random() * 34;
+          sp.style.left = localX + "px";
+          sp.style.top = localY + "px";
+          sp.style.setProperty("--dx", Math.round(Math.cos(angle) * dist) + "px");
+          sp.style.setProperty("--dy", Math.round(Math.sin(angle) * dist) + "px");
+          stage.appendChild(sp);
+          setTimeout(() => { if (sp.parentNode) sp.parentNode.removeChild(sp); }, 950);
+        }
+      }
+
+      function lightNoseBeacon(ms) {
+        stage.classList.add("is-nose-bright");
+        if (beaconTimer) clearTimeout(beaconTimer);
+        beaconTimer = setTimeout(() => stage.classList.remove("is-nose-bright"), ms);
+      }
+
+      function triggerDeerCheer(isBoop) {
+        const now = Date.now();
+        comboCount = (now - lastClickAt < 750) ? comboCount + 1 : 1;
+        lastClickAt = now;
+
+        stage.classList.remove("is-hop");
+        void stage.offsetWidth;
+        stage.classList.add("is-hop");
+        setTimeout(() => stage.classList.remove("is-hop"), 560);
+
+        const rect = reindeerEl.getBoundingClientRect();
+        const isParty = comboCount >= 3;
+        lightNoseBeacon(isBoop ? 3400 : isParty ? 3800 : 2200);
+
+        if (isParty) {
+          comboCount = 0;
+          stage.classList.add("is-party");
+          if (partyTimer) clearTimeout(partyTimer);
+          partyTimer = setTimeout(() => stage.classList.remove("is-party"), 2200);
+          burstSnowAt(rect.left + rect.width * 0.5, rect.top + rect.height * 0.35, 10);
+          spawnSparkles(118, 92, ["#ffb63c", "#fb5d5d", "#82dfe3", "#ffffff"], 10, true);
+          showDeerToast("Ho ho ho! 🎄");
+        } else if (isBoop) {
+          burstSnowAt(rect.left + rect.width * 0.58, rect.top + rect.height * 0.38, 6);
+          spawnSparkles(132, 86, ["#fb5d5d", "#ffd1d1", "#ffffff"], 6, true);
+          showDeerToast("*boop* ✨");
+        } else {
+          burstSnowAt(rect.left + rect.width * 0.5, rect.top + rect.height * 0.42, 6);
+          spawnSparkles(130, 128, ["#ffb63c", "#ffe29a", "#ffffff"], 6, false);
+          showDeerToast(phrases[phraseIdx % phrases.length]);
+          phraseIdx++;
+        }
+      }
+
+      if (noseHit) {
+        noseHit.addEventListener("click", (e) => {
+          e.stopPropagation();
+          triggerDeerCheer(true);
+        });
+      }
+      if (deerHit) {
+        deerHit.addEventListener("click", () => triggerDeerCheer(false));
+      }
+      presents.forEach((p) => {
+        p.addEventListener("click", (e) => {
+          e.stopPropagation();
+          p.classList.remove("is-pop");
+          void p.offsetWidth;
+          p.classList.add("is-pop");
+          setTimeout(() => p.classList.remove("is-pop"), 480);
+          const pr = p.getBoundingClientRect();
+          const sr = stage.getBoundingClientRect();
+          const scaleX = sr.width ? (stage.offsetWidth / sr.width) : 1;
+          const localX = (pr.left + pr.width * 0.5 - sr.left) * scaleX;
+          const localY = (pr.top - sr.top) * scaleX;
+          spawnSparkles(localX, localY, ["#fb5d5d", "#82dfe3", "#ffb63c", "#ffffff"], 7, true);
+          burstSnowAt(pr.left + pr.width * 0.5, pr.top, 4);
+        });
+      });
+
+      if (typeof MutationObserver === "function") {
+        const subjObs = new MutationObserver(() => updateReindeerVisibility());
+        subjObs.observe(viewSubjects, { attributes: true, attributeFilter: ["class"] });
+        const viewHomeworks = document.getElementById("view-homeworks");
+        if (viewHomeworks) {
+          const hwObs = new MutationObserver(() => updateReindeerVisibility());
+          hwObs.observe(viewHomeworks, { attributes: true, attributeFilter: ["class"] });
+        }
+        const mainEl = document.querySelector(".main");
+        if (mainEl) {
+          const mainObs = new MutationObserver(() => updateReindeerVisibility());
+          mainObs.observe(mainEl, { attributes: true, attributeFilter: ["data-current-page"] });
+        }
+      }
+    }
+
+    updateReindeerVisibility();
+  }
+
   function isMobileEditor() {
     return Boolean(document.body && document.body.classList.contains("editor-page") && window.innerWidth <= 768);
   }
@@ -3425,6 +4458,7 @@
     }
     lastSurfaceScan = 0;
     updateSnowmanVisibility();
+    updateReindeerVisibility();
     updateHolidayDecorVisibility();
     updateCatVisibility();
   }
@@ -3552,6 +4586,7 @@
     document.documentElement.classList.add("winter-snow-active");
     mountHolidayDecor();
     mountEditorSnowman();
+    mountSubjectsReindeer();
     mountInteractiveCat();
     if (!rafId && !document.hidden) {
       rafId = window.requestAnimationFrame(tick);
@@ -3569,6 +4604,7 @@
       if (ctx) ctx.clearRect(0, 0, width, height);
     }
     updateSnowmanVisibility();
+    updateReindeerVisibility();
     updateHolidayDecorVisibility();
     updateCatVisibility();
     stopPurr(true);
