@@ -20606,13 +20606,29 @@ body.subject-hub-page .doc-card.has-cover-image > *:not(.doc-card-cover-bg) {
   left: auto;
   top: 0;
   bottom: 0;
-  width: 56%;
+  width: 74%;
   z-index: 0;
   overflow: hidden;
   border-radius: inherit;
   pointer-events: none;
-  -webkit-mask-image: linear-gradient(to left, rgba(0, 0, 0, 0.96) 24%, rgba(0, 0, 0, 0.52) 66%, transparent 100%);
-  mask-image: linear-gradient(to left, rgba(0, 0, 0, 0.96) 24%, rgba(0, 0, 0, 0.52) 66%, transparent 100%);
+  -webkit-mask-image: linear-gradient(
+    to left,
+    rgba(0, 0, 0, 0.92) 0%,
+    rgba(0, 0, 0, 0.72) 22%,
+    rgba(0, 0, 0, 0.44) 48%,
+    rgba(0, 0, 0, 0.18) 74%,
+    rgba(0, 0, 0, 0.04) 90%,
+    transparent 100%
+  );
+  mask-image: linear-gradient(
+    to left,
+    rgba(0, 0, 0, 0.92) 0%,
+    rgba(0, 0, 0, 0.72) 22%,
+    rgba(0, 0, 0, 0.44) 48%,
+    rgba(0, 0, 0, 0.18) 74%,
+    rgba(0, 0, 0, 0.04) 90%,
+    transparent 100%
+  );
 }
 
 .doc-card-cover-bg img {
