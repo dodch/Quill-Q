@@ -1,10 +1,226 @@
 import React, { useState, useEffect, useRef, useCallback } from "react";
 import ReactDOM from "react-dom/client";
-import { BlockNoteEditor } from "@blocknote/core";
-import { BlockNoteView } from "@blocknote/mantine";
+import {
+  BlockNoteEditor,
+  BlockNoteSchema,
+  defaultBlockSpecs,
+  filterSuggestionItems,
+  insertOrUpdateBlockForSlashMenu
+} from "@blocknote/core";
+import {
+  BlockNoteView,
+  SuggestionMenuController,
+  getDefaultReactSlashMenuItems,
+  createReactBlockSpec
+} from "@blocknote/react";
+import { BlockNoteView as MantineBlockNoteView } from "@blocknote/mantine";
 import "@mantine/core/styles.css";
 import "@blocknote/core/style.css";
 import "@blocknote/mantine/style.css";
+
+const QUILL_BANNER_TONES = [
+  { id: "green", hex: "#16a34a" },
+  { id: "terracotta", hex: "#d96b43" },
+  { id: "blue", hex: "#2563eb" },
+  { id: "amber", hex: "#d97706" },
+  { id: "purple", hex: "#7c3aed" }
+];
+
+const CHART_PALETTE = ["#d96b43", "#2563eb", "#16a34a", "#d97706", "#7c3aed", "#0d9488"];
+
+const QuillBannerBlock = createReactBlockSpec(
+  {
+    type: "quillBanner",
+    propSchema: {
+      tone: { default: "green" },
+      variant: { default: "soft" }, // soft | solid
+      title: { default: "Section Heading" },
+      body: { default: "Write your key takeaway or introduction here..." }
+    },
+    content: "none"
+  },
+  {
+    render: ({ block, editor }) => {
+      const tone = block.props.tone || "green";
+      const isSolid = block.props.variant === "solid";
+      const editable = editor.isEditable;
+
+      return (
+        <div
+          className={`bn-quill-banner${isSolid ? " is-solid" : ""}`}
+          data-tone={tone}
+          contentEditable={false}
+        >
+          {editable && (
+            <div className="bn-quill-banner-controls">
+              {QUILL_BANNER_TONES.map((t) => (
+                <button
+                  key={t.id}
+                  type="button"
+                  className={`bn-quill-tone-dot${tone === t.id ? " active" : ""}`}
+                  style={{ background: t.hex }}
+                  title={`Color: ${t.id}`}
+                  onClick={() => editor.updateBlock(block, { props: { tone: t.id } })}
+                />
+              ))}
+              <button
+                type="button"
+                className="bn-quill-style-toggle"
+                onClick={() =>
+                  editor.updateBlock(block, { props: { variant: isSolid ? "soft" : "solid" } })
+                }
+              >
+                {isSolid ? "Soft Callout" : "Solid Header"}
+              </button>
+            </div>
+          )}
+          {editable ? (
+            <>
+              <input
+                type="text"
+                className="bn-quill-banner-title"
+                value={block.props.title}
+                placeholder="Banner title..."
+                onChange={(e) => editor.updateBlock(block, { props: { title: e.target.value } })}
+              />
+              <textarea
+                rows={2}
+                className="bn-quill-banner-body"
+                value={block.props.body}
+                placeholder="Add description or subtitle..."
+                onChange={(e) => editor.updateBlock(block, { props: { body: e.target.value } })}
+              />
+            </>
+          ) : (
+            <>
+              {block.props.title && <div className="bn-quill-banner-title">{block.props.title}</div>}
+              {block.props.body && <div className="bn-quill-banner-body">{block.props.body}</div>}
+            </>
+          )}
+        </div>
+      );
+    }
+  }
+);
+
+const QuillChartBlock = createReactBlockSpec(
+  {
+    type: "quillChart",
+    propSchema: {
+      title: { default: "Data Comparison" },
+      data: { default: "Grammar: 85\nVocabulary: 72\nSpeaking: 90\nWriting: 78" }
+    },
+    content: "none"
+  },
+  {
+    render: ({ block, editor }) => {
+      const editable = editor.isEditable;
+      const rows = (block.props.data || "")
+        .split(/\r?\n/)
+        .map((line) => {
+          const idx = line.indexOf(":");
+          if (idx === -1) return null;
+          const label = line.slice(0, idx).trim();
+          const val = parseFloat(line.slice(idx + 1).trim());
+          if (!label || !Number.isFinite(val)) return null;
+          return { label, val: Math.max(0, val) };
+        })
+        .filter(Boolean);
+      const maxVal = Math.max(1, ...rows.map((r) => r.val));
+
+      return (
+        <div className="bn-quill-chart" contentEditable={false}>
+          {editable ? (
+            <input
+              type="text"
+              className="bn-quill-chart-title"
+              value={block.props.title}
+              placeholder="Chart title..."
+              onChange={(e) => editor.updateBlock(block, { props: { title: e.target.value } })}
+            />
+          ) : (
+            block.props.title && <div className="bn-quill-chart-title">{block.props.title}</div>
+          )}
+
+          <div className="bn-quill-chart-bars">
+            {rows.map((r, i) => (
+              <div className="bn-quill-chart-row" key={`${r.label}-${i}`}>
+                <span className="bn-quill-chart-label" title={r.label}>{r.label}</span>
+                <div className="bn-quill-chart-track">
+                  <div
+                    className="bn-quill-chart-fill"
+                    style={{
+                      width: `${Math.min(100, (r.val / maxVal) * 100)}%`,
+                      background: CHART_PALETTE[i % CHART_PALETTE.length]
+                    }}
+                  />
+                </div>
+                <span className="bn-quill-chart-val">{r.val}</span>
+              </div>
+            ))}
+          </div>
+
+          {editable && (
+            <textarea
+              className="bn-quill-chart-editor"
+              rows={Math.max(3, Math.min(8, rows.length + 1))}
+              value={block.props.data}
+              placeholder="Label: Value (one per line)"
+              onChange={(e) => editor.updateBlock(block, { props: { data: e.target.value } })}
+            />
+          )}
+        </div>
+      );
+    }
+  }
+);
+
+const quillEditorSchema = BlockNoteSchema.create({
+  blockSpecs: {
+    ...defaultBlockSpecs,
+    quillBanner: QuillBannerBlock(),
+    quillChart: QuillChartBlock()
+  }
+});
+
+function getQuillSlashMenuItems(ed) {
+  const defaults = getDefaultReactSlashMenuItems(ed);
+  return [
+    ...defaults,
+    {
+      title: "Colored Banner / Callout",
+      subtext: "PDF-style header banner or highlighted note box",
+      group: "Quill-Q Blocks",
+      aliases: ["banner", "callout", "box", "header", "card"],
+      icon: <span style={{ fontSize: 15 }}>🎨</span>,
+      onItemClick: () =>
+        insertOrUpdateBlockForSlashMenu(ed, {
+          type: "quillBanner",
+          props: {
+            tone: "green",
+            variant: "solid",
+            title: "Section Title",
+            body: "Subtitle or key takeaway..."
+          }
+        })
+    },
+    {
+      title: "Bar Chart",
+      subtext: "Simple visual bar chart (Label: Value lines)",
+      group: "Quill-Q Blocks",
+      aliases: ["chart", "graph", "bar", "data", "stats"],
+      icon: <span style={{ fontSize: 15 }}>📊</span>,
+      onItemClick: () =>
+        insertOrUpdateBlockForSlashMenu(ed, {
+          type: "quillChart",
+          props: {
+            title: "Data Comparison",
+            data: "Grammar: 85\nVocabulary: 72\nSpeaking: 90\nWriting: 78"
+          }
+        })
+    }
+  ];
+}
 
 /**
  * Tracks the active document reading theme (circadian/manual override or OS dark mode).
@@ -453,6 +669,7 @@ function A4PageSheet({
     }
 
     const editorOptions = {
+      schema: quillEditorSchema,
       initialContent: initialBlocks
     };
 
@@ -544,7 +761,12 @@ function A4PageSheet({
         {/* Editor Body */}
         <div className="a4-page-body">
           {editor ? (
-            <BlockNoteView editor={editor} editable={editable} theme={colorScheme} />
+            <MantineBlockNoteView editor={editor} editable={editable} theme={colorScheme} slashMenu={false}>
+              <SuggestionMenuController
+                triggerCharacter="/"
+                getItems={async (query) => filterSuggestionItems(getQuillSlashMenuItems(editor), query)}
+              />
+            </MantineBlockNoteView>
           ) : (
             <div className="a4-loading-placeholder">
               <i className="fi fi-rr-spinner fi-spin"></i> Loading A4 page canvas...
@@ -1092,6 +1314,21 @@ export function MultiPageBlockNoteApp({
           id: p.id || `page-${idx + 1}`,
           name: p.name || `Page ${idx + 1}`,
           blocks: p.blocks || p.content || undefined
+        }));
+      }
+
+      // Format A2: Legacy array of page wrappers ([{ id, blocks: [...] }])
+      if (
+        Array.isArray(data) &&
+        data.length > 0 &&
+        data[0] &&
+        !data[0].type &&
+        Array.isArray(data[0].blocks)
+      ) {
+        return data.map((p, idx) => ({
+          id: p.id || `page-${idx + 1}`,
+          name: p.name || `Page ${idx + 1}`,
+          blocks: p.blocks
         }));
       }
 

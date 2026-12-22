@@ -261,13 +261,29 @@ service cloud.firestore {
                ('htmlUrl' in data);
       }
 
+      function isValidPdfDocPayload(data) {
+        return !('renderMode' in data && data.renderMode == "pdf_doc") || (
+          ('pdfUrl' in data) &&
+          data.pdfUrl is string &&
+          data.pdfUrl.size() > 0 &&
+          data.pdfUrl.size() <= 500 &&
+          data.pdfUrl.matches('^https://.*') &&
+          ('pdfSize' in data) &&
+          data.pdfSize is int &&
+          data.pdfSize > 0 &&
+          data.pdfSize <= 5242880
+        );
+      }
+
       allow read: if isApprovedUser() && canAccessSubject(subjectId);
       allow create: if isApprovedUser() && canAccessSubject(subjectId) &&
         request.resource.data.authorId == request.auth.uid &&
-        (!isHtmlPagePayload(request.resource.data) || isTeacherOrAdmin());
+        (!isHtmlPagePayload(request.resource.data) || isTeacherOrAdmin()) &&
+        isValidPdfDocPayload(request.resource.data);
       allow update: if isApprovedUser() && canAccessSubject(subjectId) &&
         (resource.data.authorId == request.auth.uid || isSuperAdmin()) &&
-        (!isHtmlPagePayload(request.resource.data) || isTeacherOrAdmin());
+        (!isHtmlPagePayload(request.resource.data) || isTeacherOrAdmin()) &&
+        isValidPdfDocPayload(request.resource.data);
       allow delete: if isApprovedUser() && canAccessSubject(subjectId) && (resource.data.authorId == request.auth.uid || isSuperAdmin());
 
       match /submissions/{studentId} {

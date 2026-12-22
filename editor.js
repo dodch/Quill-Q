@@ -804,6 +804,12 @@
         return;
       }
 
+      // SECURE A4 PDF DOCUMENT MODE (Renders via PDF.js canvas — NO iframe, NO scripting, skips 2MB BlockNote!)
+      if (data.renderMode === "pdf_doc") {
+        await enterPdfPageMode(data, canEditDocument);
+        return;
+      }
+
       setupDocTypeUI();
 
       // STUDENT EXERCISE FLOW:
@@ -934,6 +940,948 @@
       }
       showToast("Error loading document: " + err.message, "error");
       renderEditorLoadError(docId, err.message);
+    }
+  }
+
+  // =========================================================================
+  // Secure A4 PDF Document Viewer Mode (PDF.js Canvas — looks like Doc Editor!)
+  // =========================================================================
+  let pdfJsLoadPromise = null;
+
+  function ensurePdfJsLoaded() {
+    if (window.pdfjsLib && typeof window.pdfjsLib.getDocument === "function") {
+      return Promise.resolve(window.pdfjsLib);
+    }
+    if (pdfJsLoadPromise) return pdfJsLoadPromise;
+    pdfJsLoadPromise = new Promise((resolve, reject) => {
+      const s = document.createElement("script");
+      s.src = "https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.min.js";
+      s.async = true;
+      s.onload = () => {
+        if (window.pdfjsLib) {
+          window.pdfjsLib.GlobalWorkerOptions.workerSrc =
+            "https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.worker.min.js";
+          resolve(window.pdfjsLib);
+        } else {
+          pdfJsLoadPromise = null;
+          reject(new Error("PDF.js failed to initialize"));
+        }
+      };
+      s.onerror = (err) => {
+        pdfJsLoadPromise = null;
+        reject(err || new Error("Failed to load PDF.js"));
+      };
+      document.head.appendChild(s);
+    });
+    return pdfJsLoadPromise;
+  }
+
+  async function enterPdfPageMode(data, canEdit) {
+    document.body.classList.add("pdf-doc-mode");
+
+    // Hide BlockNote-only controls; keep Back, Title, Views/Live Viewers, Pinned Notes, and Download button
+    [
+      "editor-history-group",
+      "btn-view-submissions",
+      "btn-submit-exercise",
+      "btn-highlighter-mode",
+      "btn-teacher-pen",
+      "editor-more-dropdown-wrap",
+      "btn-publish-doc",
+      "btn-save-doc"
+    ].forEach((id) => {
+      const el = document.getElementById(id);
+      if (el) el.style.display = "none";
+    });
+
+    // Enable Pinned Notes on PDF documents (zero BlockNote dependency!)
+    pinnedNotesCache = Array.isArray(data.pinnedNotes) ? data.pinnedNotes : [];
+    renderPinnedNotes();
+
+    const isDraft = data.isPublished === false;
+    const isTeacherOrAdmin = Boolean(
+      isSuperAdminUser(currentProfile, currentUser) ||
+      (currentProfile && currentProfile.role === "teacher")
+    );
+    const canManageDraft = Boolean(isDraft && canEdit && currentDocId && db);
+    const canAnnotatePdf = Boolean((canEdit || isTeacherOrAdmin) && currentDocId && db);
+    const docTitle = data.title || "PDF Document";
+    const subjName = (currentSubject && currentSubject.name) ? currentSubject.name : "";
+    const safeUrl = (typeof data.pdfUrl === "string" && /^https:\/\//.test(data.pdfUrl)) ? data.pdfUrl : "";
+    if (titleInput) {
+      titleInput.value = docTitle;
+      titleInput.readOnly = !canManageDraft;
+    }
+    document.title = `${docTitle}${isDraft ? " (Preview)" : ""} – Quill-Q PDF`;
+
+    // Add Draft Preview actions (Discard + Publish) & Download PDF button to top bar right
+    const barRight = document.querySelector(".editor-bar-right");
+    let pdfDiscardBtn = null;
+    let pdfPublishBtn = null;
+    let draftBanner = null;
+
+    if (barRight && canManageDraft) {
+      if (!document.getElementById("btn-pdf-discard-draft")) {
+        pdfDiscardBtn = document.createElement("button");
+        pdfDiscardBtn.type = "button";
+        pdfDiscardBtn.id = "btn-pdf-discard-draft";
+        pdfDiscardBtn.className = "editor-btn-secondary pdf-draft-btn";
+        pdfDiscardBtn.innerHTML = `<i class="fi fi-rr-trash"></i><span>Discard</span>`;
+        barRight.appendChild(pdfDiscardBtn);
+      }
+      if (!document.getElementById("btn-pdf-publish-draft")) {
+        pdfPublishBtn = document.createElement("button");
+        pdfPublishBtn.type = "button";
+        pdfPublishBtn.id = "btn-pdf-publish-draft";
+        pdfPublishBtn.className = "editor-btn-primary pdf-publish-btn";
+        pdfPublishBtn.innerHTML = `<i class="fi fi-rr-paper-plane"></i><span>Publish</span>`;
+        barRight.appendChild(pdfPublishBtn);
+      }
+    }
+
+    if (barRight && safeUrl && !document.getElementById("btn-pdf-download")) {
+      const dl = document.createElement("a");
+      dl.id = "btn-pdf-download";
+      dl.className = canManageDraft ? "editor-btn-secondary pdf-download-btn" : "editor-btn-primary pdf-download-btn";
+      dl.href = safeUrl;
+      dl.target = "_blank";
+      dl.rel = "noopener noreferrer";
+      dl.innerHTML = `<i class="fi fi-rr-download"></i><span>PDF</span>`;
+      barRight.appendChild(dl);
+    }
+
+    if (canManageDraft && editorContainer && editorContainer.parentNode && !document.getElementById("pdf-draft-preview-banner")) {
+      draftBanner = document.createElement("div");
+      draftBanner.id = "pdf-draft-preview-banner";
+      draftBanner.className = "pdf-draft-preview-banner";
+      draftBanner.innerHTML = `
+        <div class="pdf-draft-banner-text">
+          <i class="fi fi-rr-eye"></i>
+          <span><strong>Draft Preview</strong> — Only you can see this PDF until you publish it.</span>
+        </div>
+        <div class="pdf-draft-banner-actions">
+          <button type="button" class="editor-btn-secondary pdf-draft-banner-discard">Discard</button>
+          <button type="button" class="editor-btn-primary pdf-draft-banner-publish">Publish PDF</button>
+        </div>
+      `;
+      editorContainer.parentNode.insertBefore(draftBanner, editorContainer);
+    }
+
+    const bindPublishAndDiscard = () => {
+      if (!canManageDraft) return;
+      let busy = false;
+
+      const handlePublish = async () => {
+        if (busy) return;
+        const finalTitle = (titleInput ? titleInput.value : "").trim() || docTitle;
+        busy = true;
+        const btns = [pdfPublishBtn, draftBanner && draftBanner.querySelector(".pdf-draft-banner-publish")].filter(Boolean);
+        btns.forEach((b) => { b.disabled = true; b.innerHTML = `<span>Publishing...</span>`; });
+
+        try {
+          const docRef = getSubjectCollectionDocRef().collection("documents").doc(currentDocId);
+          await docRef.update({
+            title: finalTitle,
+            isPublished: true,
+            notificationSent: true,
+            updatedAt: firebase.firestore.FieldValue.serverTimestamp()
+          });
+
+          try {
+            await db.collection("draftRegistry").doc(currentDocId).delete();
+          } catch (e) {}
+
+          // Sync lightweight classDocIndex & clear Home cache
+          try {
+            const idxClass = currentClassId || data.classId || (currentProfile && currentProfile.classId) || "2ang-aff";
+            try { sessionStorage.removeItem("quill_q_search_docs_v5_" + idxClass); } catch (e) {}
+            const idxRef = db.collection("classDocIndex").doc(idxClass);
+            const idxSnap = await idxRef.get();
+            if (idxSnap && idxSnap.exists && Array.isArray((idxSnap.data() || {}).items)) {
+              const nowMs = Date.now();
+              const existingItems = idxSnap.data().items.filter((item) => item && item.id !== currentDocId);
+              const entry = {
+                id: currentDocId,
+                subjectId: (currentSubject && currentSubject.id) || data.subjectId || "",
+                subjectName: subjName || (currentSubject && currentSubject.id) || data.subjectId || "",
+                classId: idxClass,
+                title: finalTitle,
+                excerpt: data.excerpt || "PDF Document",
+                docType: data.docType === "exercise" ? "exercise" : "doc",
+                renderMode: "pdf_doc",
+                coverImage: null,
+                authorName: data.authorName || (currentProfile && currentProfile.displayName) || "Student",
+                createdAt: nowMs,
+                updatedAt: nowMs
+              };
+              idxRef.set({
+                version: 2,
+                items: [entry, ...existingItems].slice(0, 300),
+                updatedAt: firebase.firestore.FieldValue.serverTimestamp()
+              }, { merge: true }).catch(() => {});
+            }
+          } catch (idxErr) {}
+
+          if (typeof broadcastPushNotification === "function") {
+            const classQ = currentClassId ? `&class=${encodeURIComponent(currentClassId)}` : "";
+            const authorName = data.authorName || (currentProfile && currentProfile.displayName) || "Student";
+            const subjId = (currentSubject && currentSubject.id) || data.subjectId || "";
+            broadcastPushNotification({
+              title: `📄 New PDF: ${finalTitle}`,
+              body: `${subjName || subjId} • Added by ${authorName}`,
+              url: `editor.html?subject=${encodeURIComponent(subjId)}${classQ}&docId=${encodeURIComponent(currentDocId)}`,
+              targetView: "subject"
+            });
+          }
+
+          if (titleInput) titleInput.readOnly = true;
+          document.title = `${finalTitle} – Quill-Q PDF`;
+          if (draftBanner) draftBanner.remove();
+          if (pdfDiscardBtn) pdfDiscardBtn.remove();
+          if (pdfPublishBtn) pdfPublishBtn.remove();
+          const dlBtn = document.getElementById("btn-pdf-download");
+          if (dlBtn) {
+            dlBtn.classList.remove("editor-btn-secondary");
+            dlBtn.classList.add("editor-btn-primary");
+          }
+          showToast("PDF published!", "success");
+        } catch (err) {
+          console.error("PDF publish error:", err);
+          showToast("Failed to publish PDF: " + (err.message || err), "error");
+          btns.forEach((b) => { b.disabled = false; b.innerHTML = `<i class="fi fi-rr-paper-plane"></i><span>Publish</span>`; });
+        } finally {
+          busy = false;
+        }
+      };
+
+      const handleDiscard = async () => {
+        if (busy) return;
+        const confirmed = typeof window.showCustomConfirm === "function"
+          ? await window.showCustomConfirm(
+              "This unpublished PDF draft will be removed.",
+              "Discard Draft?",
+              '<i class="fi fi-rr-trash"></i>',
+              "Discard",
+              "Cancel",
+              true
+            )
+          : window.confirm("Discard this unpublished PDF draft?");
+        if (!confirmed) return;
+
+        busy = true;
+        try {
+          const docRef = getSubjectCollectionDocRef().collection("documents").doc(currentDocId);
+          await docRef.delete();
+          try { await db.collection("draftRegistry").doc(currentDocId).delete(); } catch (e) {}
+          window.__quillAllowUnload = true;
+          const classQ = currentClassId ? `&class=${encodeURIComponent(currentClassId)}` : "";
+          const subjId = (currentSubject && currentSubject.id) || data.subjectId || "";
+          window.location.href = `subject.html?subject=${encodeURIComponent(subjId)}${classQ}`;
+        } catch (err) {
+          console.error("PDF discard error:", err);
+          showToast("Could not discard draft: " + (err.message || err), "error");
+          busy = false;
+        }
+      };
+
+      if (pdfPublishBtn) pdfPublishBtn.addEventListener("click", handlePublish);
+      if (pdfDiscardBtn) pdfDiscardBtn.addEventListener("click", handleDiscard);
+      const bannerPub = draftBanner && draftBanner.querySelector(".pdf-draft-banner-publish");
+      const bannerDisc = draftBanner && draftBanner.querySelector(".pdf-draft-banner-discard");
+      if (bannerPub) bannerPub.addEventListener("click", handlePublish);
+      if (bannerDisc) bannerDisc.addEventListener("click", handleDiscard);
+    };
+
+    bindPublishAndDiscard();
+
+    if (!editorContainer) return;
+    if (!safeUrl) {
+      editorContainer.innerHTML = `<div class="pdf-doc-error">Invalid PDF link.</div>`;
+      return;
+    }
+
+    editorContainer.innerHTML = `<div class="pdf-doc-loading">Loading PDF pages securely...</div>`;
+
+    try {
+      const pdfjsLib = await ensurePdfJsLoaded();
+      // enableScripting: false guarantees embedded PDF JavaScript can NEVER run!
+      const loadingTask = pdfjsLib.getDocument({
+        url: safeUrl,
+        enableScripting: false,
+        disableAutoFetch: true,
+        disableStream: false
+      });
+      const pdfDoc = await loadingTask.promise;
+      const totalPages = Math.min(pdfDoc.numPages, 80);
+
+      // Lightweight normalized PDF annotation store (per page: array of strokes)
+      let pdfAnnots = {};
+      try {
+        if (data.pdfAnnotations && typeof data.pdfAnnotations === "object") {
+          pdfAnnots = JSON.parse(JSON.stringify(data.pdfAnnotations));
+        }
+      } catch (e) { pdfAnnots = {}; }
+      let activeTool = "select"; // select | pen | highlighter | eraser
+      let activeColor = isTeacherOrAdmin ? "#e03131" : "#1971c2";
+      let annotDirty = false;
+      const sheetCanvasMap = new Map();
+
+      const drawStrokesOnCanvas = (pageNum, canvas) => {
+        if (!canvas) return;
+        const ctx = canvas.getContext("2d");
+        const w = canvas.width;
+        const h = canvas.height;
+        ctx.clearRect(0, 0, w, h);
+        const list = pdfAnnots[String(pageNum)];
+        if (!Array.isArray(list) || list.length === 0) return;
+        list.forEach((st) => {
+          if (!st || !Array.isArray(st.pts) || st.pts.length < 2) return;
+          ctx.save();
+          ctx.lineCap = "round";
+          ctx.lineJoin = "round";
+          if (st.tool === "highlighter") {
+            ctx.globalAlpha = 0.34;
+            ctx.strokeStyle = st.color || "#facc15";
+            ctx.lineWidth = Math.max(12, w * 0.022);
+          } else {
+            ctx.globalAlpha = 0.94;
+            ctx.strokeStyle = st.color || "#e03131";
+            ctx.lineWidth = Math.max(2, w * (st.width || 0.0038));
+          }
+          ctx.beginPath();
+          st.pts.forEach((pt, idx) => {
+            const x = pt[0] * w;
+            const y = pt[1] * h;
+            if (idx === 0) ctx.moveTo(x, y);
+            else ctx.lineTo(x, y);
+          });
+          ctx.stroke();
+          ctx.restore();
+        });
+      };
+
+      const savePdfAnnots = async (saveBtn) => {
+        if (!canAnnotatePdf) return;
+        try {
+          if (saveBtn) { saveBtn.disabled = true; saveBtn.textContent = "Saving..."; }
+          const docRef = getSubjectCollectionDocRef().collection("documents").doc(currentDocId);
+          await docRef.update({
+            pdfAnnotations: pdfAnnots,
+            updatedAt: firebase.firestore.FieldValue.serverTimestamp()
+          });
+          annotDirty = false;
+          showToast("Annotations saved!", "success");
+          if (saveBtn) saveBtn.classList.remove("is-dirty");
+        } catch (err) {
+          console.error("Save PDF annotations error:", err);
+          showToast("Could not save annotations: " + (err.message || err), "error");
+        } finally {
+          if (saveBtn) { saveBtn.disabled = false; saveBtn.innerHTML = `<i class="fi fi-rr-disk"></i><span>Save</span>`; }
+        }
+      };
+
+      const convertPdfToEditableDoc = async (btn) => {
+        if (!canEdit || !currentDocId || !db) return;
+        const confirmed = typeof window.showCustomConfirm === "function"
+          ? await window.showCustomConfirm(
+              "Smartly extracts banners, headings, paragraphs, tables, bullet lists, and bold/italic styling from this PDF — keeping each page separate. Your original PDF stays saved as a download link.",
+              "Convert to Editable Doc?",
+              '<i class="fi fi-rr-edit"></i>',
+              "Convert & Edit",
+              "Cancel",
+              false
+            )
+          : window.confirm("Convert this PDF into an editable Quill-Q document?");
+        if (!confirmed) return;
+
+        try {
+          if (btn) { btn.disabled = true; btn.innerHTML = `<span>Converting...</span>`; }
+          const maxConvertPages = Math.min(totalPages, 25);
+          const pagesPayload = [];
+          const bannerTones = ["green", "blue", "terracotta", "purple", "amber"];
+          let blockSeq = 0;
+          const makeId = (p) => `pdfb-${p}-${blockSeq++}-${Math.random().toString(36).slice(2, 6)}`;
+
+          const getItemStyle = (it, stylesMap) => {
+            const fn = String(it.fontName || "");
+            const meta = (stylesMap && stylesMap[fn]) || {};
+            const family = String(meta.fontFamily || "");
+            const combined = `${fn} ${family}`.toLowerCase();
+            const bold = /bold|black|heavy|semibold|demi/.test(combined);
+            const italic = /italic|oblique/.test(combined);
+            return { bold, italic };
+          };
+
+          const mergeInlineRuns = (runs) => {
+            const out = [];
+            runs.forEach((r) => {
+              if (!r || !r.text) return;
+              const prev = out[out.length - 1];
+              const sameBold = Boolean(prev && prev.styles.bold) === Boolean(r.styles.bold);
+              const sameItalic = Boolean(prev && prev.styles.italic) === Boolean(r.styles.italic);
+              if (prev && sameBold && sameItalic) {
+                prev.text += r.text;
+              } else {
+                const st = {};
+                if (r.styles.bold) st.bold = true;
+                if (r.styles.italic) st.italic = true;
+                out.push({ type: "text", text: r.text, styles: st });
+              }
+            });
+            return out.length ? out : [{ type: "text", text: "", styles: {} }];
+          };
+
+          const buildRunsFromParts = (parts, joinSpace = false) => {
+            const sorted = parts.slice().sort((a, b) => a.x - b.x);
+            const runs = [];
+            sorted.forEach((pt, idx) => {
+              const prev = sorted[idx - 1];
+              let prefix = "";
+              if (prev) {
+                const gap = pt.x - prev.endX;
+                if ((joinSpace || gap > Math.max(1.5, pt.h * 0.16)) && !/\s$/.test(prev.str) && !/^\s/.test(pt.str)) {
+                  prefix = " ";
+                }
+              }
+              runs.push({ text: prefix + pt.str, styles: pt.style });
+            });
+            return mergeInlineRuns(runs);
+          };
+
+          for (let p = 1; p <= maxConvertPages; p++) {
+            const page = await pdfDoc.getPage(p);
+            const tc = await page.getTextContent();
+            const stylesMap = (tc && tc.styles) || {};
+            const items = (tc && Array.isArray(tc.items)) ? tc.items : [];
+            if (items.length === 0) continue;
+
+            // 1. Group text items into horizontal visual lines
+            const lines = [];
+            items.forEach((it) => {
+              const raw = String(it.str || "");
+              if (!raw.trim()) return;
+              const y = (it.transform && it.transform[5]) || 0;
+              const x = (it.transform && it.transform[4]) || 0;
+              const h = Math.abs((it.transform && it.transform[3]) || it.height || 12);
+              const w = Number.isFinite(it.width) && it.width > 0 ? it.width : raw.length * h * 0.48;
+              let bucket = lines.find((b) => Math.abs(b.y - y) <= Math.max(3, h * 0.35));
+              if (!bucket) {
+                bucket = { y, maxH: h, parts: [] };
+                lines.push(bucket);
+              }
+              if (h > bucket.maxH) bucket.maxH = h;
+              bucket.parts.push({ x, endX: x + w, h, str: raw, style: getItemStyle(it, stylesMap) });
+            });
+            lines.sort((a, b) => b.y - a.y);
+            if (lines.length === 0) continue;
+
+            const heights = lines.map((l) => l.maxH).filter((v) => v > 0).sort((a, b) => a - b);
+            const bodyH = heights.length ? heights[Math.floor(heights.length * 0.5)] : 12;
+            const colGapThreshold = Math.max(18, bodyH * 1.55);
+
+            // 2. Split each visual line into X-separated segments (detects table columns!)
+            lines.forEach((ln) => {
+              ln.parts.sort((a, b) => a.x - b.x);
+              const segs = [];
+              let cur = null;
+              ln.parts.forEach((pt) => {
+                if (!cur) {
+                  cur = { x: pt.x, endX: pt.endX, maxH: pt.h, parts: [pt] };
+                  segs.push(cur);
+                } else if (pt.x - cur.endX > colGapThreshold) {
+                  cur = { x: pt.x, endX: pt.endX, maxH: pt.h, parts: [pt] };
+                  segs.push(cur);
+                } else {
+                  cur.parts.push(pt);
+                  if (pt.endX > cur.endX) cur.endX = pt.endX;
+                  if (pt.h > cur.maxH) cur.maxH = pt.h;
+                }
+              });
+              segs.forEach((s) => {
+                s.runs = buildRunsFromParts(s.parts, false);
+                s.text = s.runs.map((r) => r.text).join("").replace(/\s+/g, " ").trim();
+              });
+              ln.segs = segs.filter((s) => s.text.length > 0);
+              ln.text = ln.segs.map((s) => s.text).join(" ").trim();
+              ln.allBold = ln.parts.length > 0 && ln.parts.every((pt) => pt.style.bold || !pt.str.trim());
+            });
+
+            // 3. Emit smart BlockNote blocks for this page
+            const pageBlocks = [];
+            let i = 0;
+
+            // Detect top Title + optional Subtitle -> Solid Banner block
+            if (lines.length > 0 && lines[0].segs.length === 1 && lines[0].maxH >= bodyH * 1.4 && lines[0].text.length <= 120) {
+              const titleText = lines[0].text;
+              let subText = "";
+              i = 1;
+              if (
+                lines[1] &&
+                lines[1].segs.length === 1 &&
+                lines[1].maxH <= lines[0].maxH * 0.82 &&
+                lines[0].y - lines[1].y <= lines[0].maxH * 2.4 &&
+                lines[1].text.length <= 140
+              ) {
+                subText = lines[1].text;
+                i = 2;
+              }
+              pageBlocks.push({
+                id: makeId(p),
+                type: "quillBanner",
+                props: {
+                  tone: bannerTones[(p - 1) % bannerTones.length],
+                  variant: "solid",
+                  title: titleText,
+                  body: subText
+                },
+                children: []
+              });
+            }
+
+            while (i < lines.length) {
+              const ln = lines[i];
+              if (!ln.text) { i++; continue; }
+
+              // Table detection: contiguous lines with >= 2 columns (or aligned single-col continuations)
+              if (ln.segs.length >= 2) {
+                // Collect initial column anchor X positions from multi-seg lines ahead
+                let j = i;
+                let multiCount = 0;
+                const anchors = [];
+                const assignCol = (xVal) => {
+                  let bestIdx = -1;
+                  let bestDist = Infinity;
+                  anchors.forEach((ax, idx) => {
+                    const d = Math.abs(ax - xVal);
+                    if (d < bestDist) { bestDist = d; bestIdx = idx; }
+                  });
+                  if (bestIdx >= 0 && bestDist <= Math.max(36, bodyH * 3.2)) return bestIdx;
+                  anchors.push(xVal);
+                  return anchors.length - 1;
+                };
+
+                while (j < lines.length) {
+                  const cand = lines[j];
+                  if (cand.segs.length >= 2) {
+                    multiCount++;
+                    cand.segs.forEach((s) => assignCol(s.x));
+                    j++;
+                  } else if (cand.segs.length === 1 && anchors.length >= 2) {
+                    const prevLine = lines[j - 1];
+                    const yGap = prevLine ? (prevLine.y - cand.y) : 999;
+                    const s0 = cand.segs[0];
+                    const nearAnchor = anchors.some((ax) => Math.abs(ax - s0.x) <= Math.max(36, bodyH * 3.2));
+                    if (nearAnchor && yGap <= bodyH * 2.2) {
+                      j++;
+                    } else {
+                      break;
+                    }
+                  } else {
+                    break;
+                  }
+                }
+
+                // Only emit a table when we have at least 2 rows with multiple columns
+                if (multiCount >= 2 && anchors.length >= 2 && anchors.length <= 8) {
+                  anchors.sort((a, b) => a - b);
+                  const colCount = anchors.length;
+                  const nearestCol = (xVal) => {
+                    let best = 0;
+                    let bestD = Infinity;
+                    anchors.forEach((ax, idx) => {
+                      const d = Math.abs(ax - xVal);
+                      if (d < bestD) { bestD = d; best = idx; }
+                    });
+                    return best;
+                  };
+
+                  // Build logical rows (merge wrapped lines into previous row when col 0 is empty OR tight gap with matching cols)
+                  const rawRows = [];
+                  for (let k = i; k < j; k++) {
+                    const curLn = lines[k];
+                    const prevLn = k > i ? lines[k - 1] : null;
+                    const yGap = prevLn ? (prevLn.y - curLn.y) : 999;
+                    const bucket = Array.from({ length: colCount }, () => []);
+                    curLn.segs.forEach((s) => {
+                      const ci = nearestCol(s.x);
+                      bucket[ci].push(s);
+                    });
+                    const hasCol0 = bucket[0].length > 0;
+                    const prevRow = rawRows[rawRows.length - 1];
+                    const isHeaderRow = rawRows.length === 0;
+                    const shouldMerge =
+                      prevRow &&
+                      !isHeaderRow &&
+                      yGap <= bodyH * 1.9 &&
+                      (
+                        !hasCol0 ||
+                        (bucket[0].length > 0 && rawRows.length >= 2 && yGap <= bodyH * 1.45 && curLn.segs.length === 1)
+                      );
+
+                    if (shouldMerge) {
+                      bucket.forEach((segList, ci) => {
+                        segList.forEach((s) => {
+                          if (prevRow[ci].length > 0) prevRow[ci].push({ type: "text", text: " ", styles: {} });
+                          prevRow[ci].push(...s.runs);
+                        });
+                      });
+                    } else {
+                      const newRow = bucket.map((segList) => {
+                        const runs = [];
+                        segList.forEach((s) => {
+                          if (runs.length > 0) runs.push({ type: "text", text: " ", styles: {} });
+                          runs.push(...s.runs);
+                        });
+                        return runs;
+                      });
+                      rawRows.push(newRow);
+                    }
+                  }
+
+                  pageBlocks.push({
+                    id: makeId(p),
+                    type: "table",
+                    props: { textColor: "default" },
+                    content: {
+                      type: "tableContent",
+                      columnWidths: Array(colCount).fill(undefined),
+                      rows: rawRows.map((rowCells) => ({
+                        cells: rowCells.map((runs) => mergeInlineRuns(runs))
+                      }))
+                    },
+                    children: []
+                  });
+
+                  i = j;
+                  continue;
+                }
+              }
+
+              // Bullet list item
+              const isBullet = /^[•▪▸◦\-–*]\s+/.test(ln.text);
+              if (isBullet) {
+                const cleaned = ln.text.replace(/^[•▪▸◦\-–*]\s+/, "");
+                pageBlocks.push({
+                  id: makeId(p),
+                  type: "bulletListItem",
+                  props: { textColor: "default", backgroundColor: "default", textAlignment: "left" },
+                  content: [{ type: "text", text: cleaned, styles: {} }],
+                  children: []
+                });
+                i++;
+                continue;
+              }
+
+              // Headings (font size OR short all-caps / bold section label like INTRODUCTION)
+              const isSectionLabel =
+                ln.text.length <= 42 &&
+                (ln.allBold || (/^[A-ZÀÂÄÉÈÊËÎÏÔÖÙÛÜÇ0-9\s:’'&\-]{3,}$/.test(ln.text) && /[A-ZÀÂÄÉÈÊËÎÏÔÖÙÛÜÇ]{3}/.test(ln.text)));
+
+              if (ln.maxH >= bodyH * 1.45 && ln.text.length <= 120) {
+                pageBlocks.push({
+                  id: makeId(p),
+                  type: "heading",
+                  props: { textColor: "default", backgroundColor: "default", textAlignment: "left", level: 1 },
+                  content: [{ type: "text", text: ln.text, styles: {} }],
+                  children: []
+                });
+                i++;
+                continue;
+              }
+              if ((ln.maxH >= bodyH * 1.2 && ln.text.length <= 140) || isSectionLabel) {
+                pageBlocks.push({
+                  id: makeId(p),
+                  type: "heading",
+                  props: { textColor: "default", backgroundColor: "default", textAlignment: "left", level: isSectionLabel && ln.maxH < bodyH * 1.2 ? 3 : 2 },
+                  content: [{ type: "text", text: ln.text, styles: {} }],
+                  children: []
+                });
+                i++;
+                continue;
+              }
+
+              // Normal paragraph — merge consecutive body lines with tight vertical spacing!
+              const paraRuns = [...ln.segs[0].runs];
+              let prevLine = ln;
+              i++;
+              while (i < lines.length) {
+                const next = lines[i];
+                if (!next.text || next.segs.length >= 2) break;
+                const gap = prevLine.y - next.y;
+                const nextIsBullet = /^[•▪▸◦\-–*]\s+/.test(next.text);
+                const nextIsHeading =
+                  next.maxH >= bodyH * 1.2 ||
+                  (next.text.length <= 42 && (next.allBold || /^[A-ZÀÂÄÉÈÊËÎÏÔÖÙÛÜÇ0-9\s:’'&\-]{3,}$/.test(next.text) && /[A-ZÀÂÄÉÈÊËÎÏÔÖÙÛÜÇ]{3}/.test(next.text)));
+                const prevEndedSentence = /[.!?…:]$/.test(prevLine.text);
+                // Break paragraph on bigger spacing OR when a new sentence starts with a bold lead-in (like "Ensuite,")
+                const nextStartsBoldLead = next.parts[0] && next.parts[0].style.bold && prevEndedSentence;
+                if (nextIsBullet || nextIsHeading || gap > prevLine.maxH * 1.95 || nextStartsBoldLead) break;
+                paraRuns.push({ text: " ", styles: {} });
+                paraRuns.push(...next.segs[0].runs);
+                prevLine = next;
+                i++;
+              }
+
+              pageBlocks.push({
+                id: makeId(p),
+                type: "paragraph",
+                props: { textColor: "default", backgroundColor: "default", textAlignment: "left" },
+                content: mergeInlineRuns(paraRuns),
+                children: []
+              });
+            }
+
+            if (pageBlocks.length > 0) {
+              pagesPayload.push({
+                id: `page-${p}`,
+                name: `Page ${p}`,
+                blocks: pageBlocks
+              });
+            }
+          }
+
+          if (pagesPayload.length === 0) {
+            throw new Error("No selectable text found in this PDF (it may be scanned images).");
+          }
+
+          const docRef = getSubjectCollectionDocRef().collection("documents").doc(currentDocId);
+          await docRef.update({
+            renderMode: "doc",
+            originalPdfUrl: safeUrl,
+            content: JSON.stringify({ version: 2, pages: pagesPayload }),
+            pageCount: pagesPayload.length,
+            updatedAt: firebase.firestore.FieldValue.serverTimestamp()
+          });
+
+          window.__quillAllowUnload = true;
+          showToast("Converted! Opening in editor...", "success");
+          setTimeout(() => window.location.reload(), 350);
+        } catch (err) {
+          console.error("Convert PDF error:", err);
+          showToast("Conversion failed: " + (err.message || err), "error");
+          if (btn) { btn.disabled = false; btn.innerHTML = `<i class="fi fi-rr-edit"></i><span>Convert to Doc</span>`; }
+        }
+      };
+
+      const viewer = document.createElement("div");
+      viewer.className = "pdf-doc-viewer";
+
+      // Sticky PDF Tools Bar (Annotations + Convert to Editable Doc)
+      if (canAnnotatePdf || canEdit) {
+        const toolbar = document.createElement("div");
+        toolbar.className = "pdf-annot-toolbar";
+        toolbar.innerHTML = `
+          ${canAnnotatePdf ? `
+            <div class="pdf-annot-group" role="toolbar" aria-label="PDF annotation tools">
+              <button type="button" class="pdf-tool-btn active" data-tool="select" title="Scroll / Select"><i class="fi fi-rr-cursor"></i><span>Scroll</span></button>
+              <button type="button" class="pdf-tool-btn" data-tool="pen" title="Draw Pen"><i class="fi fi-rr-pencil"></i><span>Pen</span></button>
+              <button type="button" class="pdf-tool-btn" data-tool="highlighter" title="Highlighter"><i class="fi fi-rr-highlighter"></i><span>Highlight</span></button>
+              <button type="button" class="pdf-tool-btn" data-tool="eraser" title="Erase last stroke on click"><i class="fi fi-rr-eraser"></i><span>Erase</span></button>
+            </div>
+            <div class="pdf-annot-colors" aria-label="Ink color">
+              <button type="button" class="pdf-color-dot active" data-color="${isTeacherOrAdmin ? "#e03131" : "#1971c2"}" style="background:${isTeacherOrAdmin ? "#e03131" : "#1971c2"}" title="Primary Ink"></button>
+              <button type="button" class="pdf-color-dot" data-color="#1971c2" style="background:#1971c2" title="Blue"></button>
+              <button type="button" class="pdf-color-dot" data-color="#16a34a" style="background:#16a34a" title="Green"></button>
+              <button type="button" class="pdf-color-dot" data-color="#facc15" style="background:#facc15" title="Yellow Highlighter"></button>
+            </div>
+            <button type="button" class="pdf-tool-btn pdf-save-annots-btn" id="btn-pdf-save-annots" title="Save annotations"><i class="fi fi-rr-disk"></i><span>Save</span></button>
+          ` : ""}
+          ${canEdit ? `
+            <button type="button" class="pdf-tool-btn pdf-convert-doc-btn" id="btn-pdf-convert-doc" title="Extract text into editable Quill-Q doc"><i class="fi fi-rr-edit"></i><span>Convert to Doc</span></button>
+          ` : ""}
+        `;
+        viewer.appendChild(toolbar);
+
+        const saveBtn = toolbar.querySelector("#btn-pdf-save-annots");
+        if (saveBtn) saveBtn.addEventListener("click", () => savePdfAnnots(saveBtn));
+
+        const convertBtn = toolbar.querySelector("#btn-pdf-convert-doc");
+        if (convertBtn) convertBtn.addEventListener("click", () => convertPdfToEditableDoc(convertBtn));
+
+        toolbar.querySelectorAll(".pdf-tool-btn[data-tool]").forEach((btn) => {
+          btn.addEventListener("click", () => {
+            activeTool = btn.dataset.tool || "select";
+            toolbar.querySelectorAll(".pdf-tool-btn[data-tool]").forEach((b) => b.classList.toggle("active", b === btn));
+            viewer.classList.toggle("is-annotating", activeTool !== "select");
+            if (activeTool === "highlighter") {
+              activeColor = "#facc15";
+            }
+          });
+        });
+        toolbar.querySelectorAll(".pdf-color-dot").forEach((dot) => {
+          dot.addEventListener("click", () => {
+            activeColor = dot.dataset.color || activeColor;
+            toolbar.querySelectorAll(".pdf-color-dot").forEach((d) => d.classList.toggle("active", d === dot));
+          });
+        });
+      }
+
+      const bindAnnotCanvas = (pageNum, annotCanvas) => {
+        if (!canAnnotatePdf || !annotCanvas) return;
+        let drawing = false;
+        let curStroke = null;
+        const getPt = (ev) => {
+          const rect = annotCanvas.getBoundingClientRect();
+          const x = Math.max(0, Math.min(1, (ev.clientX - rect.left) / rect.width));
+          const y = Math.max(0, Math.min(1, (ev.clientY - rect.top) / rect.height));
+          return [Number(x.toFixed(4)), Number(y.toFixed(4))];
+        };
+        const markDirty = () => {
+          annotDirty = true;
+          const sb = document.getElementById("btn-pdf-save-annots");
+          if (sb) sb.classList.add("is-dirty");
+        };
+
+        annotCanvas.addEventListener("pointerdown", (ev) => {
+          if (activeTool === "select") return;
+          ev.preventDefault();
+          const pt = getPt(ev);
+          const key = String(pageNum);
+          if (activeTool === "eraser") {
+            const list = pdfAnnots[key];
+            if (Array.isArray(list) && list.length > 0) {
+              // Remove closest stroke within 0.04 normalized distance
+              let hitIdx = -1;
+              for (let i = list.length - 1; i >= 0; i--) {
+                const st = list[i];
+                if (st && Array.isArray(st.pts) && st.pts.some((p) => Math.hypot(p[0] - pt[0], p[1] - pt[1]) < 0.04)) {
+                  hitIdx = i;
+                  break;
+                }
+              }
+              if (hitIdx >= 0) {
+                list.splice(hitIdx, 1);
+                drawStrokesOnCanvas(pageNum, annotCanvas);
+                markDirty();
+              }
+            }
+            return;
+          }
+          drawing = true;
+          annotCanvas.setPointerCapture(ev.pointerId);
+          curStroke = {
+            tool: activeTool,
+            color: activeColor,
+            width: activeTool === "highlighter" ? 0.022 : 0.0038,
+            pts: [pt]
+          };
+          if (!Array.isArray(pdfAnnots[key])) pdfAnnots[key] = [];
+          pdfAnnots[key].push(curStroke);
+        });
+
+        annotCanvas.addEventListener("pointermove", (ev) => {
+          if (!drawing || !curStroke) return;
+          ev.preventDefault();
+          const pt = getPt(ev);
+          curStroke.pts.push(pt);
+          drawStrokesOnCanvas(pageNum, annotCanvas);
+        });
+
+        const endStroke = () => {
+          if (!drawing) return;
+          drawing = false;
+          if (curStroke && curStroke.pts.length < 2) {
+            const key = String(pageNum);
+            if (Array.isArray(pdfAnnots[key])) pdfAnnots[key].pop();
+          } else {
+            markDirty();
+          }
+          curStroke = null;
+        };
+        annotCanvas.addEventListener("pointerup", endStroke);
+        annotCanvas.addEventListener("pointercancel", endStroke);
+      };
+
+      const renderPageIntoSheet = async (pageNum, sheet) => {
+        if (sheet.dataset.rendered === "1") return;
+        sheet.dataset.rendered = "1";
+        try {
+          const page = await pdfDoc.getPage(pageNum);
+          const dpr = Math.min(window.devicePixelRatio || 1, 2);
+          const baseViewport = page.getViewport({ scale: 1 });
+          const targetWidth = Math.min(sheet.clientWidth - 28 || 760, 820);
+          const scale = Math.max(0.7, (targetWidth / baseViewport.width) * dpr);
+          const viewport = page.getViewport({ scale });
+
+          const canvas = document.createElement("canvas");
+          canvas.className = "pdf-a4-canvas";
+          canvas.width = Math.round(viewport.width);
+          canvas.height = Math.round(viewport.height);
+          canvas.style.width = "100%";
+          canvas.style.height = "auto";
+
+          const annotCanvas = document.createElement("canvas");
+          annotCanvas.className = "pdf-annot-canvas";
+          annotCanvas.width = canvas.width;
+          annotCanvas.height = canvas.height;
+          sheetCanvasMap.set(pageNum, annotCanvas);
+
+          const slot = sheet.querySelector(".pdf-a4-canvas-slot");
+          if (slot) {
+            slot.innerHTML = "";
+            slot.appendChild(canvas);
+            slot.appendChild(annotCanvas);
+          }
+
+          await page.render({
+            canvasContext: canvas.getContext("2d"),
+            viewport
+          }).promise;
+          drawStrokesOnCanvas(pageNum, annotCanvas);
+          bindAnnotCanvas(pageNum, annotCanvas);
+        } catch (err) {
+          console.warn(`PDF page ${pageNum} render warning:`, err);
+          const slot = sheet.querySelector(".pdf-a4-canvas-slot");
+          if (slot) slot.innerHTML = `<div class="pdf-doc-error">Could not render page ${pageNum}.</div>`;
+        }
+      };
+
+      const observer = ("IntersectionObserver" in window)
+        ? new IntersectionObserver((entries) => {
+            entries.forEach((entry) => {
+              if (entry.isIntersecting) {
+                const sh = entry.target;
+                const pNum = parseInt(sh.dataset.pageNum, 10);
+                if (pNum) renderPageIntoSheet(pNum, sh);
+                observer.unobserve(sh);
+              }
+            });
+          }, { rootMargin: "600px 0px" })
+        : null;
+
+      for (let i = 1; i <= totalPages; i++) {
+        const sheet = document.createElement("section");
+        sheet.className = "pdf-a4-sheet";
+        sheet.dataset.pageNum = String(i);
+        sheet.innerHTML = `
+          ${i === 1 ? `
+            <div class="pdf-a4-header">
+              <span class="pdf-a4-header-title">${escapeHtml(docTitle)}</span>
+              ${subjName ? `<span class="pdf-a4-header-sep">&bull;</span><span class="pdf-a4-header-subj">${escapeHtml(subjName)}</span>` : ""}
+            </div>
+          ` : ""}
+          <div class="pdf-a4-canvas-slot">
+            <div class="pdf-a4-placeholder">Page ${i} of ${totalPages}</div>
+          </div>
+          <div class="pdf-a4-footer">Page ${i} of ${totalPages}</div>
+        `;
+        viewer.appendChild(sheet);
+        if (i <= 2 || !observer) {
+          renderPageIntoSheet(i, sheet);
+        } else {
+          observer.observe(sheet);
+        }
+      }
+
+      editorContainer.innerHTML = "";
+      editorContainer.appendChild(viewer);
+    } catch (err) {
+      console.error("PDF viewer error:", err);
+      editorContainer.innerHTML = `
+        <div class="pdf-doc-error">
+          <p>Could not preview this PDF inline.</p>
+          <a href="${escapeHtml(safeUrl)}" target="_blank" rel="noopener noreferrer" class="editor-btn-primary pdf-download-btn">Open / Download PDF</a>
+        </div>`;
     }
   }
 
@@ -2232,7 +3180,7 @@
 
     blockNoteLoadPromise = new Promise((resolve, reject) => {
       const script = document.createElement("script");
-      script.src = "libs/blocknote-react.bundle.js?v=11";
+      script.src = "libs/blocknote-react.bundle.js?v=13";
       script.async = true;
       script.onload = () => resolve();
       script.onerror = (err) => {
@@ -2557,14 +3505,14 @@
           await saveDocumentToFirestore(false);
         }
 
-        allowUnloadWithoutPrompt = true;
+        window.__quillAllowUnload = true;
         window.location.href = targetHref;
       });
     }
 
     // Warn on leaving with pending changes or unpublished draft
     window.addEventListener("beforeunload", (e) => {
-      if (allowUnloadWithoutPrompt) return;
+      if (window.__quillAllowUnload) return;
       const isUnpublishedDraft = Boolean(
         canEditDocument &&
         !isStudentWorksheet &&
@@ -3163,12 +4111,23 @@
     if (backdrop) backdrop.classList.add("view-hidden");
   }
 
+  function syncPdfPinnedNotesIfNeeded() {
+    if (loadedDocumentData && loadedDocumentData.renderMode === "pdf_doc" && canEditDocument && currentDocId && db) {
+      getSubjectCollectionDocRef().collection("documents").doc(currentDocId).update({
+        pinnedNotes: pinnedNotesCache,
+        updatedAt: firebase.firestore.FieldValue.serverTimestamp()
+      }).catch((err) => console.warn("Could not save PDF pinned notes:", err));
+      return true;
+    }
+    return false;
+  }
+
   function deletePinnedNote(id) {
     pinnedNotesCache = pinnedNotesCache.filter((n) => n.id !== id);
     savePinnedNotes();
     renderPinnedNotes();
     showToast("Pinned note removed");
-    if (canEditDocument) {
+    if (!syncPdfPinnedNotesIfNeeded() && canEditDocument) {
       triggerAutosaveDebounced();
     }
   }
@@ -3305,7 +4264,7 @@
         showToast("Note pinned to side!");
 
         // Trigger autosave to sync with Firestore
-        if (canEditDocument) {
+        if (!syncPdfPinnedNotesIfNeeded() && canEditDocument) {
           triggerAutosaveDebounced();
         }
 

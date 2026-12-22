@@ -126,9 +126,48 @@ export default {
           });
         }
 
-        const ext = fileName.includes(".") ? fileName.substring(fileName.lastIndexOf(".")) : ("." + (mimeType.split("/")[1] || "bin"));
-        const randomId = Math.random().toString(36).substring(2, 10);
-        const key = `uploads/${Date.now()}-${randomId}${ext.toLowerCase()}`;
+        // Strict server-side PDF validation: size cap (5 MB) + real %PDF- magic bytes
+        const lowerName = String(fileName || "").toLowerCase();
+        const isPdfClaim = mimeType === "application/pdf" || lowerName.endsWith(".pdf");
+        if (isPdfClaim) {
+          const MAX_PDF_BYTES = 5 * 1024 * 1024;
+          if (fileBuffer.byteLength > MAX_PDF_BYTES) {
+            return new Response(JSON.stringify({ error: "PDF exceeds the 5 MB limit." }), {
+              status: 413,
+              headers: { "Content-Type": "application/json", ...corsHeaders }
+            });
+          }
+          const head = new Uint8Array(fileBuffer.slice(0, 5));
+          const isRealPdf = head.length === 5 &&
+            head[0] === 0x25 && // %
+            head[1] === 0x50 && // P
+            head[2] === 0x44 && // D
+            head[3] === 0x46 && // F
+            head[4] === 0x2D;   // -
+          if (!isRealPdf) {
+            return new Response(JSON.stringify({ error: "Invalid PDF file signature." }), {
+              status: 400,
+              headers: { "Content-Type": "application/json", ...corsHeaders }
+            });
+          }
+          mimeType = "application/pdf";
+          fileName = lowerName.endsWith(".pdf") ? fileName : `${fileName}.pdf`;
+        } else if (fileBuffer.byteLength > 10 * 1024 * 1024) {
+          return new Response(JSON.stringify({ error: "File exceeds the 10 MB limit." }), {
+            status: 413,
+            headers: { "Content-Type": "application/json", ...corsHeaders }
+          });
+        }
+
+        const ext = isPdfClaim
+          ? ".pdf"
+          : (fileName.includes(".") ? fileName.substring(fileName.lastIndexOf(".")) : ("." + (mimeType.split("/")[1] || "bin")));
+        const randomId = (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function")
+          ? crypto.randomUUID().replace(/-/g, "").slice(0, 16)
+          : Math.random().toString(36).substring(2, 12);
+        const key = isPdfClaim
+          ? `pdfs/${Date.now()}-${randomId}.pdf`
+          : `uploads/${Date.now()}-${randomId}${ext.toLowerCase()}`;
 
         await env.MEDIA_BUCKET.put(key, fileBuffer, {
           httpMetadata: {

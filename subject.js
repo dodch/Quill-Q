@@ -36,6 +36,12 @@
     return changed;
   }
 
+  function getSubjectDocPath() {
+    return (currentClassId && currentClassId !== "2ang-aff")
+      ? `${currentClassId}_${currentSubjectId}`
+      : currentSubjectId;
+  }
+
   function getDraftSubjectDocPath(subjectId, classId) {
     if (!subjectId) return getSubjectDocPath();
     const c = classId || currentClassId || "2ang-aff";
@@ -754,15 +760,22 @@
       const isExercise = doc.docType === "exercise";
       const isDraft = doc.isPublished === false;
       const isHtmlPage = doc.renderMode === "html_page";
-      const badgeClass = isHtmlPage
-        ? (isExercise ? "doc-badge-html doc-badge-exercise" : "doc-badge-html")
-        : (isExercise ? "doc-badge-exercise" : "");
-      const badgeIcon = isHtmlPage
-        ? "fi-rr-globe"
-        : (isExercise ? "fi-rr-edit" : "fi-rr-file-edit");
-      const badgeLabel = isHtmlPage
-        ? (isExercise ? "Interactive Exercise" : "Full Page")
-        : (isExercise ? "Exercise" : "Notes");
+      const isPdfDoc = doc.renderMode === "pdf_doc";
+      const badgeClass = isPdfDoc
+        ? "doc-badge-pdf"
+        : (isHtmlPage
+          ? (isExercise ? "doc-badge-html doc-badge-exercise" : "doc-badge-html")
+          : (isExercise ? "doc-badge-exercise" : ""));
+      const badgeIcon = isPdfDoc
+        ? "fi-rr-file-pdf"
+        : (isHtmlPage
+          ? "fi-rr-globe"
+          : (isExercise ? "fi-rr-edit" : "fi-rr-file-edit"));
+      const badgeLabel = isPdfDoc
+        ? "PDF"
+        : (isHtmlPage
+          ? (isExercise ? "Interactive Exercise" : "Full Page")
+          : (isExercise ? "Exercise" : "Notes"));
       if (isDraft) {
         card.classList.add("is-draft-card");
       }
@@ -918,12 +931,6 @@
       );
     } else {
       confirmed = window.confirm(`Are you sure you want to delete "${docTitle}"? This cannot be undone.`);
-    }
-
-    function getSubjectDocPath() {
-      return (currentClassId && currentClassId !== "2ang-aff")
-        ? `${currentClassId}_${currentSubjectId}`
-        : currentSubjectId;
     }
 
     if (!confirmed) return;
@@ -1994,7 +2001,243 @@
 
         // Bind real-time documents listener
         bindDocumentsListener();
+        if (typeof initPdfImportModal === "function") initPdfImportModal();
       });
     }
   });
+
+  let pdfImportModalBound = false;
+  function initPdfImportModal() {
+    if (pdfImportModalBound) return;
+    const menuBtn = document.getElementById("menu-item-import-pdf");
+    const createMenu = document.getElementById("create-action-menu");
+    const modal = document.getElementById("pdf-import-modal");
+    const closeBtn = document.getElementById("btn-close-pdf-import");
+    const cancelBtn = document.getElementById("btn-cancel-pdf-import");
+    const form = document.getElementById("pdf-import-form");
+    const titleInput = document.getElementById("pdf-import-title");
+    const fileInput = document.getElementById("pdf-import-file");
+    const dropzone = document.getElementById("pdf-dropzone");
+    const dropLabel = document.getElementById("pdf-dropzone-label");
+    const dropMeta = document.getElementById("pdf-dropzone-meta");
+    const statusEl = document.getElementById("pdf-import-status");
+    const submitBtn = document.getElementById("btn-submit-pdf-import");
+    const submitText = document.getElementById("btn-submit-pdf-text");
+    if (!menuBtn || !modal || !form) return;
+    pdfImportModalBound = true;
+    let selectedPdfFile = null;
+
+    const MAX_PDF_BYTES = 5 * 1024 * 1024;
+    const PDF_DAILY_LIMIT = 3;
+    const QUOTA_KEY = "quill_q_pdf_doc_uploads_v1";
+    const UPLOAD_ENDPOINT = "https://quill-push-dispatcher.dodchadam.workers.dev/upload";
+
+    const getRecentUploads = () => {
+      try {
+        const arr = JSON.parse(localStorage.getItem(QUOTA_KEY) || "[]");
+        const cutoff = Date.now() - 24 * 60 * 60 * 1000;
+        return Array.isArray(arr) ? arr.filter((t) => typeof t === "number" && t >= cutoff) : [];
+      } catch (e) {
+        return [];
+      }
+    };
+
+    const resetDropzone = () => {
+      selectedPdfFile = null;
+      if (dropzone) dropzone.classList.remove("is-dragover", "has-file");
+      if (dropLabel) dropLabel.innerHTML = `<strong>Drop your PDF here</strong>, or click to browse`;
+      if (dropMeta) dropMeta.textContent = "Max 5 MB • 3 PDFs / 24h";
+    };
+
+    const setPickedFile = (f) => {
+      if (!f) {
+        resetDropzone();
+        return;
+      }
+      selectedPdfFile = f;
+      if (dropzone) dropzone.classList.add("has-file");
+      if (dropLabel) dropLabel.textContent = f.name;
+      if (dropMeta) dropMeta.textContent = `${(f.size / (1024 * 1024)).toFixed(2)} MB • Click or drop to replace`;
+      if (titleInput && !titleInput.value.trim()) {
+        titleInput.value = f.name.replace(/\.pdf$/i, "").replace(/[_-]+/g, " ").trim().slice(0, 120);
+      }
+    };
+
+    const closeModal = () => {
+      modal.classList.add("view-hidden");
+      form.reset();
+      resetDropzone();
+      if (statusEl) statusEl.textContent = "";
+      if (submitBtn) submitBtn.disabled = false;
+      if (submitText) submitText.textContent = "Upload & Preview";
+    };
+
+    menuBtn.addEventListener("click", () => {
+      if (createMenu) createMenu.classList.add("view-hidden");
+      modal.classList.remove("view-hidden");
+      if (statusEl) {
+        const isAdmin = isSuperAdminUser(currentProfile, currentUser);
+        const used = getRecentUploads().length;
+        statusEl.textContent = isAdmin
+          ? "Admin: unlimited PDF uploads (max 5 MB each)."
+          : `${Math.max(0, PDF_DAILY_LIMIT - used)} of ${PDF_DAILY_LIMIT} PDF uploads left today.`;
+      }
+    });
+
+    if (closeBtn) closeBtn.addEventListener("click", closeModal);
+    if (cancelBtn) cancelBtn.addEventListener("click", closeModal);
+    modal.addEventListener("click", (e) => {
+      if (e.target === modal) closeModal();
+    });
+
+    if (fileInput) {
+      fileInput.addEventListener("change", () => {
+        const f = fileInput.files && fileInput.files[0];
+        setPickedFile(f || null);
+      });
+    }
+
+    if (dropzone) {
+      const prevent = (ev) => {
+        ev.preventDefault();
+        ev.stopPropagation();
+      };
+      ["dragenter", "dragover"].forEach((evt) => {
+        dropzone.addEventListener(evt, (ev) => {
+          prevent(ev);
+          dropzone.classList.add("is-dragover");
+        });
+      });
+      ["dragleave", "dragend"].forEach((evt) => {
+        dropzone.addEventListener(evt, (ev) => {
+          prevent(ev);
+          dropzone.classList.remove("is-dragover");
+        });
+      });
+      dropzone.addEventListener("drop", (ev) => {
+        prevent(ev);
+        dropzone.classList.remove("is-dragover");
+        const dropped = ev.dataTransfer && ev.dataTransfer.files && ev.dataTransfer.files[0];
+        if (dropped) setPickedFile(dropped);
+      });
+      dropzone.addEventListener("keydown", (ev) => {
+        if ((ev.key === "Enter" || ev.key === " ") && fileInput) {
+          ev.preventDefault();
+          fileInput.click();
+        }
+      });
+    }
+
+    let uploading = false;
+    form.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      if (uploading || !db || !currentUser) return;
+      const title = (titleInput ? titleInput.value : "").trim();
+      const file = selectedPdfFile || (fileInput && fileInput.files ? fileInput.files[0] : null);
+      if (!title || !file) {
+        showToast("Please enter a title and select a PDF file.", "error");
+        return;
+      }
+
+      const isAdmin = isSuperAdminUser(currentProfile, currentUser);
+      const recent = getRecentUploads();
+      if (!isAdmin && recent.length >= PDF_DAILY_LIMIT) {
+        showToast("Daily limit reached (3 PDFs per 24 hours). Try again later.", "error");
+        return;
+      }
+      if (file.size > MAX_PDF_BYTES) {
+        showToast("PDF is too large. Maximum allowed size is 5 MB.", "error");
+        return;
+      }
+
+      // Security: verify real PDF magic bytes (%PDF-) before uploading!
+      try {
+        const headBuf = await file.slice(0, 5).arrayBuffer();
+        const h = new Uint8Array(headBuf);
+        const validSig = h.length === 5 && h[0] === 0x25 && h[1] === 0x50 && h[2] === 0x44 && h[3] === 0x46 && h[4] === 0x2D;
+        if (!validSig) {
+          showToast("Invalid file: not a real PDF document.", "error");
+          return;
+        }
+      } catch (sigErr) {
+        showToast("Could not read PDF file.", "error");
+        return;
+      }
+
+      uploading = true;
+      if (submitBtn) submitBtn.disabled = true;
+      if (submitText) submitText.textContent = "Uploading...";
+      if (statusEl) statusEl.textContent = `Uploading ${(file.size / (1024 * 1024)).toFixed(2)} MB securely for preview...`;
+
+      try {
+        const fd = new FormData();
+        fd.append("file", file, file.name);
+        const res = await fetch(UPLOAD_ENDPOINT, { method: "POST", body: fd });
+        const json = await res.json();
+        if (!res.ok || !json || !json.url || !/^https:\/\//.test(json.url)) {
+          throw new Error((json && json.error) || "Upload failed");
+        }
+
+        const docPath = getSubjectDocPath();
+        const sizeMb = (file.size / (1024 * 1024)).toFixed(2);
+        const docType = activeTab === "exercises" ? "exercise" : "doc";
+        const payload = {
+          title,
+          excerpt: `PDF Document • ${sizeMb} MB`,
+          docType,
+          renderMode: "pdf_doc",
+          pdfUrl: json.url,
+          pdfSize: file.size,
+          pdfFileName: file.name,
+          isPublished: false,
+          notificationSent: false,
+          subjectId: currentSubjectId,
+          classId: currentClassId || (currentProfile ? currentProfile.classId : "2ang-aff") || "2ang-aff",
+          authorId: currentUser.uid,
+          authorName: (currentProfile && currentProfile.displayName) || currentUser.displayName || "Student",
+          authorRole: (currentProfile && currentProfile.role) || "student",
+          authorAvatar: (currentProfile && (currentProfile.photoURL || currentProfile.avatarUrl)) || currentUser.photoURL || "assets/avatar.jpg",
+          createdAt: firebase.firestore.FieldValue.serverTimestamp(),
+          updatedAt: firebase.firestore.FieldValue.serverTimestamp()
+        };
+
+        const newDocRef = await db.collection("subjects").doc(docPath).collection("documents").add(payload);
+
+        if (!isAdmin) {
+          recent.push(Date.now());
+          try { localStorage.setItem(QUOTA_KEY, JSON.stringify(recent)); } catch (e) {}
+        }
+
+        // Register as unpublished draft in /draftRegistry (published only after preview!)
+        try {
+          const subObj = typeof getSubjectById === "function" ? getSubjectById(currentSubjectId, payload.classId) : null;
+          await db.collection("draftRegistry").doc(newDocRef.id).set({
+            id: newDocRef.id,
+            title,
+            excerpt: payload.excerpt,
+            docType: payload.docType,
+            renderMode: "pdf_doc",
+            subjectId: currentSubjectId,
+            subjectName: (subObj && subObj.name) || currentSubjectId,
+            classId: payload.classId,
+            authorId: payload.authorId,
+            authorName: payload.authorName,
+            updatedAt: firebase.firestore.FieldValue.serverTimestamp()
+          }, { merge: true });
+        } catch (drErr) {}
+
+        closeModal();
+        const classParam = currentClassId ? `&class=${encodeURIComponent(currentClassId)}` : "";
+        window.location.href = `editor.html?subject=${encodeURIComponent(currentSubjectId)}${classParam}&docId=${encodeURIComponent(newDocRef.id)}`;
+      } catch (err) {
+        console.error("PDF import error:", err);
+        showToast("PDF upload failed: " + (err.message || err), "error");
+        if (statusEl) statusEl.textContent = "Upload failed. Please try again.";
+      } finally {
+        uploading = false;
+        if (submitBtn) submitBtn.disabled = false;
+        if (submitText) submitText.textContent = "Upload & Preview";
+      }
+    });
+  }
 })();
