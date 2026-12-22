@@ -4736,7 +4736,10 @@ const GlobalOmniSearch = {
       // Fast path: 1-read lightweight per-class metadata index (skips 14-subject full-body scan!)
       if (!force) {
         try {
-          const idxSnap = await firestoreDb.collection("classDocIndex").doc(activeClass).get();
+          const idxPromise = firestoreDb.collection("classDocIndex").doc(activeClass).get();
+          const idxSnap = window.QuillNet && typeof window.QuillNet.withTimeout === "function"
+            ? await window.QuillNet.withTimeout(idxPromise, 3500, "Search index")
+            : await idxPromise;
           if (idxSnap && idxSnap.exists) {
             const idxData = idxSnap.data();
             if (idxData && idxData.version === 2 && Array.isArray(idxData.items) && idxData.items.length > 0) {
@@ -4780,7 +4783,7 @@ const GlobalOmniSearch = {
           const snapshot = await firestoreDb.collection("subjects")
             .doc(docPath)
             .collection("documents")
-            .limit(100)
+            .limit(25)
             .get();
 
           const items = [];
@@ -4956,6 +4959,8 @@ const GlobalOmniSearch = {
             badge: "Subject",
             desc: `${subj.code ? subj.code + " • " : ""}${subj.teacher || "Teaching Faculty"}`,
             meta: `${subj.category || "Core Subject"} • Salle ${subj.room || "15"}`,
+            color: subj.color || "",
+            timestamp: 0,
             score: score + 50,
             onSelect: () => {
               if (window.SubjectUnreadTracker) {
@@ -4982,13 +4987,21 @@ const GlobalOmniSearch = {
         );
         if (score > 0 || (!q && (filterType === "docs" || filterType === "exercises"))) {
           const isEx = doc.docType === "exercise";
+          const isHtml = doc.renderMode === "html_page";
+          const isPdf = doc.renderMode === "pdf_doc";
+          const itemType = isPdf ? "pdf" : (isHtml ? "html" : (isEx ? "exercise" : "doc"));
+          const badgeLabel = isPdf ? "PDF" : (isHtml ? (isEx ? "Interactive" : "Full Page") : (isEx ? "Exercise" : "Notes"));
+          const coverImg = (typeof doc.coverImage === "string" && /^https:\/\//.test(doc.coverImage)) ? doc.coverImage : "";
+          const ts = doc.updatedAt || doc.createdAt || 0;
           results.push({
-            type: isEx ? "exercise" : "doc",
+            type: itemType,
             id: doc.id,
             title: doc.title,
-            badge: isEx ? "Exercise" : "Notes",
+            badge: badgeLabel,
+            coverImage: coverImg,
+            timestamp: typeof ts === "number" ? ts : (ts && typeof ts.toMillis === "function" ? ts.toMillis() : 0),
             desc: doc.excerpt || (isEx ? "Interactive practice exercise" : "Subject lecture notes & summary"),
-            meta: `${doc.subjectName} • By ${doc.authorName || "Faculty"}`,
+            meta: `${doc.subjectName} • ${doc.authorName || "Faculty"}${ts ? ` • ${formatRecentTime(ts)}` : ""}`,
             score: score + (isEx ? 45 : 40),
             onSelect: () => {
               if (window.SubjectUnreadTracker) {
@@ -5030,7 +5043,17 @@ const GlobalOmniSearch = {
       });
     }
 
-    results.sort((a, b) => b.score - a.score);
+    const sortSelect = document.getElementById("omni-search-sort");
+    const sortMode = sortSelect ? sortSelect.value : "relevance";
+    if (sortMode === "newest") {
+      results.sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0) || b.score - a.score);
+    } else if (sortMode === "oldest") {
+      results.sort((a, b) => (a.timestamp || 0) - (b.timestamp || 0) || b.score - a.score);
+    } else if (sortMode === "az") {
+      results.sort((a, b) => String(a.title || "").localeCompare(String(b.title || "")));
+    } else {
+      results.sort((a, b) => b.score - a.score);
+    }
     return results;
   },
 
@@ -5056,15 +5079,18 @@ const GlobalOmniSearch = {
         if (countEl) countEl.textContent = "Recent";
         listEl.innerHTML = recentDocs.map((doc, idx) => {
           const isEx = doc.docType === "exercise";
-          const icon = doc.renderMode === "html_page"
-            ? "fi-rr-globe"
-            : (isEx ? "fi-rr-edit" : "fi-rr-document");
-          const itemType = isEx ? "exercise" : "doc";
+          const isHtml = doc.renderMode === "html_page";
+          const isPdf = doc.renderMode === "pdf_doc";
+          const icon = isPdf ? "fi-rr-file-pdf" : (isHtml ? "fi-rr-globe" : (isEx ? "fi-rr-edit" : "fi-rr-document"));
+          const itemType = isPdf ? "pdf" : (isHtml ? "html" : (isEx ? "exercise" : "doc"));
+          const coverImg = (typeof doc.coverImage === "string" && /^https:\/\//.test(doc.coverImage)) ? doc.coverImage : "";
           const docTime = doc.createdAt || doc.updatedAt || 0;
           return `
             <div class="search-result-item ${idx === 0 ? "is-selected" : ""}" data-recent-idx="${idx}" tabindex="0" role="button">
-              <div class="search-result-icon icon-${itemType}">
-                <i class="fi ${icon}"></i>
+              <div class="search-result-icon icon-${itemType}${coverImg ? " has-thumb" : ""}">
+                ${coverImg
+                  ? `<img src="${escapeHtml(coverImg)}" alt="" class="search-result-thumb" loading="lazy" decoding="async" />`
+                  : `<i class="fi ${icon}"></i>`}
               </div>
               <div class="search-result-content">
                 <div class="search-result-header">
@@ -5122,15 +5148,24 @@ const GlobalOmniSearch = {
     const typeIcons = {
       doc: "fi-rr-document",
       exercise: "fi-rr-edit",
+      html: "fi-rr-globe",
+      pdf: "fi-rr-file-pdf",
       subject: "fi-rr-books",
       homework: "fi-rr-list-check",
       schedule: "fi-rr-calendar-clock"
     };
 
-    listEl.innerHTML = results.slice(0, 30).map((item, idx) => `
+    listEl.innerHTML = results.slice(0, 30).map((item, idx) => {
+      const hasThumb = Boolean(item.coverImage);
+      const customStyle = (!hasThumb && item.type === "subject" && item.color)
+        ? `style="background: ${escapeHtml(item.color)}22; color: ${escapeHtml(item.color)};"`
+        : "";
+      return `
       <div class="search-result-item ${idx === 0 ? "is-selected" : ""}" data-index="${idx}" tabindex="0" role="button">
-        <div class="search-result-icon icon-${item.type}">
-          <i class="fi ${typeIcons[item.type] || "fi-rr-search"}"></i>
+        <div class="search-result-icon icon-${item.type}${hasThumb ? " has-thumb" : ""}" ${customStyle}>
+          ${hasThumb
+            ? `<img src="${escapeHtml(item.coverImage)}" alt="" class="search-result-thumb" loading="lazy" decoding="async" />`
+            : `<i class="fi ${typeIcons[item.type] || "fi-rr-search"}"></i>`}
         </div>
         <div class="search-result-content">
           <div class="search-result-header">
@@ -5141,7 +5176,8 @@ const GlobalOmniSearch = {
         </div>
         <i class="fi fi-rr-angle-small-right search-result-arrow"></i>
       </div>
-    `).join("");
+    `;
+    }).join("");
 
     listEl.querySelectorAll(".search-result-item").forEach(itemEl => {
       const idx = parseInt(itemEl.dataset.index, 10);
@@ -5158,11 +5194,29 @@ const GlobalOmniSearch = {
 
 function setSearchFilterType(type) {
   currentSearchFilterType = type || "all";
-  document.querySelectorAll(".search-filter-pill").forEach(p => {
-    p.classList.toggle("active", p.dataset.type === currentSearchFilterType);
-  });
+  const typeSelect = document.getElementById("omni-search-type-select");
+  if (typeSelect && typeSelect.value !== currentSearchFilterType) {
+    typeSelect.value = currentSearchFilterType;
+  }
   GlobalOmniSearch.refreshActiveResults();
 }
+
+(function bindOmniSearchSelects() {
+  const attach = () => {
+    const typeSel = document.getElementById("omni-search-type-select");
+    if (typeSel && !typeSel.dataset.bound) {
+      typeSel.dataset.bound = "1";
+      typeSel.addEventListener("change", () => setSearchFilterType(typeSel.value));
+    }
+    const sortSel = document.getElementById("omni-search-sort");
+    if (sortSel && !sortSel.dataset.bound) {
+      sortSel.dataset.bound = "1";
+      sortSel.addEventListener("change", () => GlobalOmniSearch.refreshActiveResults());
+    }
+  };
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", attach);
+  else attach();
+})();
 
 function openOmniSearch() {
   const modal = document.getElementById("omni-search-modal");

@@ -42,7 +42,7 @@
     <link rel="stylesheet" href="https://cdn-uicons.flaticon.com/2.6.0/uicons-solid-rounded/css/uicons-solid-rounded.css" />
     <link rel="stylesheet" href="https://cdn-uicons.flaticon.com/2.6.0/uicons-regular-rounded/css/uicons-regular-rounded.css" />
   </noscript>
-  <link rel="stylesheet" href="styles.home.min.css?v=241" />
+  <link rel="stylesheet" href="styles.home.min.css?v=242" />
   <script>(function(){try{var p=localStorage.getItem("quill_doc_reading_theme")||"auto";var t=p==="auto"?((window.matchMedia&&window.matchMedia("(prefers-color-scheme: dark)").matches)?"dark":"light"):p;if(t==="dark"){document.documentElement.setAttribute("data-doc-theme","dark");}}catch(e){}})();</script>
 
   <!-- Speculation Rules API for instant 0ms pre-rendering of subject & editor pages -->
@@ -1216,14 +1216,22 @@
         </button>
       </div>
 
-      <!-- Category Filter Bar & Live Status -->
+      <!-- Category Filter Dropdown & Live Status -->
       <div class="omni-search-toolbar">
         <div class="omni-search-filters" id="omni-search-filters">
-          <button type="button" class="search-filter-pill active" data-type="all">All</button>
-          <button type="button" class="search-filter-pill" data-type="docs">Docs</button>
-          <button type="button" class="search-filter-pill" data-type="exercises">Exercises</button>
-          <button type="button" class="search-filter-pill" data-type="subjects">Subjects</button>
-          <button type="button" class="search-filter-pill" data-type="homework">Homework</button>
+          <select id="omni-search-type-select" class="omni-search-sort-select" aria-label="Filter category">
+            <option value="all">All</option>
+            <option value="docs">Docs</option>
+            <option value="exercises">Exercises</option>
+            <option value="subjects">Subjects</option>
+            <option value="homework">Homework</option>
+          </select>
+          <select id="omni-search-sort" class="omni-search-sort-select" aria-label="Sort search results">
+            <option value="relevance">Relevance</option>
+            <option value="newest">Newest</option>
+            <option value="oldest">Oldest</option>
+            <option value="az">A–Z</option>
+          </select>
         </div>
         <div class="omni-search-status">
           <span class="search-results-count" id="omni-search-count"></span>
@@ -1246,7 +1254,7 @@
 
   <script defer src="academic-config.js?v=65"></script>
   <script defer src="profile-manager.js?v=64"></script>
-  <script defer src="app.min.js?v=172"></script>
+  <script defer src="app.min.js?v=176"></script>
   <!-- Mobile-only Homeworks Circular FAB (direct child of body so position: fixed locks to viewport bottom-right) -->
   <div class="hw-mobile-fab-wrap" id="hw-mobile-fab-wrap">
     <div class="hw-mobile-fab-menu" id="hw-mobile-fab-menu" role="menu" aria-label="Add item">
