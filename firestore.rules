@@ -318,5 +318,65 @@ service cloud.firestore {
       allow read: if isApprovedUser();
       allow write: if isAuthenticated() && (request.auth.uid == resource.data.userId || request.auth.uid == request.resource.data.userId || isSuperAdmin());
     }
+
+    // Public Classmate Directory (NO private emails — safe for students to browse classmates!)
+    match /publicMembers/{userId} {
+      allow read: if isApprovedUser() && (
+        isSuperAdmin() ||
+        isTeacherOrAdmin() ||
+        request.auth.uid == userId ||
+        matchesUserClass(resource.data)
+      );
+      allow create, update: if isAuthenticated() && (
+        isSuperAdmin() ||
+        isTeacherOrAdmin() ||
+        (request.auth.uid == userId && !('email' in request.resource.data))
+      );
+      allow delete: if isSuperAdmin();
+    }
+
+    // Profile Likes: 1 like per pair, undo within 5 min, 5-min anti-spam cooldown before re-liking, max 4 toggles
+    match /profileLikes/{targetUid}/likes/{likerUid} {
+      allow read: if isApprovedUser();
+      allow create: if isApprovedUser() &&
+        request.auth.uid == likerUid &&
+        request.auth.uid != targetUid &&
+        request.resource.data.likerUid == request.auth.uid &&
+        request.resource.data.status == "liked" &&
+        request.resource.data.createdAt == request.time &&
+        request.resource.data.likedAt == request.time &&
+        request.resource.data.toggleCount == 1;
+      allow update: if isApprovedUser() &&
+        request.auth.uid == likerUid &&
+        request.resource.data.likerUid == resource.data.likerUid &&
+        request.resource.data.createdAt == resource.data.createdAt &&
+        request.resource.data.toggleCount == resource.data.toggleCount + 1 &&
+        request.resource.data.toggleCount <= 4 && (
+          // Unlike allowed ONLY within 5 minutes of the latest like
+          (resource.data.status == "liked" &&
+           request.resource.data.status == "unliked" &&
+           request.resource.data.likedAt == resource.data.likedAt &&
+           request.resource.data.unlikedAt == request.time &&
+           request.time < resource.data.likedAt + duration.value(5, 'm')) ||
+          // Re-like allowed ONLY after a 5-minute anti-spam cooldown since unliking
+          (resource.data.status == "unliked" &&
+           request.resource.data.status == "liked" &&
+           request.resource.data.unlikedAt == resource.data.unlikedAt &&
+           request.resource.data.likedAt == request.time &&
+           request.time >= resource.data.unlikedAt + duration.value(5, 'm'))
+        );
+      allow delete: if false;
+    }
+
+    // Profile Visitors (ONLY profile owner can read count — stores ONLY timestamp, no name/email/avatar!)
+    match /profileVisits/{targetUid}/visitors/{visitorUid} {
+      allow read: if isAuthenticated() && request.auth.uid == targetUid;
+      allow create, update: if isApprovedUser() &&
+        request.auth.uid == visitorUid &&
+        request.auth.uid != targetUid &&
+        request.resource.data.keys().hasOnly(['lastVisitAt']) &&
+        request.resource.data.lastVisitAt == request.time;
+      allow delete: if false;
+    }
   }
 }

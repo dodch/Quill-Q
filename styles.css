@@ -23003,6 +23003,325 @@ body[data-doc-theme="dark"] #view-subjects .bento-subject-card.has-custom-color:
   border-color: color-mix(in srgb, var(--subj-color) 58%, #3d3933) !important;
 }
 
+/* =========================================================================
+   Classmates View & Profile Heart Like + Pink Upper-Screen Aurora Lights
+   ========================================================================= */
+.classmate-you-tag {
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: #8f8578;
+}
+
+.classmate-tap-hint {
+  font-size: 0.78rem !important;
+  opacity: 0.78;
+}
+
+.student-tag-role-admin {
+  background: #fdece6;
+  color: #b8441e;
+}
+
+.student-tag-role-teacher {
+  background: #e8f1fd;
+  color: #1f5fb8;
+}
+
+body[data-doc-theme="dark"] .student-tag-role-admin {
+  background: #38221b;
+  color: #f09575;
+}
+
+body[data-doc-theme="dark"] .student-tag-role-teacher {
+  background: #1d2b3d;
+  color: #7eb2ee;
+}
+
+/* 30-day Anonymous Profile Visitors Pill */
+.mp-visitors-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: #f4f1ea;
+  color: #5c544b;
+  font-family: "Outfit", system-ui, sans-serif;
+  font-size: 0.74rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.mp-visitors-pill i {
+  font-size: 0.78rem;
+  opacity: 0.78;
+}
+
+body[data-doc-theme="dark"] .mp-visitors-pill {
+  background: #2c2925;
+  color: #d8d1c5;
+}
+
+/* Heart Like Button inside Member Profile Hero Card */
+.mp-like-wrap {
+  margin-left: auto;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 4px;
+  flex-shrink: 0;
+  align-self: center;
+}
+
+.mp-like-btn {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 9px 15px;
+  border-radius: 999px;
+  background: #fff5f7;
+  border: 1.5px solid #f7c6d4;
+  color: #d6336c;
+  font-family: "Outfit", system-ui, sans-serif;
+  font-size: 0.92rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: transform 0.22s cubic-bezier(0.34, 1.56, 0.64, 1), background 0.22s ease, border-color 0.22s ease, box-shadow 0.25s ease;
+  box-shadow: 0 3px 12px rgba(236, 72, 153, 0.14);
+}
+
+.mp-like-btn:hover:not(:disabled) {
+  transform: translateY(-1px) scale(1.04);
+  background: #ffe4ec;
+  border-color: #f472b6;
+  box-shadow: 0 6px 18px rgba(236, 72, 153, 0.24);
+}
+
+.mp-like-btn:active:not(:disabled) {
+  transform: scale(0.94);
+}
+
+.mp-like-btn.is-liked {
+  background: linear-gradient(135deg, #ff4d8d 0%, #f43f5e 100%);
+  border-color: transparent;
+  color: #ffffff;
+  box-shadow: 0 6px 20px rgba(244, 63, 94, 0.36);
+}
+
+.mp-like-btn.is-liked .mp-like-heart-svg {
+  fill: #ffffff;
+  stroke: #ffffff;
+}
+
+.mp-like-btn.is-locked {
+  cursor: default;
+}
+
+.mp-like-btn.is-unliked {
+  background: #f3f1ec;
+  border-color: #dfd9ce;
+  color: #9e9688;
+  box-shadow: none;
+  cursor: default;
+}
+
+.mp-like-btn:disabled:not(.is-liked) {
+  opacity: 0.72;
+}
+
+.mp-like-heart-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.mp-like-btn.is-popping .mp-like-heart-svg {
+  animation: mpHeartPop 0.55s cubic-bezier(0.22, 1.6, 0.36, 1);
+}
+
+@keyframes mpHeartPop {
+  0% { transform: scale(1); }
+  25% { transform: scale(1.48) rotate(-8deg); }
+  55% { transform: scale(0.92) rotate(6deg); }
+  80% { transform: scale(1.16) rotate(-2deg); }
+  100% { transform: scale(1) rotate(0deg); }
+}
+
+.mp-like-burst {
+  position: absolute;
+  inset: 50% auto auto 50%;
+  width: 0;
+  height: 0;
+  pointer-events: none;
+}
+
+.mp-mini-heart {
+  position: absolute;
+  width: 9px;
+  height: 9px;
+  background: #ff4d8d;
+  border-radius: 2px;
+  transform: translate(-50%, -50%) rotate(45deg);
+  opacity: 0;
+  animation: mpMiniHeartFly 0.85s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.mp-mini-heart::before,
+.mp-mini-heart::after {
+  content: "";
+  position: absolute;
+  width: 9px;
+  height: 9px;
+  background: inherit;
+  border-radius: 50%;
+}
+
+.mp-mini-heart::before { top: -4.5px; left: 0; }
+.mp-mini-heart::after { left: -4.5px; top: 0; }
+
+@keyframes mpMiniHeartFly {
+  0% {
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(0.4) rotate(45deg);
+  }
+  70% {
+    opacity: 0.95;
+  }
+  100% {
+    opacity: 0;
+    transform: translate(calc(-50% + var(--hx)), calc(-50% + var(--hy))) scale(1.05) rotate(calc(45deg + var(--hrot)));
+  }
+}
+
+.mp-like-hint {
+  font-family: "Outfit", system-ui, sans-serif;
+  font-size: 0.7rem;
+  font-weight: 600;
+  color: #9e9488;
+  white-space: nowrap;
+}
+
+body[data-doc-theme="dark"] .mp-like-btn {
+  background: rgba(244, 63, 94, 0.14);
+  border-color: rgba(244, 114, 182, 0.35);
+  color: #fb7185;
+  box-shadow: 0 3px 12px rgba(244, 63, 94, 0.18);
+}
+
+body[data-doc-theme="dark"] .mp-like-btn:hover:not(:disabled) {
+  background: rgba(244, 63, 94, 0.24);
+  border-color: #fb7185;
+}
+
+body[data-doc-theme="dark"] .mp-like-btn.is-liked {
+  background: linear-gradient(135deg, #ff4d8d 0%, #f43f5e 100%);
+  border-color: transparent;
+  color: #ffffff;
+}
+
+body[data-doc-theme="dark"] .mp-like-btn.is-unliked {
+  background: #2b2824;
+  border-color: #3f3b35;
+  color: #8f867b;
+}
+
+/* Subtle Premium Top Blush Wash & Delicate Raining Hearts */
+.mp-pink-lights {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 100040;
+  overflow: hidden;
+  opacity: 0;
+}
+
+.mp-pink-lights.is-active {
+  opacity: 1;
+}
+
+.mp-top-blush-sheen {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 44vh;
+  background: radial-gradient(
+    ellipse 72% 100% at 50% -18%,
+    rgba(244, 114, 182, 0.24) 0%,
+    rgba(251, 113, 133, 0.11) 46%,
+    transparent 78%
+  );
+  opacity: 0;
+  animation: mpBlushSheenFade 2.6s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+body[data-doc-theme="dark"] .mp-top-blush-sheen {
+  background: radial-gradient(
+    ellipse 72% 100% at 50% -18%,
+    rgba(244, 114, 182, 0.2) 0%,
+    rgba(251, 113, 133, 0.08) 48%,
+    transparent 78%
+  );
+}
+
+@keyframes mpBlushSheenFade {
+  0% { opacity: 0; transform: translateY(-10px); }
+  20% { opacity: 1; transform: translateY(0); }
+  62% { opacity: 0.72; }
+  100% { opacity: 0; transform: translateY(6px); }
+}
+
+.mp-heart-rain {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.mp-rain-heart {
+  position: absolute;
+  top: -28px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  opacity: 0;
+  filter: drop-shadow(0 2px 6px rgba(244, 114, 182, 0.28));
+  will-change: transform, opacity;
+  animation-name: mpHeartRainFall;
+  animation-timing-function: cubic-bezier(0.25, 0.46, 0.45, 0.94);
+  animation-fill-mode: forwards;
+}
+
+@keyframes mpHeartRainFall {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, -10px, 0) scale(0.7) rotate(0deg);
+  }
+  12% {
+    opacity: var(--rain-op, 0.75);
+    transform: translate3d(calc(var(--rain-sway, 0px) * 0.25), 8vh, 0) scale(1) rotate(calc(var(--rain-rot, 0deg) * 0.3));
+  }
+  58% {
+    opacity: calc(var(--rain-op, 0.75) * 0.85);
+    transform: translate3d(calc(var(--rain-sway, 0px) * -0.35), 44vh, 0) scale(0.95) rotate(calc(var(--rain-rot, 0deg) * 0.75));
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(var(--rain-sway, 0px), 78vh, 0) scale(0.72) rotate(var(--rain-rot, 0deg));
+  }
+}
+
+@media (max-width: 600px) {
+  .mp-like-wrap {
+    margin-left: 0;
+    align-items: flex-start;
+    margin-top: 8px;
+  }
+}
+
 
 
 

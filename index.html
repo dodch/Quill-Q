@@ -43,7 +43,7 @@
     <link rel="stylesheet" href="https://cdn-uicons.flaticon.com/2.6.0/uicons-solid-straight/css/uicons-solid-straight.css" />
     <link rel="stylesheet" href="https://cdn-uicons.flaticon.com/2.6.0/uicons-solid-rounded/css/uicons-solid-rounded.css" />
   </noscript>
-  <link rel="stylesheet" href="styles.min.css?v=211" />
+  <link rel="stylesheet" href="styles.min.css?v=214" />
   <script>(function(){try{var p=localStorage.getItem("quill_doc_reading_theme")||"auto";var t=p==="auto"?((window.matchMedia&&window.matchMedia("(prefers-color-scheme: dark)").matches)?"dark":"light"):p;if(t==="dark"){document.documentElement.setAttribute("data-doc-theme","dark");}}catch(e){}})();</script>
 
   <!-- Speculation Rules API for instant 0ms pre-rendering of subject & editor pages -->
@@ -743,6 +743,14 @@
                   <span class="profile-meta-label">Status</span>
                   <span class="profile-meta-value profile-status-approved" id="profile-page-status-text">Approved</span>
                 </div>
+                <div class="profile-meta-item">
+                  <span class="profile-meta-label">Hearts</span>
+                  <span class="profile-meta-value" id="profile-page-likes-text" style="display:inline-flex;align-items:center;gap:6px;line-height:1;font-variant-numeric:tabular-nums;"><i class="fi fi-sr-heart" aria-hidden="true" style="display:inline-flex;align-items:center;justify-content:center;font-size:14px;line-height:1;color:#fb7185;transform:translateY(0.5px);"></i><span style="line-height:1;">—</span></span>
+                </div>
+                <div class="profile-meta-item">
+                  <span class="profile-meta-label">Visitors (30d)</span>
+                  <span class="profile-meta-value" id="profile-page-visits-text" style="display:inline-flex;align-items:center;gap:6px;line-height:1;font-variant-numeric:tabular-nums;"><i class="fi fi-rr-eye" aria-hidden="true" style="display:inline-flex;align-items:center;justify-content:center;font-size:14px;line-height:1;opacity:0.8;transform:translateY(0.5px);"></i><span style="line-height:1;">—</span></span>
+                </div>
               </div>
             </div>
 
@@ -1220,7 +1228,7 @@
 
   <script defer src="academic-config.js?v=65"></script>
   <script defer src="profile-manager.js?v=64"></script>
-  <script defer src="app.min.js?v=154"></script>
+  <script defer src="app.min.js?v=160"></script>
   <!-- Mobile-only Homeworks Circular FAB (direct child of body so position: fixed locks to viewport bottom-right) -->
   <div class="hw-mobile-fab-wrap" id="hw-mobile-fab-wrap">
     <div class="hw-mobile-fab-menu" id="hw-mobile-fab-menu" role="menu" aria-label="Add item">
