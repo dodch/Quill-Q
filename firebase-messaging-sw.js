@@ -4,7 +4,7 @@
 importScripts('https://www.gstatic.com/firebasejs/10.13.0/firebase-app-compat.js');
 importScripts('https://www.gstatic.com/firebasejs/10.13.0/firebase-messaging-compat.js');
 
-const CACHE_NAME = 'quill-q-static-v10';
+const CACHE_NAME = 'quill-q-static-v11';
 const PRECACHE_ASSETS = [
   './',
   './index.html',
@@ -57,6 +57,11 @@ self.addEventListener('fetch', (event) => {
   if (req.method !== 'GET') return;
 
   const url = new URL(req.url);
+
+  // Never cache local dev servers so file edits always appear immediately
+  if (url.hostname === 'localhost' || url.hostname === '127.0.0.1') {
+    return;
+  }
 
   // Never intercept Firebase, Auth, Cloudflare Worker, external CDNs, or SW itself
   if (
