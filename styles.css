@@ -23788,15 +23788,6 @@ body[data-doc-theme="dark"] .is-roster-count-skel::after {
   background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.08), transparent);
 }
 
-/* Modern Rendering Optimization: skip off-screen layout/paint for long card grids */
-.doc-card,
-.student-roster-card,
-.mp-pub-card,
-.adm-member-row {
-  content-visibility: auto;
-  contain-intrinsic-size: auto 120px;
-}
-
 
 
 

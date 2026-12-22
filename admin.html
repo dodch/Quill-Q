@@ -27,7 +27,7 @@
   </noscript>
 
   <!-- Main Stylesheet -->
-  <link rel="stylesheet" href="styles.min.css?v=226" />
+  <link rel="stylesheet" href="styles.admin.min.css?v=228" />
   <script>(function(){try{var p=localStorage.getItem("quill_doc_reading_theme")||"auto";var t=p==="auto"?((window.matchMedia&&window.matchMedia("(prefers-color-scheme: dark)").matches)?"dark":"light"):p;if(t==="dark"){document.documentElement.setAttribute("data-doc-theme","dark");}}catch(e){}})();</script>
 
   <style>
@@ -1605,10 +1605,8 @@
   <!-- In-app Toasts -->
   <div class="inapp-toast-container" id="inapp-toast-container" aria-live="polite" aria-atomic="true"></div>
 
-  <!-- Firebase SDKs (Compat) -->
-  <script defer src="https://www.gstatic.com/firebasejs/10.13.0/firebase-app-compat.js"></script>
-  <script defer src="https://www.gstatic.com/firebasejs/10.13.0/firebase-auth-compat.js"></script>
-  <script defer src="https://www.gstatic.com/firebasejs/10.13.0/firebase-firestore-compat.js"></script>
+  <!-- Tree-Shaken Firebase v10 Modular Bundle -->
+  <script defer src="libs/firebase-modular.bundle.js?v=1"></script>
 
   <!-- Quill-Q Shared Scripts -->
   <script defer src="firebase-config.js?v=3"></script>

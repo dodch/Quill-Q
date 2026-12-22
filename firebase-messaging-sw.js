@@ -4,11 +4,11 @@
 importScripts('https://www.gstatic.com/firebasejs/10.13.0/firebase-app-compat.js');
 importScripts('https://www.gstatic.com/firebasejs/10.13.0/firebase-messaging-compat.js');
 
-const CACHE_NAME = 'quill-q-static-v6';
+const CACHE_NAME = 'quill-q-static-v9';
 const PRECACHE_ASSETS = [
   './',
   './index.html',
-  './styles.min.css',
+  './styles.home.min.css',
   './academic-config.js',
   './profile-manager.js',
   './app.min.js',
