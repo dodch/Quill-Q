@@ -31,30 +31,70 @@ function initFirebase() {
     ? firebase.firestore()
     : null;
 
-  // Apply long-polling auto-detection BEFORE any Firestore read/write to prevent Safari/mobile WebChannel hangs
+  // Apply Safari/iOS-safe transport settings BEFORE any Firestore read/write
+  // On iOS Safari / WebKit, streaming WebChannel sockets silently stall after sleep/network handoffs;
+  // force long-polling on iOS WebKit and auto-detect everywhere else.
+  var isIosWebKit = typeof navigator !== "undefined" && (
+    /iPad|iPhone|iPod/.test(navigator.userAgent || "") ||
+    (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1)
+  );
   if (firestoreDb && !_firestoreSettingsApplied) {
     _firestoreSettingsApplied = true;
     try {
-      firestoreDb.settings({
-        experimentalAutoDetectLongPolling: true,
-        merge: true
-      });
+      firestoreDb.settings(isIosWebKit
+        ? { experimentalForceLongPolling: true, merge: true }
+        : { experimentalAutoDetectLongPolling: true, merge: true }
+      );
     } catch (sErr) {
       console.warn("Firestore settings warning:", sErr);
     }
   }
 
+  // Skip IndexedDB multi-tab persistence on iOS Safari / WebKit to prevent infamous
+  // orphaned-lease deadlocks that leave the app hanging indefinitely after backgrounding.
   if (firestoreDb && !_firestorePersistenceInitialized && typeof window !== "undefined") {
     _firestorePersistenceInitialized = true;
-    try {
-      firestoreDb.enablePersistence({ synchronizeTabs: true }).catch((err) => {
-        if (err.code === "failed-precondition") {
-          console.log("Firestore persistence: active in primary tab.");
-        } else if (err.code === "unimplemented") {
-          console.log("Firestore persistence: browser does not support persistence.");
+    if (!isIosWebKit) {
+      try {
+        firestoreDb.enablePersistence({ synchronizeTabs: true }).catch((err) => {
+          if (err.code === "failed-precondition") {
+            console.log("Firestore persistence: active in primary tab.");
+          } else if (err.code === "unimplemented") {
+            console.log("Firestore persistence: browser does not support persistence.");
+          }
+        });
+      } catch (pErr) {}
+    }
+
+    // Wake stalled Firestore sockets automatically when returning online or from iOS bfcache/sleep
+    var lastHiddenAt = 0;
+    document.addEventListener("visibilitychange", function () {
+      if (document.hidden) {
+        lastHiddenAt = Date.now();
+      } else if (lastHiddenAt && Date.now() - lastHiddenAt > 8000) {
+        try {
+          if (typeof firestoreDb.enableNetwork === "function") {
+            firestoreDb.enableNetwork().catch(function () {});
+          }
+        } catch (e) {}
+      }
+    });
+    window.addEventListener("online", function () {
+      try {
+        if (typeof firestoreDb.enableNetwork === "function") {
+          firestoreDb.enableNetwork().catch(function () {});
         }
-      });
-    } catch (pErr) {}
+      } catch (e) {}
+    });
+    window.addEventListener("pageshow", function (ev) {
+      if (ev && ev.persisted) {
+        try {
+          if (typeof firestoreDb.enableNetwork === "function") {
+            firestoreDb.enableNetwork().catch(function () {});
+          }
+        } catch (e) {}
+      }
+    });
   }
 
   return {
@@ -80,7 +120,7 @@ var QuillNet = {
 
   fetchDocResilient: async function (docRef, timeoutMs = 8000) {
     try {
-      return await QuillNet.withTimeout(docRef.get({ source: "server" }), timeoutMs, "Server fetch");
+      return await QuillNet.withTimeout(docRef.get({ source: "default" }), timeoutMs, "Server fetch");
     } catch (serverErr) {
       // Security: NEVER serve IndexedDB cache when the server denies permission!
       if (serverErr && (serverErr.code === "permission-denied" || serverErr.code === "unauthenticated")) {
@@ -90,7 +130,8 @@ var QuillNet = {
         const cached = await docRef.get({ source: "cache" });
         if (cached && cached.exists) return cached;
       } catch (cacheErr) {}
-      throw serverErr;
+      // Last-chance direct server retry after waking stalled socket
+      return await QuillNet.withTimeout(docRef.get({ source: "server" }), timeoutMs, "Server retry");
     }
   },
 
