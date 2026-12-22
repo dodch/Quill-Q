@@ -25410,7 +25410,11 @@ body[data-doc-theme="dark"] .roster-show-more-btn:hover {
 
 .is-roster-count-skel {
   display: inline-block;
-  min-width: 24px;
+  min-width: 1.4em;
+  height: 0.86em;
+  line-height: 1;
+  vertical-align: -0.06em;
+  margin: 0 2px;
   color: transparent !important;
   position: relative;
   overflow: hidden;
