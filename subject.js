@@ -1005,8 +1005,9 @@
     renderDocsShowMoreBtn(remaining);
     hydrateSubjectDocViewCounts(docsToRender);
 
-    // Gently slide only author names that actually overflow their container
-    requestAnimationFrame(() => {
+    // Gently slide only author names & mobile overflowing title last lines
+    const applyCardTextSlides = () => {
+      if (!docsGrid) return;
       docsGrid.querySelectorAll(".doc-card-author-name").forEach((el) => {
         const parent = el.parentElement;
         if (!parent) return;
@@ -1019,7 +1020,6 @@
         }
       });
 
-      // Split overflowing titles so lines 1..N-1 stay static and ONLY the last line slides horizontally (small screens only!)
       const isSmallScreen = window.innerWidth <= 640;
       docsGrid.querySelectorAll(".doc-card-title").forEach((titleEl) => {
         const inner = titleEl.querySelector(".doc-card-title-inner");
@@ -1028,14 +1028,13 @@
         inner.dataset.fullTitle = fullText;
         if (!fullText) return;
 
-        // Reset to plain text before measuring
         titleEl.classList.remove("is-title-sliding", "is-title-last-slide");
         inner.textContent = fullText;
         if (!isSmallScreen) return;
 
         const cs = window.getComputedStyle(titleEl);
         const lh = parseFloat(cs.lineHeight) || (parseFloat(cs.fontSize) || 15) * 1.3;
-        const maxLines = window.innerWidth <= 640 ? 3 : 2;
+        const maxLines = 3;
         const maxAllowed = Math.ceil(lh * maxLines);
 
         titleEl.style.setProperty("display", "block", "important");
@@ -1052,7 +1051,6 @@
           return;
         }
 
-        // Binary-search how many words fit within (maxLines - 1) lines
         const words = fullText.split(/\s+/);
         const staticLimitH = Math.ceil(lh * (maxLines - 1)) + 3;
         let lo = 1;
@@ -1079,7 +1077,6 @@
         if (wrap && track && copy) {
           const overflowX = Math.ceil(copy.scrollWidth - wrap.clientWidth);
           if (overflowX > 4) {
-            // Duplicate the tail once with a clean spacer for a true seamless infinite left loop
             const gapPx = 28;
             const dup = document.createElement("span");
             dup.className = "doc-title-last-copy is-dup";
@@ -1101,7 +1098,20 @@
         titleEl.style.removeProperty("line-clamp");
         titleEl.style.removeProperty("max-height");
       });
-    });
+    };
+
+    requestAnimationFrame(applyCardTextSlides);
+    window.__applyCardTextSlides = applyCardTextSlides;
+    if (!window.__cardTextSlideResizeBound) {
+      window.__cardTextSlideResizeBound = true;
+      let slideResizeTimer = null;
+      window.addEventListener("resize", () => {
+        clearTimeout(slideResizeTimer);
+        slideResizeTimer = setTimeout(() => {
+          if (typeof window.__applyCardTextSlides === "function") window.__applyCardTextSlides();
+        }, 120);
+      });
+    }
   }
 
   function escapeHtml(str) {

@@ -21006,6 +21006,10 @@ body.subject-hub-page .doc-title-last-wrap {
 
 @media (max-width: 640px) {
   body.subject-hub-page .doc-title-last-track {
+    display: inline-flex;
+    align-items: center;
+    white-space: nowrap;
+    will-change: transform;
     animation: docTitleLastLineSlide var(--marquee-dur, 8s) linear infinite;
   }
 }
