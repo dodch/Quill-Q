@@ -47,6 +47,7 @@
   }
   let documentsUnsubscribe = null;
   let allDocumentsCache = [];
+  let isDocsLoading = true;
   const docViewCountsMap = new Map();
   const publishedDocIds = new Set();
 
@@ -1261,6 +1262,7 @@
     });
 
     allDocumentsCache = docs;
+    isDocsLoading = false;
     try {
       const lightweight = docs.map((d) => ({
         id: d.id,
@@ -1333,6 +1335,7 @@
         const parsed = JSON.parse(cachedRaw);
         if (Array.isArray(parsed)) {
           allDocumentsCache = parsed;
+          isDocsLoading = false;
           filterAndRenderDocs();
           renderedFromCache = true;
         }
@@ -1341,6 +1344,7 @@
 
     // Show loading skeleton only if no cached docs were rendered
     if (!renderedFromCache && docsGrid) {
+      isDocsLoading = true;
       docsGrid.innerHTML = `
         <div class="doc-card" style="opacity: 0.6; pointer-events: none;">
           <div class="doc-card-top">
@@ -1384,6 +1388,7 @@
         console.error("Firestore document listener error:", error);
         if (error && (error.code === "permission-denied" || error.code === "unauthenticated")) {
           allDocumentsCache = [];
+          isDocsLoading = false;
           if (docsGrid) docsGrid.innerHTML = "";
           if (window.QuillNet && typeof window.QuillNet.wipeOfflineCache === "function") {
             window.QuillNet.wipeOfflineCache().finally(() => window.location.replace("index.html"));
@@ -1413,6 +1418,8 @@
   }
 
   function filterAndRenderDocs() {
+    // Keep the loading skeleton intact while initial Firestore fetch is still in flight
+    if (isDocsLoading) return;
     // 0. Hide unpublished drafts from students (authors/teachers/admins still see them)
     const visibleDocs = allDocumentsCache.filter(canViewDraftDoc);
 
@@ -2029,6 +2036,7 @@
             if (uData.status !== "approved" && !isSuperAdminUser(uData, user)) {
               if (documentsUnsubscribe) { try { documentsUnsubscribe(); } catch (e) {} }
               allDocumentsCache = [];
+          isDocsLoading = false;
               if (docsGrid) docsGrid.innerHTML = "";
               if (window.QuillNet && typeof window.QuillNet.wipeOfflineCache === "function") {
                 window.QuillNet.wipeOfflineCache().finally(() => window.location.replace("index.html"));
