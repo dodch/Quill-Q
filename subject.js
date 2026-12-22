@@ -1019,7 +1019,8 @@
         }
       });
 
-      // Split overflowing titles so lines 1..N-1 stay static and ONLY the last line slides horizontally!
+      // Split overflowing titles so lines 1..N-1 stay static and ONLY the last line slides horizontally (small screens only!)
+      const isSmallScreen = window.innerWidth <= 640;
       docsGrid.querySelectorAll(".doc-card-title").forEach((titleEl) => {
         const inner = titleEl.querySelector(".doc-card-title-inner");
         if (!inner) return;
@@ -1030,6 +1031,7 @@
         // Reset to plain text before measuring
         titleEl.classList.remove("is-title-sliding", "is-title-last-slide");
         inner.textContent = fullText;
+        if (!isSmallScreen) return;
 
         const cs = window.getComputedStyle(titleEl);
         const lh = parseFloat(cs.lineHeight) || (parseFloat(cs.fontSize) || 15) * 1.3;

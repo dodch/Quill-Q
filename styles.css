@@ -21004,12 +21004,16 @@ body.subject-hub-page .doc-title-last-wrap {
   mask-image: linear-gradient(to right, #000 0%, #000 88%, transparent 100%);
 }
 
-body.subject-hub-page .doc-title-last-track {
-  display: inline-flex;
-  align-items: center;
-  white-space: nowrap;
-  will-change: transform;
-  animation: docTitleLastLineSlide var(--marquee-dur, 8s) linear infinite;
+@media (max-width: 640px) {
+  body.subject-hub-page .doc-title-last-track {
+    animation: docTitleLastLineSlide var(--marquee-dur, 8s) linear infinite;
+  }
+}
+
+@media (min-width: 641px) {
+  body.subject-hub-page .doc-title-last-track {
+    animation: none !important;
+  }
 }
 
 body.subject-hub-page .doc-title-last-copy {
