@@ -327,7 +327,7 @@ function renderHomeRecentItems(activeClass, clsShort) {
 
       const iconCls = isHtmlPage
         ? "fi-rr-globe"
-        : (isEx ? "fi-rr-edit" : "fi-rr-file-edit");
+        : (isEx ? "fi-rr-edit" : "fi-rr-document");
       const tintCls = isHtmlPage
         ? (isEx ? "recent-icon-purple" : "recent-icon-teal")
         : (isEx ? "recent-icon-amber" : "recent-icon-blue");
@@ -336,12 +336,21 @@ function renderHomeRecentItems(activeClass, clsShort) {
         ? docTime > SubjectUnreadTracker.getLastVisited(targetClass, doc.subjectId)
         : false;
 
+      const safeCover = (doc.coverImage && typeof doc.coverImage === "string" && /^https:\/\//.test(doc.coverImage)) ? doc.coverImage : "";
+      const thumbHtml = safeCover
+        ? `<span class="home-recent-icon home-recent-thumb" aria-hidden="true"><img src="${escapeHtml(safeCover)}" alt="" loading="lazy" /></span>`
+        : `<span class="home-recent-icon ${tintCls}" aria-hidden="true"><i class="fi ${iconCls}"></i></span>`;
+
+      const typeTintClass = isHtmlPage
+        ? (isEx ? "is-type-html-ex" : "is-type-html")
+        : (isEx ? "is-type-exercise" : "is-type-doc");
+
       return `
         <a href="${href}"
-           class="home-recent-card"
+           class="home-recent-card ${typeTintClass}"
            data-subject-id="${escapeHtml(doc.subjectId)}"
            data-class-id="${escapeHtml(targetClass)}">
-          <span class="home-recent-icon ${tintCls}" aria-hidden="true"><i class="fi ${iconCls}"></i></span>
+          ${thumbHtml}
           <div class="home-recent-body">
             <div class="home-recent-title-row">
               <span class="home-recent-title">${escapeHtml(doc.title || "Untitled")}</span>
@@ -3107,13 +3116,13 @@ const SubjectUnreadTracker = {
       const now = Date.now();
       localStorage.setItem(this.getVisitedKey(c, subjectId), String(now));
 
-      // Remove dot from DOM immediately with smooth animation
+      // Remove dot / New pill from DOM immediately with smooth animation
       const cards = document.querySelectorAll(`.bento-subject-card[data-subject-id="${subjectId}"]`);
       cards.forEach(card => {
-        const dot = card.querySelector(".subject-unread-dot");
-        if (dot) {
-          dot.classList.add("fade-out");
-          setTimeout(() => dot.remove(), 220);
+        const indicator = card.querySelector(".subject-new-pill, .subject-unread-dot");
+        if (indicator) {
+          indicator.classList.add("fade-out");
+          setTimeout(() => indicator.remove(), 220);
         }
       });
 
@@ -3223,16 +3232,34 @@ const SubjectUnreadTracker = {
       const subjId = card.dataset.subjectId;
       if (subjId) {
         const unread = this.hasUnread(activeClass, subjId);
-        let dot = card.querySelector(".subject-unread-dot");
-        if (unread) {
-          if (!dot) {
-            dot = document.createElement("span");
-            dot.className = "subject-unread-dot";
-            dot.setAttribute("title", "New content available");
-            card.appendChild(dot);
+        const head = card.querySelector(".subject-card-head");
+        if (head) {
+          let pill = head.querySelector(".subject-new-pill");
+          if (unread) {
+            if (!pill) {
+              pill = document.createElement("span");
+              pill.className = "subject-new-pill";
+              pill.setAttribute("title", "New content available");
+              pill.textContent = "New";
+              head.appendChild(pill);
+            }
+          } else if (pill) {
+            pill.remove();
           }
+          const staleDot = card.querySelector(".subject-unread-dot");
+          if (staleDot) staleDot.remove();
         } else {
-          if (dot) dot.remove();
+          let dot = card.querySelector(".subject-unread-dot");
+          if (unread) {
+            if (!dot) {
+              dot = document.createElement("span");
+              dot.className = "subject-unread-dot";
+              dot.setAttribute("title", "New content available");
+              card.appendChild(dot);
+            }
+          } else if (dot) {
+            dot.remove();
+          }
         }
       }
     });
@@ -3244,7 +3271,10 @@ const SubjectUnreadTracker = {
 
     // 1. Sync from sessionStorage cache first for 0ms startup
     try {
-      const cacheKey = "quill_q_search_docs_v4_" + activeClass;
+      const cachePrefix = (typeof GlobalOmniSearch !== "undefined" && GlobalOmniSearch.CACHE_KEY_PREFIX)
+        ? GlobalOmniSearch.CACHE_KEY_PREFIX
+        : "quill_q_search_docs_v5_";
+      const cacheKey = cachePrefix + activeClass;
       const cached = sessionStorage.getItem(cacheKey);
       if (cached) {
         const parsed = JSON.parse(cached);
@@ -3357,38 +3387,116 @@ function renderSubjectsView(targetClassId) {
     return;
   }
 
-  container.innerHTML = subjects.map((s) => {
-    const iconSvg = typeof getSubjectIconSvg === "function" ? getSubjectIconSvg(s.icon) : (typeof getSubjectIcon === "function" ? getSubjectIcon(s.icon) : "");
-    const bgClass = s.bgClass || "card-peach";
-    const hasUnread = SubjectUnreadTracker.hasUnread(activeClass, s.id);
-    return `
-      <a href="subject.html?id=${encodeURIComponent(s.id)}&class=${encodeURIComponent(activeClass)}" 
-         class="bento-subject-card ${bgClass}" 
-         data-subject-id="${escapeHtml(s.id)}" 
-         data-class-id="${escapeHtml(activeClass)}">
-        ${hasUnread ? `<span class="subject-unread-dot" title="New content available"></span>` : ""}
-        <div class="bento-card-top">
-          <div class="bento-card-text">
-            <h3 class="bento-card-title">${escapeHtml(s.name)}</h3>
-            ${s.code ? `<span style="font-size: 11px; font-weight: 700; color: #72685d; text-transform: uppercase;">${escapeHtml(s.code)}</span>` : ""}
-          </div>
-          <div class="bento-card-art">
-            ${iconSvg}
-          </div>
-        </div>
-      </a>`;
-  }).join("");
-
-  // Bind click listener on cards to immediately mark visited and animate-dismiss the red dot
-  container.querySelectorAll(".bento-subject-card").forEach(card => {
-    card.addEventListener("click", () => {
-      const subjId = card.dataset.subjectId;
-      const cId = card.dataset.classId || activeClass;
-      if (subjId) {
-        SubjectUnreadTracker.markVisited(cId, subjId);
+  const buildStatsMap = (docs) => {
+    const map = {};
+    if (!Array.isArray(docs)) return map;
+    docs.forEach((doc) => {
+      if (!doc || !doc.subjectId) return;
+      if (doc.classId && doc.classId !== activeClass) return;
+      const entry = map[doc.subjectId] || (map[doc.subjectId] = {
+        docs: 0,
+        exercises: 0,
+        latestTime: 0,
+        latestTitle: ""
+      });
+      if (doc.docType === "exercise") {
+        entry.exercises += 1;
+      } else {
+        entry.docs += 1;
+      }
+      const ts = doc.createdAt || doc.updatedAt || 0;
+      if (ts >= entry.latestTime) {
+        entry.latestTime = ts;
+        entry.latestTitle = doc.title || "Untitled";
       }
     });
-  });
+    return map;
+  };
+
+  const getCachedDocs = () => {
+    if (typeof GlobalOmniSearch === "undefined") return null;
+    if (GlobalOmniSearch.hasDocsLoaded && GlobalOmniSearch.loadedClassId === activeClass && Array.isArray(GlobalOmniSearch.docsIndex)) {
+      return GlobalOmniSearch.docsIndex;
+    }
+    try {
+      const cachedRaw = sessionStorage.getItem(GlobalOmniSearch.CACHE_KEY_PREFIX + activeClass);
+      if (cachedRaw) {
+        const parsed = JSON.parse(cachedRaw);
+        if (parsed && Array.isArray(parsed.items)) return parsed.items;
+      }
+    } catch (e) {}
+    return null;
+  };
+
+  const formatSubjectCounts = (st, loaded) => {
+    if (!loaded) return "Loading...";
+    if (!st || (st.docs === 0 && st.exercises === 0)) return "No docs yet";
+    const parts = [];
+    if (st.docs > 0) parts.push(`${st.docs} ${st.docs === 1 ? "doc" : "docs"}`);
+    if (st.exercises > 0) parts.push(`${st.exercises} ${st.exercises === 1 ? "exercise" : "exercises"}`);
+    return parts.join(" · ");
+  };
+
+  const drawCards = (docsOrNull) => {
+    const isLoaded = Array.isArray(docsOrNull);
+    const statsMap = isLoaded ? buildStatsMap(docsOrNull) : {};
+
+    container.innerHTML = subjects.map((s) => {
+      const bgClass = s.bgClass || "card-peach";
+      const hasUnread = SubjectUnreadTracker.hasUnread(activeClass, s.id);
+      const st = statsMap[s.id] || null;
+      const countsText = formatSubjectCounts(st, isLoaded);
+      const timeLabel = (st && st.latestTime && typeof formatRecentTime === "function")
+        ? formatRecentTime(st.latestTime)
+        : "";
+      const latestText = (st && st.latestTitle)
+        ? st.latestTitle
+        : (isLoaded ? "Nothing added yet" : "");
+      return `
+        <a href="subject.html?id=${encodeURIComponent(s.id)}&class=${encodeURIComponent(activeClass)}"
+           class="bento-subject-card ${bgClass}"
+           data-subject-id="${escapeHtml(s.id)}"
+           data-class-id="${escapeHtml(activeClass)}">
+          <div class="bento-card-top">
+            <div class="bento-card-text">
+              <div class="subject-card-head">
+                <h3 class="bento-card-title">${escapeHtml(s.name)}</h3>
+                ${hasUnread ? `<span class="subject-new-pill" title="New content available">New</span>` : ""}
+              </div>
+              <span class="subject-card-counts${(!isLoaded || !st) ? " is-muted" : ""}">${escapeHtml(countsText)}</span>
+            </div>
+          </div>
+          <div class="subject-card-footer">
+            <span class="subject-card-latest${(!st || !st.latestTitle) ? " is-muted" : ""}"${st && st.latestTitle ? ` title="${escapeHtml(st.latestTitle)}"` : ""}>${escapeHtml(latestText)}</span>
+            ${timeLabel ? `<span class="subject-card-time">${escapeHtml(timeLabel)}</span>` : ""}
+          </div>
+        </a>`;
+    }).join("");
+
+    // Bind click listener on cards to immediately mark visited and animate-dismiss the New pill
+    container.querySelectorAll(".bento-subject-card").forEach(card => {
+      card.addEventListener("click", () => {
+        const subjId = card.dataset.subjectId;
+        const cId = card.dataset.classId || activeClass;
+        if (subjId) {
+          SubjectUnreadTracker.markVisited(cId, subjId);
+        }
+      });
+    });
+  };
+
+  const cachedDocs = getCachedDocs();
+  drawCards(cachedDocs);
+
+  if (typeof GlobalOmniSearch !== "undefined" && typeof GlobalOmniSearch.lazyLoadServerDocs === "function") {
+    const needFetch = !(GlobalOmniSearch.hasDocsLoaded && GlobalOmniSearch.loadedClassId === activeClass);
+    if (needFetch) {
+      GlobalOmniSearch.lazyLoadServerDocs(false, activeClass).then((docs) => {
+        if (currentSubjectsViewClass !== activeClass) return;
+        drawCards(Array.isArray(docs) ? docs : []);
+      });
+    }
+  }
 
   SubjectUnreadTracker.updateGlobalBadges(activeClass);
   SubjectUnreadTracker.syncWithServer(activeClass);
@@ -4507,7 +4615,7 @@ const GlobalOmniSearch = {
   hasDocsLoaded: false,
   lastFetchTime: 0,
   CACHE_TTL_MS: 5 * 60 * 1000,
-  CACHE_KEY_PREFIX: "quill_q_search_docs_v4_",
+  CACHE_KEY_PREFIX: "quill_q_search_docs_v5_",
 
   getActiveClass() {
     return (typeof currentActiveScheduleClass !== "undefined" && currentActiveScheduleClass)
@@ -4597,6 +4705,38 @@ const GlobalOmniSearch = {
               excerpt: d.excerpt || (d.text ? d.text.slice(0, 120) : ""),
               docType: d.docType === "exercise" ? "exercise" : "doc",
               renderMode: d.renderMode || null,
+              coverImage: (() => {
+                if (d.coverImage && typeof d.coverImage === "string" && /^https:\/\//.test(d.coverImage)) {
+                  return d.coverImage;
+                }
+                if (d.renderMode === "html_page" && typeof d.htmlContent === "string") {
+                  const m = d.htmlContent.match(/<img[^>]+src\s*=\s*["']?(https:\/\/[^\s"'<>]+)["']?/i);
+                  if (m && m[1]) return m[1];
+                }
+                if (d.content) {
+                  try {
+                    const parsed = typeof d.content === "string" ? JSON.parse(d.content) : d.content;
+                    const blocks = Array.isArray(parsed)
+                      ? parsed
+                      : (parsed && Array.isArray(parsed.pages) ? parsed.pages.flatMap((p) => p.blocks || []) : []);
+                    const findImg = (arr) => {
+                      if (!Array.isArray(arr)) return "";
+                      for (const b of arr) {
+                        if (b && b.type === "image" && b.props && typeof b.props.url === "string" && /^https:\/\//.test(b.props.url)) {
+                          return b.props.url;
+                        }
+                        if (b && Array.isArray(b.children)) {
+                          const nested = findImg(b.children);
+                          if (nested) return nested;
+                        }
+                      }
+                      return "";
+                    };
+                    return findImg(blocks) || null;
+                  } catch (e) {}
+                }
+                return null;
+              })(),
               authorName: d.authorName || "Faculty",
               createdAt: (d.createdAt && d.createdAt.toMillis)
                 ? d.createdAt.toMillis()
