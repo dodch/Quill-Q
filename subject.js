@@ -640,12 +640,10 @@
       btnCreateDoc.dataset.editorHref = editorHref;
     }
     if (btnCreateLabel) {
-      btnCreateLabel.textContent = allowHtmlImport
-        ? "Create"
-        : (isExercise ? "Create Exercise" : "Create Document");
+      btnCreateLabel.textContent = "Create";
     }
     if (chevron) {
-      chevron.style.display = allowHtmlImport ? "" : "none";
+      chevron.style.display = "";
     }
     if (menuItemImport) {
       menuItemImport.classList.toggle("view-hidden", !allowHtmlImport);
@@ -1649,13 +1647,8 @@
     }
 
     if (btnCreateDoc && createMenu) {
-      btnCreateDoc.addEventListener("click", async (e) => {
+      btnCreateDoc.addEventListener("click", (e) => {
         e.stopPropagation();
-        if (!canImportHtmlPages()) {
-          const targetHref = btnCreateDoc.dataset.editorHref || (document.getElementById("menu-item-create-doc")?.href) || "editor.html";
-          await tryNavigateToCreate(targetHref);
-          return;
-        }
         toggleCreateMenu();
       });
 
