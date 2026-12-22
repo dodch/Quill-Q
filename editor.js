@@ -51,6 +51,10 @@
   const subjectBadge = document.getElementById("editor-subject-badge");
   const subjectName = document.getElementById("editor-subject-name");
   const btnSaveDoc = document.getElementById("btn-save-doc");
+  const btnPublishDoc = document.getElementById("btn-publish-doc");
+  const btnPublishIcon = document.getElementById("btn-publish-icon");
+  const btnPublishText = document.getElementById("btn-publish-text");
+  let isPublishing = false;
   const btnSaveIcon = document.getElementById("btn-save-icon");
   const btnSaveText = document.getElementById("btn-save-text");
   const btnPrintDoc = document.getElementById("btn-print-doc");
@@ -103,6 +107,162 @@
       if (text.length >= maxLen) break;
     }
     return text.trim().slice(0, maxLen);
+  }
+
+  const MAX_SITE_DRAFTS = 3;
+  let draftLimitBlocked = false;
+
+  async function canCreateNewDraft() {
+    if (!db) return { allowed: true, count: 0 };
+    try {
+      const snap = await db.collection("draftRegistry").get();
+      if (snap.size >= MAX_SITE_DRAFTS) {
+        return { allowed: false, count: snap.size };
+      }
+      return { allowed: true, count: snap.size };
+    } catch (err) {
+      // If firestore.rules for draftRegistry haven't been deployed yet, don't break saving
+      console.warn("Draft limit check skipped (deploy firestore.rules for draftRegistry):", err && err.message);
+      return { allowed: true, count: 0 };
+    }
+  }
+
+  async function registerDraftInRegistry(docId, meta = {}) {
+    if (!db || !docId || !currentUser || !currentSubject) return;
+    try {
+      await db.collection("draftRegistry").doc(docId).set({
+        authorId: currentUser.uid,
+        authorName: meta.authorName || currentProfile?.displayName || currentUser.displayName || "Student",
+        subjectId: currentSubject.id,
+        subjectName: currentSubject.name || currentSubject.id,
+        classId: currentClassId || "2ang-aff",
+        title: meta.title || "Untitled Document",
+        excerpt: meta.excerpt || "Empty document...",
+        docType: meta.docType || currentDocType || "document",
+        createdAt: firebase.firestore.FieldValue.serverTimestamp(),
+        updatedAt: firebase.firestore.FieldValue.serverTimestamp()
+      }, { merge: true });
+    } catch (err) {
+      console.warn("Could not register draft in draftRegistry:", err && err.message);
+    }
+  }
+
+  async function unregisterDraftFromRegistry(docId) {
+    if (!db || !docId) return;
+    try {
+      await db.collection("draftRegistry").doc(docId).delete();
+    } catch (err) {
+      console.warn("Could not remove draft from draftRegistry:", err && err.message);
+    }
+  }
+
+  function isDocumentPublished(data) {
+    // Legacy documents without `isPublished` are treated as already published
+    if (!data) return false;
+    return data.isPublished !== false;
+  }
+
+  function updatePublishButton() {
+    if (!btnPublishDoc) return;
+    const canPublish = Boolean(canEditDocument && !isStudentWorksheet && !reviewingStudent);
+    if (!canPublish) {
+      btnPublishDoc.style.display = "none";
+      return;
+    }
+
+    btnPublishDoc.style.display = "inline-flex";
+    const published = Boolean(currentDocId && isDocumentPublished(loadedDocumentData));
+    btnPublishDoc.classList.remove("state-draft", "state-published", "state-publishing");
+
+    if (isPublishing) {
+      btnPublishDoc.disabled = true;
+      btnPublishDoc.classList.add("state-publishing");
+      if (btnPublishIcon) btnPublishIcon.className = "fi fi-rr-spinner editor-spin-icon";
+      if (btnPublishText) btnPublishText.textContent = "Publishing...";
+      return;
+    }
+
+    btnPublishDoc.disabled = false;
+    if (published) {
+      btnPublishDoc.classList.add("state-published");
+      btnPublishDoc.title = "Save & notify class of updates";
+      if (btnPublishIcon) btnPublishIcon.className = "fi fi-rr-paper-plane";
+      if (btnPublishText) btnPublishText.textContent = "Publish Changes";
+    } else {
+      btnPublishDoc.classList.add("state-draft");
+      btnPublishDoc.title = "Publish document & notify class (currently hidden draft)";
+      if (btnPublishIcon) btnPublishIcon.className = "fi fi-rr-paper-plane";
+      if (btnPublishText) btnPublishText.textContent = "Publish";
+    }
+  }
+
+  async function publishDocumentToClass() {
+    if (!canEditDocument || isStudentWorksheet || reviewingStudent) return;
+    if (isPublishing || !db || !currentUser || !currentSubject) return;
+
+    const wasAlreadyPublished = Boolean(currentDocId && isDocumentPublished(loadedDocumentData));
+    isPublishing = true;
+    updatePublishButton();
+
+    try {
+      // Cancel any pending debounce and save latest content silently first
+      if (autosaveTimer) {
+        clearTimeout(autosaveTimer);
+        autosaveTimer = null;
+      }
+      await saveDocumentToFirestore(false);
+
+      if (!currentDocId) {
+        throw new Error("Could not save document before publishing.");
+      }
+
+      const collectionRef = getSubjectCollectionDocRef().collection("documents");
+      const docTitle = (titleInput ? titleInput.value : "").trim() || "Untitled Document";
+      const authorName = loadedDocumentData?.authorName || currentProfile?.displayName || currentUser.displayName || "Student";
+      const docType = loadedDocumentData?.docType || currentDocType;
+
+      const publishUpdate = {
+        isPublished: true,
+        notificationSent: true,
+        lastPublishedAt: firebase.firestore.FieldValue.serverTimestamp(),
+        updatedAt: firebase.firestore.FieldValue.serverTimestamp()
+      };
+      if (!wasAlreadyPublished) {
+        publishUpdate.publishedAt = firebase.firestore.FieldValue.serverTimestamp();
+      }
+
+      await collectionRef.doc(currentDocId).update(publishUpdate);
+      await unregisterDraftFromRegistry(currentDocId);
+
+      if (loadedDocumentData) {
+        loadedDocumentData.isPublished = true;
+        loadedDocumentData.notificationSent = true;
+      }
+
+      // Broadcast push notification ONLY when author explicitly publishes
+      if (typeof broadcastPushNotification === "function") {
+        const isEx = docType === "exercise";
+        const classQ = currentClassId ? `&class=${encodeURIComponent(currentClassId)}` : "";
+        const prefix = wasAlreadyPublished
+          ? (isEx ? "✏️ Updated Exercise:" : "📄 Updated Notes:")
+          : (isEx ? "✏️ New Exercise:" : "📄 New Notes:");
+        const verb = wasAlreadyPublished ? "Updated by" : "Added by";
+        broadcastPushNotification({
+          title: `${prefix} ${docTitle}`,
+          body: `${currentSubject.name} • ${verb} ${authorName}`,
+          url: `subject.html?subject=${encodeURIComponent(currentSubject.id)}${classQ}`,
+          targetView: "subject"
+        });
+      }
+
+      showToast(wasAlreadyPublished ? "Changes published & class notified!" : "Published & class notified!");
+    } catch (err) {
+      console.error("Publish error:", err);
+      showToast("Publish failed: " + err.message, "error");
+    } finally {
+      isPublishing = false;
+      updatePublishButton();
+    }
   }
 
   function updateSaveStatus(status) {
@@ -275,30 +435,37 @@
       const isSuperAdmin = isSuperAdminUser(currentProfile, currentUser);
 
       if (!currentDocId) {
-        // Create new Firestore document: Record Original Author
+        // Enforce site-wide max 3 unpublished drafts so hidden drafts never overload storage
+        const draftCheck = await canCreateNewDraft();
+        if (!draftCheck.allowed) {
+          draftLimitBlocked = true;
+          updateSaveStatus("error");
+          showToast(`Draft limit reached (${draftCheck.count}/${MAX_SITE_DRAFTS} site-wide). Publish or delete an existing draft first.`, "error");
+          return;
+        }
+        draftLimitBlocked = false;
+
+        // Create new Firestore document as a silent DRAFT (no notification until Publish is clicked!)
         docPayload.authorId = currentUser.uid;
         docPayload.authorName = currentProfile?.displayName || currentUser.displayName || "Student";
         docPayload.authorRole = currentProfile?.role || "student";
         docPayload.authorAvatar = currentProfile?.photoURL || currentProfile?.avatarUrl || currentUser?.photoURL || "assets/avatar.jpg";
         docPayload.createdAt = firebase.firestore.FieldValue.serverTimestamp();
+        docPayload.isPublished = false;
+        docPayload.notificationSent = false;
 
         const newDocRef = await collectionRef.add(docPayload);
+        await registerDraftInRegistry(newDocRef.id, {
+          authorName: docPayload.authorName,
+          title: docPayload.title,
+          excerpt: docPayload.excerpt,
+          docType: docPayload.docType
+        });
         const prevDraftKey = getPinnedNotesStorageKey();
         currentDocId = newDocRef.id;
         loadedDocumentData = { id: currentDocId, ...docPayload };
         renderAuthorBadge(loadedDocumentData);
-
-        // Broadcast background push notification to all class devices
-        if (typeof broadcastPushNotification === "function") {
-          const isEx = (docPayload.docType === "exercise");
-          const classQ = currentClassId ? `&class=${encodeURIComponent(currentClassId)}` : "";
-          broadcastPushNotification({
-            title: isEx ? `✏️ New Exercise: ${docTitle}` : `📄 New Notes: ${docTitle}`,
-            body: `${docPayload.subjectName} • Added by ${docPayload.authorName}`,
-            url: `subject.html?subject=${encodeURIComponent(currentSubject.id)}${classQ}`,
-            targetView: "subject"
-          });
-        }
+        updatePublishButton();
 
         // Migrate local storage key from draft to new docId
         savePinnedNotes();
@@ -316,7 +483,7 @@
         newUrl.searchParams.delete("action");
         window.history.replaceState({}, "", newUrl.toString());
 
-        if (manual) showToast("Document created and saved!");
+        if (manual) showToast("Draft saved! Click Publish when you're ready.");
       } else {
         // Update existing document: NEVER OVERWRITE ORIGINAL AUTHOR!
         const origAuthorId = loadedDocumentData ? loadedDocumentData.authorId : null;
@@ -343,6 +510,14 @@
         }
 
         await collectionRef.doc(currentDocId).update(docPayload);
+        if (loadedDocumentData && loadedDocumentData.isPublished === false) {
+          registerDraftInRegistry(currentDocId, {
+            authorName: loadedDocumentData.authorName,
+            title: docPayload.title,
+            excerpt: docPayload.excerpt,
+            docType: docPayload.docType
+          });
+        }
         try {
           const c = currentClassId || "2ang-aff";
           const now = Date.now();
@@ -903,8 +1078,9 @@
     const btnCreatePinnedNote = document.getElementById("btn-create-pinned-note");
 
     if (!canEdit) {
-      // Viewer Mode: Hide manual save button, history buttons, highlighter, pen, and pinned notes
+      // Viewer Mode: Hide manual save button, publish button, history buttons, highlighter, pen, and pinned notes
       if (btnSaveDoc) btnSaveDoc.style.display = "none";
+      if (btnPublishDoc) btnPublishDoc.style.display = "none";
       if (historyGroup) historyGroup.style.display = "none";
       if (btnHighlighter) btnHighlighter.style.display = "none";
       if (btnNavPen) btnNavPen.classList.add("view-hidden");
@@ -927,6 +1103,7 @@
     } else {
       // Editor Mode: Show save button and restore controls
       if (btnSaveDoc) btnSaveDoc.style.display = "inline-flex";
+      updatePublishButton();
       if (historyGroup) historyGroup.style.display = "inline-flex";
       if (btnHighlighter) btnHighlighter.style.display = "inline-flex";
       if (btnNavPen) {
@@ -1812,6 +1989,13 @@
       });
     }
 
+    // Publish / Publish Changes Button
+    if (btnPublishDoc) {
+      btnPublishDoc.addEventListener("click", () => {
+        publishDocumentToClass();
+      });
+    }
+
     // Toggle Document Type (SuperAdmin only)
     const btnToggleType = document.getElementById("btn-toggle-type");
     if (btnToggleType) {
@@ -1925,11 +2109,64 @@
       }
     });
 
-    // Warn on leaving with pending changes
-    window.addEventListener("beforeunload", (e) => {
-      if (hasPendingChanges) {
+    // Prompt author before leaving an unpublished draft via Back button
+    let allowUnloadWithoutPrompt = false;
+    if (backBtn) {
+      backBtn.addEventListener("click", async (e) => {
+        const isUnpublishedDraft = Boolean(
+          canEditDocument &&
+          !isStudentWorksheet &&
+          !reviewingStudent &&
+          currentDocId &&
+          !isDocumentPublished(loadedDocumentData)
+        );
+        if (!isUnpublishedDraft) return;
+
         e.preventDefault();
-        e.returnValue = "You have unsaved changes. Are you sure you want to leave?";
+        const targetHref = backBtn.getAttribute("href") || "subject.html";
+        let shouldPublish = false;
+
+        if (typeof window.showCustomConfirm === "function") {
+          shouldPublish = await window.showCustomConfirm(
+            "This document isn't published yet. Students can't see it until you publish it. Publish it now or keep it as a draft?",
+            "Document Not Published Yet",
+            '<i class="fi fi-rr-eye-crossed"></i>',
+            "Publish",
+            "Keep as Draft",
+            false
+          );
+        }
+
+        if (shouldPublish) {
+          await publishDocumentToClass();
+        } else if (hasPendingChanges) {
+          if (autosaveTimer) {
+            clearTimeout(autosaveTimer);
+            autosaveTimer = null;
+          }
+          await saveDocumentToFirestore(false);
+        }
+
+        allowUnloadWithoutPrompt = true;
+        window.location.href = targetHref;
+      });
+    }
+
+    // Warn on leaving with pending changes or unpublished draft
+    window.addEventListener("beforeunload", (e) => {
+      if (allowUnloadWithoutPrompt) return;
+      const isUnpublishedDraft = Boolean(
+        canEditDocument &&
+        !isStudentWorksheet &&
+        !reviewingStudent &&
+        currentDocId &&
+        !isDocumentPublished(loadedDocumentData)
+      );
+      if (hasPendingChanges || isUnpublishedDraft) {
+        e.preventDefault();
+        e.returnValue = isUnpublishedDraft
+          ? "This document isn't published yet. Are you sure you want to leave?"
+          : "You have unsaved changes. Are you sure you want to leave?";
       }
     });
 

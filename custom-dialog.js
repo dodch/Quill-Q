@@ -158,7 +158,137 @@
     return showCustomAlert(String(msg || ""), "Notice", '<i class="fi fi-rr-info"></i>');
   };
 
+  /**
+   * Reusable bottom-center Undo Delete Toast with a live countdown timer & progress bar.
+   * Delays the actual destructive `onCommit()` until the timer finishes (or page unloads).
+   *
+   * Options:
+   *   message:    string  (e.g. 'Deleted "Untitled Document"')
+   *   durationMs: number  (default 6000)
+   *   onCommit:   () => Promise<void> | void
+   *   onUndo:     () => void
+   */
+  let activeUndoDelete = null;
+
+  function finalizeActiveUndoDelete() {
+    if (!activeUndoDelete) return;
+    const pending = activeUndoDelete;
+    activeUndoDelete = null;
+    if (pending.timeoutId) clearTimeout(pending.timeoutId);
+    if (pending.intervalId) clearInterval(pending.intervalId);
+    if (pending.el && pending.el.parentNode) pending.el.remove();
+    if (typeof pending.onCommit === "function") {
+      try {
+        Promise.resolve(pending.onCommit()).catch((err) => {
+          console.error("Deferred delete failed:", err);
+        });
+      } catch (err) {
+        console.error("Deferred delete failed:", err);
+      }
+    }
+  }
+
+  function showUndoDeleteToast(options = {}) {
+    const {
+      message = "Item deleted",
+      durationMs = 6000,
+      onCommit,
+      onUndo
+    } = options;
+
+    // Commit any previously queued deletion before starting a new countdown
+    if (activeUndoDelete) {
+      finalizeActiveUndoDelete();
+    }
+
+    const totalSec = Math.max(1, Math.ceil(durationMs / 1000));
+    const el = document.createElement("div");
+    el.className = "quill-undo-toast";
+    el.setAttribute("role", "status");
+    el.setAttribute("aria-live", "polite");
+
+    const row = document.createElement("div");
+    row.className = "quill-undo-toast-row";
+
+    const msgWrap = document.createElement("div");
+    msgWrap.className = "quill-undo-toast-msg-wrap";
+
+    const icon = document.createElement("i");
+    icon.className = "fi fi-rr-trash quill-undo-toast-icon";
+
+    const msg = document.createElement("span");
+    msg.className = "quill-undo-toast-msg";
+    msg.textContent = message;
+
+    const timerBadge = document.createElement("span");
+    timerBadge.className = "quill-undo-toast-timer";
+    timerBadge.textContent = `${totalSec}s`;
+
+    const undoBtn = document.createElement("button");
+    undoBtn.type = "button";
+    undoBtn.className = "quill-undo-toast-btn";
+    undoBtn.textContent = "Undo";
+
+    const progressTrack = document.createElement("div");
+    progressTrack.className = "quill-undo-toast-track";
+
+    const progressBar = document.createElement("div");
+    progressBar.className = "quill-undo-toast-bar";
+    progressBar.style.transitionDuration = `${durationMs}ms`;
+
+    msgWrap.appendChild(icon);
+    msgWrap.appendChild(msg);
+    row.appendChild(msgWrap);
+    row.appendChild(timerBadge);
+    row.appendChild(undoBtn);
+    progressTrack.appendChild(progressBar);
+    el.appendChild(row);
+    el.appendChild(progressTrack);
+    document.body.appendChild(el);
+
+    // Kick off smooth CSS progress shrink on next frame
+    requestAnimationFrame(() => {
+      el.classList.add("is-visible");
+      requestAnimationFrame(() => {
+        progressBar.style.transform = "scaleX(0)";
+      });
+    });
+
+    const endTime = Date.now() + durationMs;
+    const intervalId = setInterval(() => {
+      const remaining = Math.max(0, Math.ceil((endTime - Date.now()) / 1000));
+      timerBadge.textContent = `${remaining}s`;
+    }, 200);
+
+    const timeoutId = setTimeout(() => {
+      finalizeActiveUndoDelete();
+    }, durationMs);
+
+    activeUndoDelete = { el, intervalId, timeoutId, onCommit, onUndo };
+
+    undoBtn.addEventListener("click", () => {
+      if (!activeUndoDelete || activeUndoDelete.el !== el) return;
+      const pending = activeUndoDelete;
+      activeUndoDelete = null;
+      clearTimeout(pending.timeoutId);
+      clearInterval(pending.intervalId);
+      el.classList.remove("is-visible");
+      setTimeout(() => { if (el.parentNode) el.remove(); }, 220);
+      if (typeof pending.onUndo === "function") {
+        pending.onUndo();
+      }
+    });
+  }
+
+  // Ensure pending delete isn't lost if user closes/navigates away during countdown
+  window.addEventListener("pagehide", () => {
+    if (activeUndoDelete) {
+      finalizeActiveUndoDelete();
+    }
+  });
+
   // Expose to window
   window.showCustomAlert = showCustomAlert;
   window.showCustomConfirm = showCustomConfirm;
+  window.showUndoDeleteToast = showUndoDeleteToast;
 })();

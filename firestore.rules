@@ -53,8 +53,9 @@ service cloud.firestore {
 
     function canAccessChatChannel(channelId) {
       return isSuperAdmin() || isTeacherOrAdmin() || (
-        (getUserClass() == "2ang-aff" && (channelId == getUserGroup() || channelId == "2ang-aff_" + getUserGroup())) ||
-        (channelId == getUserClass() + "_" + getUserGroup())
+        // Unified class-wide chat (all groups in the same class share one channel)
+        (getUserClass() == "2ang-aff" && (channelId == "grp1" || channelId == "2ang-aff_grp1" || channelId == getUserGroup() || channelId == "2ang-aff_" + getUserGroup())) ||
+        (channelId == getUserClass() + "_grp1" || channelId == getUserClass() + "_" + getUserGroup())
       );
     }
 
@@ -224,9 +225,32 @@ service cloud.firestore {
     // Class Chat (Multi-class & multi-group isolated channels):
     match /chats/{channelId}/messages/{messageId} {
       allow read: if isApprovedUser() && canAccessChatChannel(channelId);
-      allow create: if isApprovedUser() && canAccessChatChannel(channelId) && request.resource.data.userId == request.auth.uid;
+      allow create: if isApprovedUser() && canAccessChatChannel(channelId) &&
+        request.resource.data.userId == request.auth.uid &&
+        (!('imageUrl' in request.resource.data) || (
+          request.resource.data.imageUrl is string &&
+          request.resource.data.imageUrl.size() > 0 &&
+          request.resource.data.imageUrl.size() <= 500 &&
+          request.resource.data.imageUrl.matches('^https://.*')
+        )) &&
+        (!('pdfUrl' in request.resource.data) || (
+          request.resource.data.pdfUrl is string &&
+          request.resource.data.pdfUrl.size() > 0 &&
+          request.resource.data.pdfUrl.size() <= 500 &&
+          request.resource.data.pdfUrl.matches('^https://.*')
+        ));
       allow update: if isApprovedUser() && canAccessChatChannel(channelId);
       allow delete: if isApprovedUser() && canAccessChatChannel(channelId) && (resource.data.userId == request.auth.uid || isSuperAdmin());
+    }
+
+    match /chats/{channelId}/typing/{userId} {
+      allow read: if isApprovedUser() && canAccessChatChannel(channelId);
+      allow create, update, delete: if isApprovedUser() && canAccessChatChannel(channelId) && request.auth.uid == userId;
+    }
+
+    match /chats/{channelId}/presence/{userId} {
+      allow read: if isApprovedUser() && canAccessChatChannel(channelId);
+      allow create, update, delete: if isApprovedUser() && canAccessChatChannel(channelId) && request.auth.uid == userId;
     }
 
     // Unified Subject Documents & Lesson Notes (Class isolated):
@@ -269,6 +293,13 @@ service cloud.firestore {
         );
         allow delete: if isApprovedUser() && canAccessSubject(subjectId) && (request.auth.uid == studentId || isSuperAdmin());
       }
+    }
+
+    // Global Draft Registry (tracks unpublished drafts site-wide for the max-3 cap; stores no content)
+    match /draftRegistry/{docId} {
+      allow read: if isApprovedUser();
+      allow create: if isApprovedUser() && request.resource.data.authorId == request.auth.uid;
+      allow delete: if isApprovedUser() && (resource.data.authorId == request.auth.uid || isSuperAdmin());
     }
 
     // Allow approved users to read subscriber device tokens across users collection for multi-device broadcast

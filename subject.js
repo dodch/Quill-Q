@@ -11,8 +11,293 @@
   let currentProfile = null;
   let currentSubjectId = "writing";
   let currentClassId = "";
+  const MAX_SITE_DRAFTS = 3;
   let documentsUnsubscribe = null;
   let allDocumentsCache = [];
+  const publishedDocIds = new Set();
+
+  function getDraftSubjectDocPath(subjectId, classId) {
+    if (!subjectId) return getSubjectDocPath();
+    const c = classId || currentClassId || "2ang-aff";
+    if (subjectId.includes("_") || c === "2ang-aff") return subjectId;
+    return `${c}_${subjectId}`;
+  }
+
+  async function fetchAllSiteDrafts() {
+    const byId = new Map();
+
+    // 1. Include all unpublished drafts already loaded in current subject
+    allDocumentsCache.forEach((d) => {
+      if (d && d.isPublished === false) {
+        byId.set(d.id, {
+          id: d.id,
+          title: d.title || "Untitled Document",
+          excerpt: d.excerpt || "Empty document...",
+          docType: d.docType || "document",
+          subjectId: d.subjectId || currentSubjectId,
+          subjectName: d.subjectName || (typeof getSubjectById === "function" ? (getSubjectById(currentSubjectId)?.name || currentSubjectId) : currentSubjectId),
+          classId: d.classId || currentClassId || "2ang-aff",
+          authorId: d.authorId || "",
+          authorName: d.authorName || "",
+          createdAt: d.createdAt || d.updatedAt || null,
+          updatedAt: d.updatedAt || d.createdAt || null
+        });
+      }
+    });
+
+    // 2. Merge drafts across ALL subjects from /draftRegistry
+    if (db) {
+      try {
+        const snap = await db.collection("draftRegistry").get();
+        snap.forEach((docSnap) => {
+          const data = docSnap.data() || {};
+          if (!byId.has(docSnap.id)) {
+            byId.set(docSnap.id, {
+              id: docSnap.id,
+              title: data.title || "Untitled Document",
+              excerpt: data.excerpt || "Unpublished draft...",
+              docType: data.docType || "document",
+              subjectId: data.subjectId || currentSubjectId,
+              subjectName: data.subjectName || data.subjectId || "Other Subject",
+              classId: data.classId || currentClassId || "2ang-aff",
+              authorId: data.authorId || "",
+              authorName: data.authorName || "",
+              createdAt: data.createdAt || data.updatedAt || null,
+              updatedAt: data.updatedAt || data.createdAt || null
+            });
+          } else {
+            // Ensure current metadata is kept
+            const existing = byId.get(docSnap.id);
+            if (!existing.subjectName && data.subjectName) existing.subjectName = data.subjectName;
+          }
+        });
+      } catch (err) {
+        console.warn("Could not read draftRegistry:", err && err.message);
+      }
+    }
+
+    const drafts = Array.from(byId.values());
+    drafts.sort((a, b) => {
+      const rA = a.updatedAt || a.createdAt;
+      const rB = b.updatedAt || b.createdAt;
+      const tA = rA ? (rA.toMillis ? rA.toMillis() : new Date(rA).getTime()) : 0;
+      const tB = rB ? (rB.toMillis ? rB.toMillis() : new Date(rB).getTime()) : 0;
+      return tB - tA;
+    });
+    return drafts;
+  }
+
+  function ensureDraftLimitModal() {
+    let modal = document.getElementById("draft-limit-modal");
+    if (modal) return modal;
+
+    modal = document.createElement("div");
+    modal.id = "draft-limit-modal";
+    modal.className = "task-modal-backdrop view-hidden";
+    modal.style.zIndex = "99998";
+    modal.innerHTML = `
+      <div class="task-modal-card draft-limit-card" role="dialog" aria-modal="true" aria-labelledby="draft-limit-title">
+        <div class="draft-limit-header">
+          <div>
+            <h3 class="draft-limit-title" id="draft-limit-title">Manage Your Drafts</h3>
+            <p class="draft-limit-subtitle" id="draft-limit-subtitle"></p>
+          </div>
+          <button type="button" class="draft-limit-close" id="draft-limit-close" aria-label="Close">&times;</button>
+        </div>
+        <div class="draft-limit-list" id="draft-limit-list"></div>
+        <div class="task-modal-actions draft-limit-actions">
+          <button type="button" class="task-btn-cancel" id="draft-limit-cancel">Close</button>
+          <button type="button" class="task-btn-save" id="draft-limit-continue" disabled>
+            <i class="fi fi-sr-add"></i>
+            <span>Create New Document</span>
+          </button>
+        </div>
+      </div>
+    `;
+    document.body.appendChild(modal);
+
+    const closeModal = () => modal.classList.add("view-hidden");
+    modal.querySelector("#draft-limit-close").addEventListener("click", closeModal);
+    modal.querySelector("#draft-limit-cancel").addEventListener("click", closeModal);
+    modal.addEventListener("click", (e) => {
+      if (e.target === modal) closeModal();
+    });
+    window.addEventListener("keydown", (e) => {
+      if (e.key === "Escape" && !modal.classList.contains("view-hidden")) {
+        closeModal();
+      }
+    });
+    return modal;
+  }
+
+  function openDraftLimitModal(initialDrafts, targetHref) {
+    const modal = ensureDraftLimitModal();
+    const listEl = modal.querySelector("#draft-limit-list");
+    const subtitleEl = modal.querySelector("#draft-limit-subtitle");
+    const titleEl = modal.querySelector("#draft-limit-title");
+    const continueBtn = modal.querySelector("#draft-limit-continue");
+    const isSuperAdmin = isSuperAdminUser(currentProfile, currentUser);
+
+    let drafts = initialDrafts.slice();
+
+    const renderList = () => {
+      const overLimit = drafts.length >= MAX_SITE_DRAFTS;
+      if (titleEl) {
+        titleEl.textContent = overLimit
+          ? `Draft Limit Reached (${drafts.length}/${MAX_SITE_DRAFTS})`
+          : `Drafts (${drafts.length}/${MAX_SITE_DRAFTS})`;
+      }
+      if (subtitleEl) {
+        subtitleEl.textContent = overLimit
+          ? `There is a maximum of ${MAX_SITE_DRAFTS} unpublished drafts allowed across the whole site. Open & publish one, or delete drafts to free up space.`
+          : `You now have space to create a new document!`;
+      }
+      if (continueBtn) {
+        continueBtn.disabled = overLimit;
+        continueBtn.onclick = () => {
+          if (drafts.length >= MAX_SITE_DRAFTS) return;
+          modal.classList.add("view-hidden");
+          window.location.href = targetHref;
+        };
+      }
+
+      if (drafts.length === 0) {
+        listEl.innerHTML = `<div class="draft-limit-empty">All clear! No unpublished drafts left.</div>`;
+        return;
+      }
+
+      listEl.innerHTML = "";
+      drafts.forEach((d) => {
+        const isEx = d.docType === "exercise";
+        const cParam = d.classId ? `&class=${encodeURIComponent(d.classId)}` : "";
+        const viewHref = `editor.html?subject=${encodeURIComponent(d.subjectId)}${cParam}&docId=${encodeURIComponent(d.id)}`;
+        const canDelete = isSuperAdmin || (currentUser && d.authorId === currentUser.uid);
+
+        const row = document.createElement("div");
+        row.className = "draft-limit-item";
+        row.innerHTML = `
+          <div class="draft-limit-item-info">
+            <div class="draft-limit-item-meta">
+              <span class="doc-card-badge doc-badge-draft"><i class="fi fi-rr-eye-crossed"></i><span>Draft</span></span>
+              <span class="draft-limit-item-subject">${escapeHtml(d.subjectName || d.subjectId || "")}</span>
+              <span class="draft-limit-item-type">${isEx ? "Exercise" : "Notes"}</span>
+            </div>
+            <div class="draft-limit-item-title">${escapeHtml(d.title || "Untitled Document")}</div>
+            <div class="draft-limit-item-excerpt">${escapeHtml(d.excerpt || "Empty document...")}</div>
+          </div>
+          <div class="draft-limit-item-actions">
+            <a href="${viewHref}" class="draft-btn-see" title="Open draft to view, edit, or publish">
+              <i class="fi fi-rr-eye"></i>
+              <span>See</span>
+            </a>
+            ${canDelete ? `
+              <button type="button" class="draft-btn-delete" title="Delete draft permanently">
+                <i class="fi fi-rr-trash"></i>
+                <span>Delete</span>
+              </button>
+            ` : ""}
+          </div>
+        `;
+
+        const delBtn = row.querySelector(".draft-btn-delete");
+        if (delBtn) {
+          delBtn.addEventListener("click", async () => {
+            const draftTitle = d.title || "Untitled Document";
+            const confirmed = typeof window.showCustomConfirm === "function"
+              ? await window.showCustomConfirm(
+                  `Permanently delete the draft "${draftTitle}"? This action cannot be undone.`,
+                  "Delete Draft?",
+                  '<i class="fi fi-rr-trash"></i>',
+                  "Delete",
+                  "Cancel",
+                  true
+                )
+              : window.confirm(`Permanently delete the draft "${draftTitle}"?`);
+            if (!confirmed) return;
+
+            const removedDraft = drafts.find((item) => item.id === d.id);
+            const removedCacheDoc = allDocumentsCache.find((item) => item.id === d.id);
+            const draftPath = getDraftSubjectDocPath(d.subjectId, d.classId);
+
+            // Optimistically remove immediately & delay Firestore delete with Undo countdown
+            drafts = drafts.filter((item) => item.id !== d.id);
+            allDocumentsCache = allDocumentsCache.filter((item) => item.id !== d.id);
+            filterAndRenderDocs();
+            renderList();
+
+            if (typeof window.showUndoDeleteToast === "function") {
+              window.showUndoDeleteToast({
+                message: `Deleted "${draftTitle}"`,
+                durationMs: 6000,
+                onUndo: () => {
+                  if (removedDraft && !drafts.some((item) => item.id === removedDraft.id)) {
+                    drafts.unshift(removedDraft);
+                  }
+                  if (removedCacheDoc && !allDocumentsCache.some((item) => item.id === removedCacheDoc.id)) {
+                    allDocumentsCache.unshift(removedCacheDoc);
+                  }
+                  filterAndRenderDocs();
+                  renderList();
+                  showToast("Draft restored!");
+                },
+                onCommit: async () => {
+                  try {
+                    await db.collection("subjects").doc(draftPath).collection("documents").doc(d.id).delete();
+                    try {
+                      await db.collection("draftRegistry").doc(d.id).delete();
+                    } catch (regErr) {}
+                  } catch (err) {
+                    console.error("Failed to delete draft:", err);
+                    if (removedDraft && !drafts.some((item) => item.id === removedDraft.id)) {
+                      drafts.unshift(removedDraft);
+                    }
+                    if (removedCacheDoc && !allDocumentsCache.some((item) => item.id === removedCacheDoc.id)) {
+                      allDocumentsCache.unshift(removedCacheDoc);
+                    }
+                    filterAndRenderDocs();
+                    renderList();
+                    showToast("Failed to delete draft: " + err.message, "error");
+                  }
+                }
+              });
+            } else {
+              delBtn.disabled = true;
+              delBtn.innerHTML = `<i class="fi fi-rr-spinner editor-spin-icon"></i><span>Deleting...</span>`;
+              try {
+                await db.collection("subjects").doc(draftPath).collection("documents").doc(d.id).delete();
+                try {
+                  await db.collection("draftRegistry").doc(d.id).delete();
+                } catch (regErr) {}
+                showToast("Draft deleted!");
+              } catch (err) {
+                console.error("Failed to delete draft:", err);
+                showToast("Failed to delete draft: " + err.message, "error");
+                if (removedDraft) drafts.unshift(removedDraft);
+                if (removedCacheDoc) allDocumentsCache.unshift(removedCacheDoc);
+                filterAndRenderDocs();
+                renderList();
+              }
+            }
+          });
+        }
+
+        listEl.appendChild(row);
+      });
+    };
+
+    renderList();
+    modal.classList.remove("view-hidden");
+  }
+
+  async function tryNavigateToCreate(targetHref) {
+    const drafts = await fetchAllSiteDrafts();
+    if (drafts.length >= MAX_SITE_DRAFTS) {
+      openDraftLimitModal(drafts, targetHref);
+      return false;
+    }
+    window.location.href = targetHref;
+    return true;
+  }
   let isFirstDocsSnapshot = true;
   let docsLoadWatchdog = null;
   let docsSnapshotReceived = false;
@@ -372,6 +657,7 @@
       const title = doc.title || "Untitled Document";
       const excerpt = doc.excerpt || "Empty document...";
       const isExercise = doc.docType === "exercise";
+      const isDraft = doc.isPublished === false;
       const isHtmlPage = doc.renderMode === "html_page";
       const badgeClass = isHtmlPage
         ? (isExercise ? "doc-badge-html doc-badge-exercise" : "doc-badge-html")
@@ -382,6 +668,9 @@
       const badgeLabel = isHtmlPage
         ? (isExercise ? "Interactive Exercise" : "Full Page")
         : (isExercise ? "Exercise" : "Notes");
+      if (isDraft) {
+        card.classList.add("is-draft-card");
+      }
       const authorName = doc.authorName || "Student";
       const authorRole = doc.authorRole || "Student";
       const authorAvatar = doc.authorAvatar || doc.authorPhotoURL || "assets/avatar.jpg";
@@ -393,10 +682,18 @@
 
       card.innerHTML = `
         <div class="doc-card-top">
-          <span class="doc-card-badge ${badgeClass}">
-            <i class="fi ${badgeIcon}"></i>
-            <span>${badgeLabel}</span>
-          </span>
+          <div class="doc-card-badges-group">
+            <span class="doc-card-badge ${badgeClass}">
+              <i class="fi ${badgeIcon}"></i>
+              <span>${badgeLabel}</span>
+            </span>
+            ${isDraft ? `
+              <span class="doc-card-badge doc-badge-draft" title="Hidden from students until you click Publish">
+                <i class="fi fi-rr-eye-crossed"></i>
+                <span>Draft</span>
+              </span>
+            ` : ""}
+          </div>
           <div class="doc-card-actions">
             <button type="button" class="doc-btn-icon doc-btn-share" data-doc-id="${doc.id}" title="Share Document" aria-label="Share document">
               <i class="fi fi-rr-share"></i>
@@ -517,14 +814,55 @@
     }
 
     if (!confirmed) return;
+    if (!db) return;
 
-    try {
-      if (!db) return;
-      await db.collection("subjects").doc(getSubjectDocPath()).collection("documents").doc(docId).delete();
-      showToast("Document deleted successfully");
-    } catch (err) {
-      console.error("Error deleting document:", err);
-      showToast("Failed to delete document: " + err.message, "error");
+    const docPath = getSubjectDocPath();
+    const removedDoc = allDocumentsCache.find((d) => d.id === docId);
+
+    // Hide immediately and give a 6-second Undo countdown before deleting from Firestore
+    allDocumentsCache = allDocumentsCache.filter((d) => d.id !== docId);
+    filterAndRenderDocs();
+
+    if (typeof window.showUndoDeleteToast === "function") {
+      window.showUndoDeleteToast({
+        message: `Deleted "${docTitle}"`,
+        durationMs: 6000,
+        onUndo: () => {
+          if (removedDoc && !allDocumentsCache.some((d) => d.id === removedDoc.id)) {
+            allDocumentsCache.unshift(removedDoc);
+          }
+          filterAndRenderDocs();
+          showToast("Document restored!");
+        },
+        onCommit: async () => {
+          try {
+            await db.collection("subjects").doc(docPath).collection("documents").doc(docId).delete();
+            try {
+              await db.collection("draftRegistry").doc(docId).delete();
+            } catch (regErr) {}
+          } catch (err) {
+            console.error("Error deleting document:", err);
+            if (removedDoc && !allDocumentsCache.some((d) => d.id === removedDoc.id)) {
+              allDocumentsCache.unshift(removedDoc);
+            }
+            filterAndRenderDocs();
+            showToast("Failed to delete document: " + err.message, "error");
+          }
+        }
+      });
+    } else {
+      try {
+        await db.collection("subjects").doc(docPath).collection("documents").doc(docId).delete();
+        try {
+          await db.collection("draftRegistry").doc(docId).delete();
+        } catch (regErr) {}
+        showToast("Document deleted successfully");
+      } catch (err) {
+        console.error("Error deleting document:", err);
+        if (removedDoc) allDocumentsCache.unshift(removedDoc);
+        filterAndRenderDocs();
+        showToast("Failed to delete document: " + err.message, "error");
+      }
     }
   }
 
@@ -562,11 +900,23 @@
       docsLoadWatchdog = null;
     }
 
-    // Detect newly added documents/exercises
+    // Detect newly PUBLISHED documents/exercises (ignore unpublished drafts!)
     if (!isFirstDocsSnapshot && typeof snapshot.docChanges === "function") {
       snapshot.docChanges().forEach((change) => {
-        if (change.type === "added") {
-          const docData = change.doc.data();
+        const docId = change.doc.id;
+        const docData = change.doc.data();
+        const isNowPublished = docData && docData.isPublished !== false;
+        const wasAlreadyKnownPublished = publishedDocIds.has(docId);
+
+        const justPublished =
+          (change.type === "added" && isNowPublished) ||
+          (change.type === "modified" && isNowPublished && !wasAlreadyKnownPublished);
+
+        if (isNowPublished) {
+          publishedDocIds.add(docId);
+        }
+
+        if (justPublished) {
           if (docData && docData.authorId !== (currentUser ? currentUser.uid : null)) {
             const isEx = docData.docType === "exercise";
             const author = docData.authorName || "Classmate";
@@ -643,7 +993,11 @@
 
     const docs = [];
     snapshot.forEach((d) => {
-      docs.push({ id: d.id, ...d.data() });
+      const data = d.data();
+      if (data && data.isPublished !== false) {
+        publishedDocIds.add(d.id);
+      }
+      docs.push({ id: d.id, ...data });
     });
 
     // Sort by createdAt descending (editing a doc should not bump its date or position)
@@ -662,6 +1016,7 @@
         title: d.title,
         excerpt: d.excerpt,
         docType: d.docType,
+        isPublished: d.isPublished !== false,
         renderMode: d.renderMode || null,
         authorId: d.authorId,
         authorName: d.authorName,
@@ -792,10 +1147,21 @@
     );
   }
 
+  function canViewDraftDoc(doc) {
+    if (!doc || doc.isPublished !== false) return true;
+    const isSuperAdmin = isSuperAdminUser(currentProfile, currentUser);
+    const isTeacher = currentProfile && (currentProfile.role === "teacher" || isSuperAdmin);
+    const isAuthor = currentUser && doc.authorId === currentUser.uid;
+    return Boolean(isSuperAdmin || isTeacher || isAuthor);
+  }
+
   function filterAndRenderDocs() {
+    // 0. Hide unpublished drafts from students (authors/teachers/admins still see them)
+    const visibleDocs = allDocumentsCache.filter(canViewDraftDoc);
+
     // 1. Update live counters for both tabs
-    const docsList = allDocumentsCache.filter((d) => (d.docType || "document") !== "exercise");
-    const exercisesList = allDocumentsCache.filter((d) => (d.docType || "document") === "exercise");
+    const docsList = visibleDocs.filter((d) => (d.docType || "document") !== "exercise");
+    const exercisesList = visibleDocs.filter((d) => (d.docType || "document") === "exercise");
 
     if (tabCountDocs) {
       tabCountDocs.textContent = docsList.length;
@@ -1010,15 +1376,26 @@
     }
 
     if (btnCreateDoc && createMenu) {
-      btnCreateDoc.addEventListener("click", (e) => {
+      btnCreateDoc.addEventListener("click", async (e) => {
         e.stopPropagation();
         if (!canImportHtmlPages()) {
           const targetHref = btnCreateDoc.dataset.editorHref || (document.getElementById("menu-item-create-doc")?.href) || "editor.html";
-          window.location.href = targetHref;
+          await tryNavigateToCreate(targetHref);
           return;
         }
         toggleCreateMenu();
       });
+
+      const menuItemCreateDoc = document.getElementById("menu-item-create-doc");
+      if (menuItemCreateDoc) {
+        menuItemCreateDoc.addEventListener("click", async (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          toggleCreateMenu(false);
+          await tryNavigateToCreate(menuItemCreateDoc.href);
+        });
+      }
+
       document.addEventListener("click", (e) => {
         if (createMenuWrap && !createMenuWrap.contains(e.target) && !e.target.closest("#create-action-menu")) {
           toggleCreateMenu(false);

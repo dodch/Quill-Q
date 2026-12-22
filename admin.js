@@ -1914,11 +1914,35 @@
         );
 
         if (confirmed) {
-          try {
-            await db.collection("users").doc(uid).delete();
-            showToast(`${name} registration declined and removed.`, "info");
-          } catch (e) {
-            showToast("Action failed: " + e.message, "error");
+          const rowEl = btn.closest(".user-row, .member-card, .admin-user-card, tr, li");
+          if (rowEl) rowEl.style.display = "none";
+
+          if (typeof window.showUndoDeleteToast === "function") {
+            window.showUndoDeleteToast({
+              message: `Declined ${name}`,
+              durationMs: 6000,
+              onUndo: () => {
+                if (rowEl) rowEl.style.display = "";
+                showToast(`Restored ${name}.`, "info");
+              },
+              onCommit: async () => {
+                try {
+                  await db.collection("users").doc(uid).delete();
+                  showToast(`${name} registration declined and removed.`, "info");
+                } catch (e) {
+                  if (rowEl) rowEl.style.display = "";
+                  showToast("Action failed: " + e.message, "error");
+                }
+              }
+            });
+          } else {
+            try {
+              await db.collection("users").doc(uid).delete();
+              showToast(`${name} registration declined and removed.`, "info");
+            } catch (e) {
+              if (rowEl) rowEl.style.display = "";
+              showToast("Action failed: " + e.message, "error");
+            }
           }
         }
       });

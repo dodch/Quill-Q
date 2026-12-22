@@ -786,18 +786,35 @@
               renderKittenHud();
               updateCatVisibility();
             } else {
-              // First time this account opens Mochi: initialize a clean Firestore document
-              kittenDocExists = false;
-              const fresh = defaultKittenState();
-              kittenCache = fresh;
-              kittenDocReady = true;
-              try { localStorage.setItem(kittenKey(), JSON.stringify(fresh)); } catch (e) {}
-              renderKittenHud();
-              updateCatVisibility();
-              ref.set(toFirestorePayload(fresh)).then(() => {
-                kittenDocExists = true;
+              // SECURITY FIX: Never initialize/overwrite Mochi from an empty offline cache snapshot!
+              // Wait until Firestore confirms from the server that the document truly does not exist.
+              if (snap && snap.metadata && snap.metadata.fromCache) {
+                return;
+              }
+              ref.get({ source: "server" }).then((srvSnap) => {
+                if (srvSnap && srvSnap.exists) {
+                  kittenDocExists = true;
+                  kittenDocReady = true;
+                  const serverData = normalizeKitten(srvSnap.data());
+                  kittenCache = serverData;
+                  try { localStorage.setItem(kittenKey(), JSON.stringify(serverData)); } catch (e) {}
+                  renderKittenHud();
+                  updateCatVisibility();
+                  return;
+                }
+                // Confirmed on server: genuinely a brand-new account with no Mochi doc yet
+                kittenDocExists = false;
+                const fresh = defaultKittenState();
+                kittenCache = fresh;
+                kittenDocReady = true;
+                try { localStorage.setItem(kittenKey(), JSON.stringify(fresh)); } catch (e) {}
+                renderKittenHud();
+                updateCatVisibility();
+                return ref.set(toFirestorePayload(fresh)).then(() => {
+                  kittenDocExists = true;
+                });
               }).catch((err) => {
-                console.warn("Mochi init skipped:", err && err.code ? err.code : err);
+                console.warn("Mochi init skipped (server check failed):", err && err.code ? err.code : err);
               });
             }
           }, (err) => {

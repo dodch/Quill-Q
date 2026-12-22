@@ -43,7 +43,7 @@
     <link rel="stylesheet" href="https://cdn-uicons.flaticon.com/2.6.0/uicons-solid-straight/css/uicons-solid-straight.css" />
     <link rel="stylesheet" href="https://cdn-uicons.flaticon.com/2.6.0/uicons-solid-rounded/css/uicons-solid-rounded.css" />
   </noscript>
-  <link rel="stylesheet" href="styles.min.css?v=157" />
+  <link rel="stylesheet" href="styles.min.css?v=188" />
   <script>(function(){try{var p=localStorage.getItem("quill_doc_reading_theme")||"auto";var t=p==="auto"?((window.matchMedia&&window.matchMedia("(prefers-color-scheme: dark)").matches)?"dark":"light"):p;if(t==="dark"){document.documentElement.setAttribute("data-doc-theme","dark");}}catch(e){}})();</script>
 
   <!-- Speculation Rules API for instant 0ms pre-rendering of subject & editor pages -->
@@ -856,16 +856,15 @@
                 </div>
               </div>
               <div class="chat-header-actions">
-                <div class="chat-group-switcher" id="chat-group-switcher" role="tablist">
-                  <button type="button" class="chat-group-chip active" data-channel="grp1" id="btn-chat-grp1">Group 1</button>
-                  <button type="button" class="chat-group-chip" data-channel="grp2" id="btn-chat-grp2">Group 2</button>
-                </div>
                 <button type="button" class="chat-action-btn" id="btn-chat-toggle-sound" title="Toggle Chat Sound" aria-label="Toggle chat sound">
                   <i class="fi fi-rr-bell" id="chat-sound-icon"></i>
                   <span class="chat-action-text" id="chat-sound-text">Mute</span>
                 </button>
               </div>
             </header>
+
+            <!-- Pinned Messages Bar (max 3 per channel) -->
+            <div class="chat-pinned-bar view-hidden" id="chat-pinned-bar" aria-label="Pinned messages"></div>
 
             <!-- Chat Messages Stream -->
             <div class="chat-messages-wrap" id="chat-messages-container" tabindex="0" aria-live="polite">
@@ -877,20 +876,43 @@
               </div>
             </div>
 
+            <!-- Notifications Off / Muted Notice -->
+            <div class="chat-notif-notice view-hidden" id="chat-notif-off-notice" role="status" aria-live="polite"></div>
+
+            <!-- Live Typing Indicator -->
+            <div class="chat-typing-bar view-hidden" id="chat-typing-indicator" aria-live="polite">
+              <span class="chat-typing-dots" aria-hidden="true"><span></span><span></span><span></span></span>
+              <span class="chat-typing-text" id="chat-typing-text">Someone is typing...</span>
+            </div>
+
             <!-- Chat Footer Input Form -->
             <form class="chat-input-form" id="chat-message-form" autocomplete="off">
+              <div class="chat-media-tip view-hidden" id="chat-media-tip" role="status">
+                <div class="chat-media-tip-body">
+                  <strong>New! Share photos &amp; PDFs</strong>
+                  <span>Up to 10 photos &amp; 3 PDFs / 24h. PDFs auto-expire in 24h.</span>
+                </div>
+                <button type="button" class="chat-media-tip-btn" id="btn-chat-media-tip-ok">Got it</button>
+              </div>
+              <div class="chat-pending-images view-hidden" id="chat-pending-images" aria-label="Images ready to send"></div>
               <div class="chat-input-wrapper">
+                <input type="file" id="chat-image-input" accept="image/*" multiple hidden />
+                <button type="button" class="chat-img-attach-btn" id="btn-chat-image" title="Share compressed image (max 10 per 24h)" aria-label="Share image">
+                  <i class="fi fi-rr-picture"></i>
+                  <span class="chat-img-cooldown view-hidden" id="chat-img-cooldown-badge"></span>
+                </button>
+                <input type="file" id="chat-pdf-input" accept="application/pdf,.pdf" hidden />
+                <button type="button" class="chat-img-attach-btn" id="btn-chat-pdf" title="Share PDF (max 5 MB, 3 per 24h, auto-deleted after 24h)" aria-label="Share PDF">
+                  <i class="fi fi-rr-file-pdf"></i>
+                </button>
                 <textarea 
                   class="chat-text-input" 
                   id="chat-text-input" 
                   rows="1" 
-                  placeholder="Type a message... (Press Enter to send)"
+                  placeholder="Type a message..."
                   maxlength="1000"
                 ></textarea>
                 <div class="chat-input-tools">
-                  <button type="button" class="chat-quick-emoji-btn" id="chat-btn-thumbs" title="Send thumbs up">👍</button>
-                  <button type="button" class="chat-quick-emoji-btn" id="chat-btn-heart" title="Send heart">❤️</button>
-                  <button type="button" class="chat-quick-emoji-btn" id="chat-btn-hands" title="Send raise hand">🙋‍♂️</button>
                   <button type="submit" class="btn-chat-send" id="btn-chat-send" aria-label="Send message">
                     <span>Send</span>
                     <i class="fi fi-sr-paper-plane-top"></i>
@@ -1195,7 +1217,7 @@
 
   <script defer src="academic-config.js?v=64"></script>
   <script defer src="profile-manager.js?v=64"></script>
-  <script defer src="app.min.js?v=107"></script>
+  <script defer src="app.min.js?v=138"></script>
   <!-- Mobile-only Homeworks Circular FAB (direct child of body so position: fixed locks to viewport bottom-right) -->
   <div class="hw-mobile-fab-wrap" id="hw-mobile-fab-wrap">
     <div class="hw-mobile-fab-menu" id="hw-mobile-fab-menu" role="menu" aria-label="Add item">
@@ -1217,6 +1239,6 @@
     </button>
   </div>
 
-  <script defer src="winter-snow.js?v=82"></script>
+  <script defer src="winter-snow.js?v=83"></script>
 </body>
 </html>

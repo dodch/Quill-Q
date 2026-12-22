@@ -4,7 +4,7 @@
 importScripts('https://www.gstatic.com/firebasejs/10.13.0/firebase-app-compat.js');
 importScripts('https://www.gstatic.com/firebasejs/10.13.0/firebase-messaging-compat.js');
 
-const CACHE_NAME = 'quill-q-static-v4';
+const CACHE_NAME = 'quill-q-static-v5';
 const PRECACHE_ASSETS = [
   './',
   './index.html',
@@ -144,11 +144,30 @@ firebase.initializeApp({
 
 const messaging = firebase.messaging();
 
-function formatAndShowNotification(payload) {
+async function isChatMutedInSW() {
+  try {
+    const cache = await caches.open('quill-q-prefs');
+    const res = await cache.match('/__quill_chat_mute__');
+    if (res) {
+      const txt = (await res.text()).trim();
+      return txt === 'true';
+    }
+  } catch (e) {}
+  return false;
+}
+
+async function formatAndShowNotification(payload) {
   const notification = (payload && payload.notification) || {};
   const data = (payload && payload.data) || {};
   const notificationTitle = notification.title || data.title || 'Quill-Q Notification';
   const targetView = data.targetView || 'home';
+  const tag = data.tag || '';
+
+  // Suppress background push notifications for chat when user muted chat
+  const isChatNotif = targetView === 'chat' || String(tag).startsWith('chat-');
+  if (isChatNotif && (await isChatMutedInSW())) {
+    return;
+  }
   const baseScope = self.registration ? self.registration.scope : self.location.href;
   let resolvedUrl = data.url || './index.html';
 
