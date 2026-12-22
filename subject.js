@@ -895,12 +895,6 @@
         `}
         <div class="doc-card-top">
           <div class="doc-card-badges-group">
-            ${previewImg && !isDraft && imgCount > 1 ? `
-              <span class="doc-card-badge doc-badge-photos" title="${imgCount} photos in document">
-                <i class="fi fi-rr-picture"></i>
-                <span>+${imgCount - 1}</span>
-              </span>
-            ` : ""}
             ${isDraft ? `
               <span class="doc-card-badge doc-badge-draft" title="Hidden from students until published • Auto-deletes in ${draftDaysLeft} ${draftDaysLeft === 1 ? "day" : "days"}">
                 <i class="fi fi-rr-eye-crossed"></i>
@@ -1010,6 +1004,21 @@
     const remaining = Math.max(0, lastFilteredDocsList.length - docsVisibleLimit);
     renderDocsShowMoreBtn(remaining);
     hydrateSubjectDocViewCounts(docsToRender);
+
+    // Gently slide only author names that actually overflow their container
+    requestAnimationFrame(() => {
+      docsGrid.querySelectorAll(".doc-card-author-name").forEach((el) => {
+        const parent = el.parentElement;
+        if (!parent) return;
+        const overflow = el.scrollWidth - parent.clientWidth;
+        if (overflow > 4) {
+          el.style.setProperty("--slide-dist", `-${Math.ceil(overflow + 4)}px`);
+          el.classList.add("is-marquee");
+        } else {
+          el.classList.remove("is-marquee");
+        }
+      });
+    });
   }
 
   function escapeHtml(str) {

@@ -53,6 +53,8 @@
   const btnSaveDoc = document.getElementById("btn-save-doc");
   const btnPublishDoc = document.getElementById("btn-publish-doc");
   const btnDiscardDraftEdits = document.getElementById("btn-discard-draft-edits");
+  const btnShareDocMenu = document.getElementById("btn-share-doc-menu");
+  const btnDeleteDocMenu = document.getElementById("btn-delete-doc-menu");
   const btnPublishIcon = document.getElementById("btn-publish-icon");
   const btnPublishText = document.getElementById("btn-publish-text");
   let isPublishing = false;
@@ -247,6 +249,9 @@
       if (btnPublishIcon) btnPublishIcon.className = "fi fi-rr-paper-plane";
       if (btnPublishText) btnPublishText.textContent = "Publish";
       if (btnDiscardDraftEdits) btnDiscardDraftEdits.style.display = "none";
+    }
+    if (btnDeleteDocMenu) {
+      btnDeleteDocMenu.style.display = (canEditDocument && currentDocId && !isStudentWorksheet && !reviewingStudent) ? "flex" : "none";
     }
   }
 
@@ -3355,6 +3360,76 @@
       btnDiscardDraftEdits.addEventListener("click", () => {
         if (editorMoreMenu) editorMoreMenu.classList.add("view-hidden");
         discardDraftEdits();
+      });
+    }
+
+    if (btnShareDocMenu) {
+      btnShareDocMenu.addEventListener("click", async () => {
+        if (editorMoreMenu) editorMoreMenu.classList.add("view-hidden");
+        const shareUrl = window.location.href;
+        const shareTitle = (titleInput && titleInput.value ? titleInput.value.trim() : "") || "Quill-Q Document";
+        if (navigator.share) {
+          try {
+            await navigator.share({ title: shareTitle, url: shareUrl });
+            return;
+          } catch (err) {
+            if (err && err.name === "AbortError") return;
+          }
+        }
+        try {
+          await navigator.clipboard.writeText(shareUrl);
+          showToast("Share link copied to clipboard!", "success");
+        } catch (err) {
+          window.prompt("Copy share link:", shareUrl);
+        }
+      });
+    }
+
+    if (btnDeleteDocMenu) {
+      btnDeleteDocMenu.addEventListener("click", async () => {
+        if (editorMoreMenu) editorMoreMenu.classList.add("view-hidden");
+        if (!canEditDocument || !currentDocId || !db) return;
+        const docTitle = (titleInput && titleInput.value ? titleInput.value.trim() : "") || "this document";
+        const confirmed = typeof window.showCustomConfirm === "function"
+          ? await window.showCustomConfirm(
+              `Permanently delete "${docTitle}"? This cannot be undone.`,
+              "Delete Document?",
+              '<i class="fi fi-rr-trash"></i>',
+              "Delete",
+              "Cancel",
+              true
+            )
+          : window.confirm(`Permanently delete "${docTitle}"?`);
+        if (!confirmed) return;
+
+        try {
+          await getSubjectCollectionDocRef().collection("documents").doc(currentDocId).delete();
+          try { await db.collection("draftRegistry").doc(currentDocId).delete(); } catch (e) {}
+          try {
+            const idxClass = currentClassId || "2ang-aff";
+            const subjId = (currentSubject && currentSubject.id) || "";
+            const subPath = idxClass !== "2ang-aff" ? `${idxClass}_${subjId}` : subjId;
+            try { sessionStorage.removeItem(`quill_q_subject_docs_${subPath}`); } catch (e) {}
+            try { sessionStorage.removeItem(`quill_q_search_docs_v5_${idxClass}`); } catch (e) {}
+            const idxRef = db.collection("classDocIndex").doc(idxClass);
+            const idxSnap = await idxRef.get();
+            if (idxSnap && idxSnap.exists && Array.isArray((idxSnap.data() || {}).items)) {
+              const nextItems = idxSnap.data().items.filter((it) => !(it && it.id === currentDocId && it.subjectId === subjId));
+              idxRef.set({
+                version: 2,
+                items: nextItems,
+                updatedAt: firebase.firestore.FieldValue.serverTimestamp()
+              }, { merge: true }).catch(() => {});
+            }
+          } catch (e) {}
+          window.__quillAllowUnload = true;
+          const subjId = (currentSubject && currentSubject.id) || "";
+          const classQ = currentClassId ? `&class=${encodeURIComponent(currentClassId)}` : "";
+          window.location.href = `subject.html?subject=${encodeURIComponent(subjId)}${classQ}`;
+        } catch (err) {
+          console.error("Delete doc error:", err);
+          showToast("Failed to delete document: " + (err.message || err), "error");
+        }
       });
     }
     if (btnPrintDoc) {

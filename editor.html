@@ -306,6 +306,10 @@
             <i class="fi fi-rr-exchange"></i>
             <span id="btn-toggle-type-text">Convert to Exercise</span>
           </button>
+          <button type="button" class="editor-menu-item" id="btn-share-doc-menu" role="menuitem">
+            <i class="fi fi-rr-share"></i>
+            <span>Share Link</span>
+          </button>
           <button type="button" class="editor-menu-item" id="btn-print-doc" role="menuitem">
             <i class="fi fi-rr-print"></i>
             <span>Print / PDF (A4)</span>
@@ -313,6 +317,10 @@
           <button type="button" class="editor-menu-item is-danger-item" id="btn-discard-draft-edits" role="menuitem" style="display: none;">
             <i class="fi fi-rr-undo-alt"></i>
             <span>Discard Draft Edits</span>
+          </button>
+          <button type="button" class="editor-menu-item is-danger-item" id="btn-delete-doc-menu" role="menuitem" style="display: none;">
+            <i class="fi fi-rr-trash"></i>
+            <span>Delete Document</span>
           </button>
         </div>
       </div>
@@ -673,7 +681,7 @@
   <script defer src="custom-dialog.js?v=2"></script>
 
   <!-- BlockNote Standalone Editor Controller (lazy-loads React/BlockNote bundle only when needed) -->
-  <script defer src="editor.min.js?v=66"></script>
+  <script defer src="editor.min.js?v=67"></script>
   <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.22/dist/katex.min.js" crossorigin="anonymous"></script>
   <script defer src="latex-math.js?v=3"></script>
   <script>
