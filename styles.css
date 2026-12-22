@@ -11414,10 +11414,8 @@ body.subject-hub-page[data-doc-theme="dark"] .draft-limit-item-meta .doc-card-ba
 /* Full-bleed left-side image with soft gradient fade into card */
 .home-recent-icon.home-recent-thumb {
   position: absolute !important;
-  left: 0 !important;
-  top: 0 !important;
-  bottom: 0 !important;
-  width: 56% !important;
+  inset: 0 !important;
+  width: 100% !important;
   height: 100% !important;
   min-width: 0 !important;
   margin: 0 !important;
@@ -11428,9 +11426,9 @@ body.subject-hub-page[data-doc-theme="dark"] .draft-limit-item-meta .doc-card-ba
   overflow: hidden !important;
   pointer-events: none !important;
   z-index: 0 !important;
-  opacity: 0.72;
-  -webkit-mask-image: linear-gradient(to right, rgba(0, 0, 0, 0.9) 18%, rgba(0, 0, 0, 0.35) 68%, transparent 100%);
-  mask-image: linear-gradient(to right, rgba(0, 0, 0, 0.9) 18%, rgba(0, 0, 0, 0.35) 68%, transparent 100%);
+  opacity: 0.78;
+  -webkit-mask-image: none;
+  mask-image: none;
 }
 
 .home-recent-icon.home-recent-thumb img {
@@ -11467,7 +11465,7 @@ body.subject-hub-page[data-doc-theme="dark"] .draft-limit-item-meta .doc-card-ba
   }
 
   .home-recent-icon.home-recent-thumb {
-    width: 62% !important;
+    width: 100% !important;
   }
 }
 
