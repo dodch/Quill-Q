@@ -343,8 +343,39 @@
         publishUpdate.publishedAt = firebase.firestore.FieldValue.serverTimestamp();
       }
 
+      // Extract fresh coverImage from the promoted live content so Home & Subject grids show added images immediately
+      let freshCoverImage = (loadedDocumentData?.coverImage && /^https:\/\//.test(loadedDocumentData.coverImage))
+        ? loadedDocumentData.coverImage
+        : null;
+      const contentForCover = publishUpdate.content !== undefined ? publishUpdate.content : (loadedDocumentData?.content || null);
+      if (contentForCover) {
+        try {
+          const parsedForCover = typeof contentForCover === "string" ? JSON.parse(contentForCover) : contentForCover;
+          const allBlocksForCover = Array.isArray(parsedForCover)
+            ? parsedForCover
+            : (parsedForCover && Array.isArray(parsedForCover.pages) ? parsedForCover.pages.flatMap((p) => (p && Array.isArray(p.blocks)) ? p.blocks : []) : []);
+          const mediaStats = extractMediaSummary(allBlocksForCover);
+          if (mediaStats && mediaStats.coverImage && /^https:\/\//.test(mediaStats.coverImage)) {
+            freshCoverImage = mediaStats.coverImage;
+            publishUpdate.coverImage = freshCoverImage;
+          } else if (mediaStats && mediaStats.imageCount === 0 && freshCoverImage && !loadedDocumentData?.renderMode) {
+            freshCoverImage = null;
+            publishUpdate.coverImage = delField;
+          }
+        } catch (coverErr) {}
+      }
+
       await collectionRef.doc(currentDocId).update(publishUpdate);
+      if (loadedDocumentData) loadedDocumentData.coverImage = freshCoverImage;
       await unregisterDraftFromRegistry(currentDocId);
+
+      // Clear Subject Hub & Home sessionStorage caches so updated coverImage/content appear immediately
+      try {
+        const subDocPath = (currentClassId && currentClassId !== "2ang-aff")
+          ? `${currentClassId}_${currentSubject.id}`
+          : currentSubject.id;
+        sessionStorage.removeItem(`quill_q_subject_docs_${subDocPath}`);
+      } catch (e) {}
 
       // Best-effort sync lightweight classDocIndex & clear Home sessionStorage cache
       try {
@@ -365,9 +396,7 @@
             excerpt: (publishUpdate.excerpt !== undefined ? publishUpdate.excerpt : (loadedDocumentData?.excerpt || "")),
             docType: docType === "exercise" ? "exercise" : "doc",
             renderMode: loadedDocumentData?.renderMode || null,
-            coverImage: (loadedDocumentData?.coverImage && /^https:\/\//.test(loadedDocumentData.coverImage))
-              ? loadedDocumentData.coverImage
-              : (existing ? existing.coverImage || null : null),
+            coverImage: freshCoverImage || null,
             authorName,
             createdAt: (existing && existing.createdAt) ? existing.createdAt : nowMs,
             updatedAt: nowMs

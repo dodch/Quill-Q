@@ -11437,6 +11437,29 @@ body.subject-hub-page[data-doc-theme="dark"] .draft-limit-item-meta .doc-card-ba
   object-fit: cover;
   object-position: top center;
   display: block;
+  transition: transform 0.65s cubic-bezier(0.22, 1, 0.36, 1), filter 0.65s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.home-recent-card {
+  transition: transform 0.5s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.45s ease, border-color 0.35s ease;
+}
+
+.home-recent-card:hover {
+  transform: scale(1.022);
+}
+
+.home-recent-card:hover .home-recent-icon.home-recent-thumb img {
+  transform: scale(1.08);
+  filter: blur(1.8px);
+}
+
+.home-recent-card .home-recent-icon:not(.home-recent-thumb) {
+  transition: transform 0.55s cubic-bezier(0.22, 1, 0.36, 1), filter 0.55s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.4s ease;
+}
+
+.home-recent-card:hover .home-recent-icon:not(.home-recent-thumb) {
+  transform: scale(1.1) rotate(-6deg);
+  filter: blur(1px);
 }
 
 @media (max-width: 640px) {
@@ -20565,6 +20588,143 @@ body[data-doc-theme="dark"].subject-hub-page .doc-card:has(.doc-badge-exercise) 
   background: linear-gradient(180deg, #2a241a 0%, #211f1c 38%) !important;
   border-color: #423726 !important;
 }
+
+/* Full-Bleed Cover Image Style for Subject Hub Cards (matches Recently Added) */
+body.subject-hub-page .doc-card.has-cover-image {
+  position: relative;
+  overflow: hidden;
+}
+
+body.subject-hub-page .doc-card.has-cover-image > *:not(.doc-card-cover-bg) {
+  position: relative;
+  z-index: 2;
+}
+
+.doc-card-cover-bg {
+  position: absolute;
+  right: 0;
+  left: auto;
+  top: 0;
+  bottom: 0;
+  width: 56%;
+  z-index: 0;
+  overflow: hidden;
+  border-radius: inherit;
+  pointer-events: none;
+  -webkit-mask-image: linear-gradient(to left, rgba(0, 0, 0, 0.96) 24%, rgba(0, 0, 0, 0.52) 66%, transparent 100%);
+  mask-image: linear-gradient(to left, rgba(0, 0, 0, 0.96) 24%, rgba(0, 0, 0, 0.52) 66%, transparent 100%);
+}
+
+.doc-card-cover-bg img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: top center;
+  display: block;
+  opacity: 0.78;
+  transition: transform 0.65s cubic-bezier(0.22, 1, 0.36, 1), filter 0.65s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.45s ease;
+}
+
+body.subject-hub-page .doc-card:hover {
+  transform: scale(1.018) !important;
+  transition: transform 0.5s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.45s ease, border-color 0.35s ease !important;
+}
+
+body.subject-hub-page .doc-card.has-cover-image:hover .doc-card-cover-bg img {
+  transform: scale(1.08);
+  filter: blur(1.8px);
+  opacity: 0.9;
+}
+
+body.subject-hub-page .doc-card.has-cover-image .doc-card-title,
+body.subject-hub-page .doc-card.has-cover-image .doc-card-excerpt {
+  text-align: left;
+  margin-left: 0;
+  margin-right: auto;
+  max-width: 68%;
+}
+
+body.subject-hub-page .doc-card.has-cover-image::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  border-radius: inherit;
+  pointer-events: none;
+  background: linear-gradient(
+    to top,
+    rgba(255, 255, 255, 0.92) 0%,
+    rgba(255, 255, 255, 0.28) 38%,
+    rgba(255, 255, 255, 0.08) 100%
+  );
+}
+
+body[data-doc-theme="dark"].subject-hub-page .doc-card.has-cover-image .doc-card-cover-bg img {
+  opacity: 0.68;
+}
+
+body[data-doc-theme="dark"].subject-hub-page .doc-card.has-cover-image::after {
+  background: linear-gradient(
+    to top,
+    rgba(24, 22, 19, 0.92) 0%,
+    rgba(24, 22, 19, 0.28) 40%,
+    rgba(24, 22, 19, 0.1) 100%
+  );
+}
+
+.doc-card-badge.doc-badge-photos {
+  background: rgba(255, 255, 255, 0.88);
+  color: #2c2823;
+  border: 1px solid rgba(40, 32, 18, 0.14);
+  backdrop-filter: blur(6px);
+}
+
+body[data-doc-theme="dark"].subject-hub-page .doc-card-badge.doc-badge-photos {
+  background: rgba(24, 22, 19, 0.72);
+  color: #f3efe6;
+  border-color: rgba(255, 255, 255, 0.18);
+}
+
+/* Watermark Type Icon on Subject Hub Cards without Cover Image (matches Recently Added) */
+body.subject-hub-page .doc-card {
+  position: relative;
+  overflow: hidden;
+}
+
+body.subject-hub-page .doc-card > *:not(.doc-card-cover-bg):not(.doc-card-bg-icon) {
+  position: relative;
+  z-index: 2;
+}
+
+.doc-card-bg-icon {
+  position: absolute;
+  right: -12px;
+  top: 10px;
+  font-size: 112px;
+  line-height: 1;
+  transform: rotate(-10deg);
+  pointer-events: none;
+  z-index: 0;
+  opacity: 0.11;
+  transition: transform 0.55s cubic-bezier(0.22, 1, 0.36, 1), filter 0.55s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.4s ease;
+}
+
+body.subject-hub-page .doc-card:hover .doc-card-bg-icon {
+  transform: rotate(-5deg) scale(1.1);
+  filter: blur(1px);
+  opacity: 0.18;
+}
+
+.doc-card-bg-icon.is-doc { color: #3b82f6; }
+.doc-card-bg-icon.is-exercise { color: #d97706; }
+.doc-card-bg-icon.is-html { color: #16a34a; }
+.doc-card-bg-icon.is-pdf { color: #dc2626; }
+
+body[data-doc-theme="dark"] .doc-card-bg-icon { opacity: 0.16; }
+body[data-doc-theme="dark"] .doc-card-bg-icon.is-doc { color: #60a5fa; }
+body[data-doc-theme="dark"] .doc-card-bg-icon.is-exercise { color: #fbbf24; }
+body[data-doc-theme="dark"] .doc-card-bg-icon.is-html { color: #4ade80; }
+body[data-doc-theme="dark"] .doc-card-bg-icon.is-pdf { color: #f87171; }
 
 body.subject-hub-page .doc-card.is-draft-card {
   border-style: dashed !important;

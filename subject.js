@@ -857,7 +857,7 @@
         ? "fi-rr-file-pdf"
         : (isHtmlPage
           ? "fi-rr-globe"
-          : (isExercise ? "fi-rr-edit" : "fi-rr-file-edit"));
+          : (isExercise ? "fi-rr-edit" : "fi-rr-document"));
       const badgeLabel = isPdfDoc
         ? "PDF"
         : (isHtmlPage
@@ -881,13 +881,28 @@
       const timeAgo = formatTimeAgo(doc.createdAt || doc.updatedAt);
       const canDelete = isSuperAdmin || (currentUser && doc.authorId === currentUser.uid);
 
+      if (previewImg && !isDraft) {
+        card.classList.add("has-cover-image");
+      }
+      const bgIconTone = isPdfDoc ? "is-pdf" : (isHtmlPage ? "is-html" : (isExercise ? "is-exercise" : "is-doc"));
       card.innerHTML = `
+        ${previewImg && !isDraft ? `
+          <div class="doc-card-cover-bg" aria-hidden="true">
+            <img src="${escapeHtml(previewImg)}" alt="" loading="lazy" decoding="async" />
+          </div>
+        ` : `
+          <div class="doc-card-bg-icon ${bgIconTone}" aria-hidden="true">
+            <i class="fi ${badgeIcon}"></i>
+          </div>
+        `}
         <div class="doc-card-top">
           <div class="doc-card-badges-group">
-            <span class="doc-card-badge ${badgeClass}">
-              <i class="fi ${badgeIcon}"></i>
-              <span>${badgeLabel}</span>
-            </span>
+            ${previewImg && !isDraft && imgCount > 1 ? `
+              <span class="doc-card-badge doc-badge-photos" title="${imgCount} photos in document">
+                <i class="fi fi-rr-picture"></i>
+                <span>+${imgCount - 1}</span>
+              </span>
+            ` : ""}
             ${isDraft ? `
               <span class="doc-card-badge doc-badge-draft" title="Hidden from students until published • Auto-deletes in ${draftDaysLeft} ${draftDaysLeft === 1 ? "day" : "days"}">
                 <i class="fi fi-rr-eye-crossed"></i>
@@ -909,21 +924,8 @@
           </div>
         </div>
 
-        ${previewImg ? `
-          <div class="doc-card-media-row">
-            <div class="doc-card-media-preview">
-              <img src="${escapeHtml(previewImg)}" alt="${escapeHtml(title)}" loading="lazy" />
-              ${imgCount > 1 ? `<span class="doc-card-media-count">+${imgCount - 1}</span>` : ""}
-            </div>
-            <div class="doc-card-media-meta">
-              <h3 class="doc-card-title">${escapeHtml(title)}</h3>
-              <p class="doc-card-excerpt">${escapeHtml(excerpt)}</p>
-            </div>
-          </div>
-        ` : `
-          <h3 class="doc-card-title">${escapeHtml(title)}</h3>
-          <p class="doc-card-excerpt">${escapeHtml(excerpt)}</p>
-        `}
+        <h3 class="doc-card-title">${escapeHtml(title)}</h3>
+        <p class="doc-card-excerpt">${escapeHtml(excerpt)}</p>
 
         ${isDraft ? `
           <div class="doc-card-footer doc-card-footer-draft">
