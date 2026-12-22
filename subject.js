@@ -1019,17 +1019,85 @@
         }
       });
 
-      // Gently glide overflowing multi-line titles vertically so the last line slides into view
+      // Split overflowing titles so lines 1..N-1 stay static and ONLY the last line slides horizontally!
       docsGrid.querySelectorAll(".doc-card-title").forEach((titleEl) => {
         const inner = titleEl.querySelector(".doc-card-title-inner");
         if (!inner) return;
-        const overflowY = inner.scrollHeight - titleEl.clientHeight;
-        if (overflowY > 3) {
-          inner.style.setProperty("--title-slide-y", `-${Math.ceil(overflowY + 2)}px`);
-          titleEl.classList.add("is-title-sliding");
-        } else {
-          titleEl.classList.remove("is-title-sliding");
+        const fullText = (inner.dataset.fullTitle || inner.textContent || "").trim();
+        inner.dataset.fullTitle = fullText;
+        if (!fullText) return;
+
+        // Reset to plain text before measuring
+        titleEl.classList.remove("is-title-sliding", "is-title-last-slide");
+        inner.textContent = fullText;
+
+        const cs = window.getComputedStyle(titleEl);
+        const lh = parseFloat(cs.lineHeight) || (parseFloat(cs.fontSize) || 15) * 1.3;
+        const maxLines = window.innerWidth <= 640 ? 3 : 2;
+        const maxAllowed = Math.ceil(lh * maxLines);
+
+        titleEl.style.setProperty("display", "block", "important");
+        titleEl.style.setProperty("-webkit-line-clamp", "unset", "important");
+        titleEl.style.setProperty("line-clamp", "unset", "important");
+        titleEl.style.setProperty("max-height", "none", "important");
+        const fullH = Math.ceil(inner.getBoundingClientRect().height);
+
+        if (fullH <= maxAllowed + 3) {
+          titleEl.style.removeProperty("display");
+          titleEl.style.removeProperty("-webkit-line-clamp");
+          titleEl.style.removeProperty("line-clamp");
+          titleEl.style.removeProperty("max-height");
+          return;
         }
+
+        // Binary-search how many words fit within (maxLines - 1) lines
+        const words = fullText.split(/\s+/);
+        const staticLimitH = Math.ceil(lh * (maxLines - 1)) + 3;
+        let lo = 1;
+        let hi = words.length - 1;
+        let splitIdx = 1;
+        while (lo <= hi) {
+          const mid = Math.floor((lo + hi) / 2);
+          inner.textContent = words.slice(0, mid).join(" ");
+          if (Math.ceil(inner.getBoundingClientRect().height) <= staticLimitH) {
+            splitIdx = mid;
+            lo = mid + 1;
+          } else {
+            hi = mid - 1;
+          }
+        }
+
+        const staticPart = words.slice(0, splitIdx).join(" ");
+        const tailPart = words.slice(splitIdx).join(" ");
+        inner.innerHTML = `<span class="doc-title-static">${escapeHtml(staticPart)}</span><span class="doc-title-last-wrap"><span class="doc-title-last-track"><span class="doc-title-last-copy">${escapeHtml(tailPart)}</span></span></span>`;
+
+        const wrap = inner.querySelector(".doc-title-last-wrap");
+        const track = inner.querySelector(".doc-title-last-track");
+        const copy = inner.querySelector(".doc-title-last-copy");
+        if (wrap && track && copy) {
+          const overflowX = Math.ceil(copy.scrollWidth - wrap.clientWidth);
+          if (overflowX > 4) {
+            // Duplicate the tail once with a clean spacer for a true seamless infinite left loop
+            const gapPx = 28;
+            const dup = document.createElement("span");
+            dup.className = "doc-title-last-copy is-dup";
+            dup.setAttribute("aria-hidden", "true");
+            dup.textContent = tailPart;
+            dup.style.marginLeft = `${gapPx}px`;
+            track.appendChild(dup);
+            const durSec = Math.max(5.5, Math.min(18, (copy.scrollWidth + gapPx) / 28));
+            track.style.setProperty("--marquee-dur", `${durSec.toFixed(1)}s`);
+            track.style.setProperty("--marquee-shift", `-${Math.ceil(copy.scrollWidth + gapPx)}px`);
+            titleEl.classList.add("is-title-last-slide");
+          } else {
+            inner.textContent = fullText;
+          }
+        }
+
+        titleEl.style.removeProperty("display");
+        titleEl.style.removeProperty("-webkit-line-clamp");
+        titleEl.style.removeProperty("line-clamp");
+        titleEl.style.removeProperty("max-height");
       });
     });
   }

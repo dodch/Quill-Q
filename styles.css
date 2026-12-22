@@ -20951,9 +20951,16 @@ body.subject-hub-page .doc-card .doc-card-title {
   font-weight: 700 !important;
   letter-spacing: -0.005em !important;
   color: #171512 !important;
+  word-break: normal !important;
+  overflow-wrap: break-word !important;
 }
 
 @media (max-width: 640px) {
+  body.subject-hub-page .doc-card .doc-card-title,
+  body.subject-hub-page .doc-card .doc-card-excerpt {
+    width: 100% !important;
+    max-width: 100% !important;
+  }
   body.subject-hub-page .doc-card .doc-card-title {
     font-size: 15px !important;
     line-height: 1.3 !important;
@@ -20972,28 +20979,47 @@ body[data-doc-theme="dark"].subject-hub-page .doc-card.has-cover-image .doc-card
   text-shadow: 0 1px 12px rgba(0, 0, 0, 0.85), 0 0 2px rgba(0, 0, 0, 0.55);
 }
 
-/* Smooth vertical glide for overflowing multi-line card titles (reveals last line without ...) */
-body.subject-hub-page .doc-card-title.is-title-sliding {
+/* Static prefix lines + horizontal infinite slide on ONLY the overflowing last line */
+body.subject-hub-page .doc-card-title.is-title-last-slide {
   display: block !important;
   -webkit-line-clamp: unset !important;
   line-clamp: unset !important;
-  max-height: calc(1.3em * 3) !important;
   overflow: hidden !important;
-  -webkit-mask-image: linear-gradient(to bottom, #000 0%, #000 82%, transparent 100%);
-  mask-image: linear-gradient(to bottom, #000 0%, #000 82%, transparent 100%);
 }
 
 body.subject-hub-page .doc-card-title-inner {
   display: block;
 }
 
-body.subject-hub-page .doc-card-title.is-title-sliding .doc-card-title-inner {
-  animation: docTitleRevealSlide 8s ease-in-out infinite alternate;
+body.subject-hub-page .doc-title-static {
+  display: block;
 }
 
-@keyframes docTitleRevealSlide {
-  0%, 20% { transform: translateY(0); }
-  80%, 100% { transform: translateY(var(--title-slide-y, -1.3em)); }
+body.subject-hub-page .doc-title-last-wrap {
+  display: block;
+  width: 100%;
+  overflow: hidden;
+  white-space: nowrap;
+  -webkit-mask-image: linear-gradient(to right, #000 0%, #000 88%, transparent 100%);
+  mask-image: linear-gradient(to right, #000 0%, #000 88%, transparent 100%);
+}
+
+body.subject-hub-page .doc-title-last-track {
+  display: inline-flex;
+  align-items: center;
+  white-space: nowrap;
+  will-change: transform;
+  animation: docTitleLastLineSlide var(--marquee-dur, 8s) linear infinite;
+}
+
+body.subject-hub-page .doc-title-last-copy {
+  display: inline-block;
+  white-space: nowrap;
+}
+
+@keyframes docTitleLastLineSlide {
+  from { transform: translateX(0); }
+  to { transform: translateX(var(--marquee-shift, -100%)); }
 }
 
 body.subject-hub-page .doc-card.is-draft-card {
