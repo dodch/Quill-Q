@@ -757,6 +757,9 @@
     if (!appendOnly) {
       docsVisibleLimit = DOCS_CHUNK_SIZE;
       docsGrid.innerHTML = "";
+      docsGrid.classList.remove("is-soft-fade");
+      void docsGrid.offsetWidth;
+      docsGrid.classList.add("is-soft-fade");
     }
     lastFilteredDocsList = Array.isArray(docs) ? docs : [];
     const classParam = currentClassId ? `&class=${encodeURIComponent(currentClassId)}` : "";
@@ -794,7 +797,6 @@
     docsToRender.forEach((doc, index) => {
       const card = document.createElement("article");
       card.className = "doc-card";
-      card.style.animationDelay = `${Math.min(index, 11) * 0.05 + 0.1}s`;
       card.tabIndex = 0;
 
       const title = doc.title || "Untitled Document";

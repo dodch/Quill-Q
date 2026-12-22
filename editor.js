@@ -223,20 +223,24 @@
       return;
     }
 
-    btnPublishDoc.disabled = false;
     if (published) {
       const hasDraftEdits = Boolean(loadedDocumentData && loadedDocumentData.hasUnpublishedEdits);
+      const canPublishNow = Boolean(hasDraftEdits || hasPendingChanges);
+      btnPublishDoc.disabled = !canPublishNow;
       btnPublishDoc.classList.add("state-published");
       btnPublishDoc.classList.toggle("has-draft-edits", hasDraftEdits);
-      btnPublishDoc.title = hasDraftEdits
-        ? "Publish your unpublished draft edits to the class"
-        : "Save & notify class of updates";
+      btnPublishDoc.classList.toggle("is-clean-noop", !canPublishNow);
+      btnPublishDoc.title = canPublishNow
+        ? (hasDraftEdits ? "Publish your unpublished draft edits to the class" : "Save & notify class of updates")
+        : "No unpublished changes";
       if (btnPublishIcon) btnPublishIcon.className = "fi fi-rr-paper-plane";
       if (btnPublishText) btnPublishText.textContent = hasDraftEdits ? "Publish Edits" : "Publish Changes";
       if (btnDiscardDraftEdits) {
         btnDiscardDraftEdits.style.display = hasDraftEdits ? "flex" : "none";
       }
     } else {
+      btnPublishDoc.disabled = false;
+      btnPublishDoc.classList.remove("is-clean-noop");
       btnPublishDoc.classList.add("state-draft");
       btnPublishDoc.classList.remove("has-draft-edits");
       btnPublishDoc.title = "Publish document & notify class (currently hidden draft)";
@@ -430,21 +434,25 @@
     btnSaveDoc.classList.remove("state-saved", "state-unsaved", "state-saving", "state-error");
 
     if (status === "saving") {
+      btnSaveDoc.disabled = true;
       btnSaveDoc.classList.add("state-saving");
       btnSaveDoc.title = "Saving changes...";
       if (icon) icon.className = "fi fi-rr-spinner editor-spin-icon";
       if (text) text.textContent = "Saving...";
     } else if (status === "saved") {
+      btnSaveDoc.disabled = true;
       btnSaveDoc.classList.add("state-saved");
       btnSaveDoc.title = "All changes saved (Ctrl+S)";
-      if (icon) icon.className = "fi fi-rr-check";
+      if (icon) icon.className = "fi fi-rr-disk";
       if (text) text.textContent = "Saved";
     } else if (status === "unsaved") {
+      btnSaveDoc.disabled = false;
       btnSaveDoc.classList.add("state-unsaved");
       btnSaveDoc.title = "Unsaved changes (Click or Ctrl+S to save)";
       if (icon) icon.className = "fi fi-rr-disk";
       if (text) text.textContent = "Unsaved";
     } else if (status === "error") {
+      btnSaveDoc.disabled = false;
       btnSaveDoc.classList.add("state-error");
       btnSaveDoc.title = "Save failed. Click to retry.";
       if (icon) icon.className = "fi fi-rr-cross";
@@ -480,6 +488,7 @@
   function triggerAutosaveDebounced() {
     hasPendingChanges = true;
     updateSaveStatus("unsaved");
+    updatePublishButton();
 
     if (autosaveTimer) clearTimeout(autosaveTimer);
     autosaveTimer = setTimeout(() => {
