@@ -12211,12 +12211,13 @@ body.mp-open {
   display: inline-flex !important;
   align-items: center !important;
   gap: 6px !important;
-  margin-top: 3px !important;
-  padding: 2px 9px !important;
-  border-radius: 999px !important;
-  background: #e9f8ef !important;
-  color: #15803d !important;
-  font-size: 0.74rem !important;
+  margin-top: 2px !important;
+  padding: 0 !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  border: none !important;
+  color: #16a34a !important;
+  font-size: 0.76rem !important;
   font-weight: 600 !important;
   line-height: 1.25 !important;
   width: fit-content !important;
@@ -20347,9 +20348,31 @@ body[data-doc-theme="dark"] #sticky-homework-note.sticky-home-view small {
 body[data-doc-theme="dark"] #sticky-homework-note.sticky-home-view .hw-check,
 body[data-doc-theme="dark"] #sticky-homework-note.sticky-home-view .hw-checkbox,
 body[data-doc-theme="dark"] #sticky-homework-note.sticky-home-view input[type="checkbox"] {
+  appearance: none !important;
+  -webkit-appearance: none !important;
   background: #2b2824 !important;
-  border-color: #5e574c !important;
+  border: 1.5px solid #5e574c !important;
+  border-radius: 4px !important;
   accent-color: #d96b43;
+}
+
+body[data-doc-theme="dark"] #sticky-homework-note.sticky-home-view input[type="checkbox"]:checked {
+  background: #d96b43 !important;
+  border-color: #d96b43 !important;
+}
+
+body[data-doc-theme="dark"] .custom-chk .box-stroke {
+  fill: #2b2824 !important;
+  stroke: #6e6659 !important;
+}
+
+body[data-doc-theme="dark"] .custom-chk .tick-stroke {
+  stroke: #f0ece3 !important;
+}
+
+body[data-doc-theme="dark"] input[type="checkbox"]:checked + .custom-chk .box-stroke {
+  fill: #d96b43 !important;
+  stroke: #d96b43 !important;
 }
 
 /* Dark Subjects Grid */
@@ -22210,9 +22233,10 @@ body[data-doc-theme="dark"] .chat-header-subtitle {
 }
 
 body[data-doc-theme="dark"] .chat-header-subtitle.is-live-online {
-  background: rgba(34, 197, 94, 0.14) !important;
+  background: transparent !important;
   color: #4ade80 !important;
-  border: 1px solid rgba(74, 222, 128, 0.22) !important;
+  border: none !important;
+  padding: 0 !important;
 }
 
 /* 2. Generic Modal Close Buttons */
@@ -22399,9 +22423,10 @@ body[data-doc-theme="dark"] .chat-seen-presence.is-online {
 }
 
 body[data-doc-theme="dark"] .chat-seen-time-tag {
-  background: #1c1a17 !important;
-  color: #b8b0a3 !important;
-  border: 1px solid #38342e !important;
+  background: transparent !important;
+  color: #a8a092 !important;
+  border: none !important;
+  padding: 0 !important;
 }
 
 /* 7. Chat Pinned Bar, System Notices, Typing, Notice Bar & Media Tip */
@@ -23338,9 +23363,73 @@ body[data-doc-theme="dark"] .mp-top-blush-sheen {
 @media (max-width: 600px) {
   .mp-like-wrap {
     margin-left: 0;
-    align-items: flex-start;
-    margin-top: 8px;
+    align-items: center !important;
+    margin-top: 6px;
   }
+
+  .mp-hero-banner {
+    height: 64px !important;
+  }
+
+  .mp-hero-content {
+    padding: 0 16px 16px !important;
+    gap: 10px !important;
+  }
+
+  .mp-avatar {
+    width: 72px !important;
+    height: 72px !important;
+  }
+
+  .mp-name {
+    font-size: 1.25rem !important;
+  }
+
+  .mp-like-btn {
+    padding: 7px 16px !important;
+    font-size: 0.88rem !important;
+  }
+
+  .mp-stats-grid {
+    gap: 8px !important;
+  }
+
+  .mp-stat-card {
+    padding: 11px 12px !important;
+  }
+
+  .mp-stat-icon {
+    width: 34px !important;
+    height: 34px !important;
+    font-size: 0.95rem !important;
+  }
+}
+
+/* Mobile-friendly 2-column meta grid on My Profile */
+@media (max-width: 640px) {
+  #view-profile .profile-meta-grid {
+    display: grid !important;
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    gap: 12px 16px !important;
+    padding-top: 14px !important;
+  }
+
+  #view-profile .profile-meta-item {
+    gap: 3px !important;
+  }
+
+  #view-profile .profile-meta-value {
+    font-size: 0.92rem !important;
+  }
+
+  #view-profile .profile-card {
+    padding: 18px 16px !important;
+  }
+}
+
+/* Better dark-mode contrast for Mochi Fullness % label */
+body[data-doc-theme="dark"] .mp-mochi-meter-pct {
+  color: #e6e1d7 !important;
 }
 
 /* Global Optical Alignment for Flaticon UIcons (eliminates 1–2px baseline offset everywhere) */

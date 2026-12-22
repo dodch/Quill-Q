@@ -10228,11 +10228,11 @@ async function initMemberProfileLikes(screen, targetUid) {
         hintEl.textContent = `Like again in ${minsLeft}m`;
       } else {
         btn.disabled = false;
-        hintEl.textContent = "Send heart";
+        hintEl.textContent = "";
       }
     } else {
       btn.disabled = false;
-      hintEl.textContent = "Send heart";
+      hintEl.textContent = "";
     }
   };
 

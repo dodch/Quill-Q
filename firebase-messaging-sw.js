@@ -4,7 +4,7 @@
 importScripts('https://www.gstatic.com/firebasejs/10.13.0/firebase-app-compat.js');
 importScripts('https://www.gstatic.com/firebasejs/10.13.0/firebase-messaging-compat.js');
 
-const CACHE_NAME = 'quill-q-static-v9';
+const CACHE_NAME = 'quill-q-static-v10';
 const PRECACHE_ASSETS = [
   './',
   './index.html',
