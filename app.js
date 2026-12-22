@@ -1589,6 +1589,9 @@ function switchView(page) {
       if (homeworksSide) homeworksSide.classList.remove("view-hidden");
       renderHomeworksView();
     } else if (page === "profile") {
+      if (typeof renderOwnProfileInsights === "function") {
+        renderOwnProfileInsights();
+      }
       const viewProfile = document.getElementById("view-profile");
       if (viewProfile) viewProfile.classList.remove("view-hidden");
       if (mainEl) mainEl.classList.remove("on-schedule-view");
@@ -2105,7 +2108,8 @@ function showInAppToast(data) {
   if (!container || !data) return;
 
   // Check if caller passed a homework/reminder task or a general notification object
-  const isTask = !!(data.desc || data.due || data.subject);
+  const nonTaskTypes = new Set(["chat", "info", "error", "warning", "doc", "exercise", "approval"]);
+  const isTask = !nonTaskTypes.has(data.type) && !!(data.desc || data.due || data.subject);
   let typeClass = "toast-info";
   let badgeText = "Notification";
   let iconHtml = '<i class="fi fi-rr-bell"></i>';
@@ -2534,11 +2538,15 @@ async function registerDeviceFCMToken() {
         const body = notif.body || data.body || "";
         const targetView = data.targetView || "home";
         const targetUrl = data.url || "./index.html";
+        if (targetView === "chat" && (chatSoundMuted || isChatViewActive)) {
+          return;
+        }
         if (typeof showInAppToast === "function") {
           showInAppToast({
-            badge: "Notification",
+            type: targetView === "chat" ? "chat" : "info",
+            badge: targetView === "chat" ? "Class Chat" : "Notification",
             title,
-            desc: body,
+            message: body,
             onClick: () => {
               if (targetUrl && targetUrl.includes("subject.html") || targetUrl.includes("editor.html")) {
                 window.location.href = targetUrl;
@@ -6710,7 +6718,7 @@ async function renderTeacherApprovalsView() {
           const initials = (student.displayName || student.firstName || "S").trim().charAt(0).toUpperCase();
 
           return `
-            <div class="student-roster-card">
+            <div class="student-roster-card is-clickable-profile" data-uid="${escapeHtml(student.id)}" data-name="${escapeHtml(student.displayName || "Student")}" data-avatar="${escapeHtml(student.photoURL || "")}" data-role="${escapeHtml(student.role || "student")}" role="button" tabindex="0">
               <div class="student-roster-top">
                 <div class="student-roster-avatar">
                   ${student.photoURL ? `<img src="${escapeHtml(student.photoURL)}" alt="Avatar" />` : initials}
@@ -6727,6 +6735,17 @@ async function renderTeacherApprovalsView() {
             </div>
           `;
         }).join("");
+
+        enrolledListEl.querySelectorAll(".student-roster-card.is-clickable-profile").forEach((card) => {
+          card.addEventListener("click", () => {
+            openMemberProfileModal({
+              uid: card.getAttribute("data-uid"),
+              name: card.getAttribute("data-name"),
+              avatar: card.getAttribute("data-avatar"),
+              role: card.getAttribute("data-role")
+            });
+          });
+        });
       }
     }
   } catch (err) {
@@ -7149,14 +7168,17 @@ function buildReactionsHtml(msg, myUid) {
   return `<div class="chat-reactions-row">${pills}</div>`;
 }
 
-function buildReactionPickerHtml(msgId, canEdit, canUnsend, isPinned) {
+function buildReactionPickerHtml(msgId, canEdit, canUnsend, isPinned, myReactionId) {
   const canPin = canPinChatMessages();
   const items = CHAT_REACTIONS.map(
-    (r) => `
-      <button type="button" class="chat-reaction-opt" data-msg-id="${msgId}" data-reaction-id="${r.id}" title="${escapeChatHTML(r.label)}" aria-label="React ${escapeChatHTML(r.label)}">
+    (r) => {
+      const selected = myReactionId === r.id;
+      return `
+      <button type="button" class="chat-reaction-opt${selected ? " is-selected" : ""}" data-msg-id="${msgId}" data-reaction-id="${r.id}" title="${escapeChatHTML(selected ? `${r.label} (click to remove)` : r.label)}" aria-label="React ${escapeChatHTML(r.label)}" aria-pressed="${selected ? "true" : "false"}">
         <img src="${r.src}" alt="${escapeChatHTML(r.label)}" class="chat-reaction-opt-img" />
       </button>
-    `
+    `;
+    }
   ).join("");
   const actions = (canPin || canEdit || canUnsend)
     ? `
@@ -7274,6 +7296,8 @@ async function toggleChatReaction(msgId, reactionId) {
   if (!msg) return;
 
   const myName = (currentProfile && (currentProfile.displayName || currentProfile.fullName)) || (currentUser && currentUser.displayName) || "Student";
+  const myAvatar = (currentProfile && currentProfile.photoURL) || (currentUser && currentUser.photoURL) || "assets/avatar.jpg";
+  const myRole = (currentProfile && currentProfile.role) || "student";
   if (!msg.reactions || typeof msg.reactions !== "object") msg.reactions = {};
 
   const prev = msg.reactions[myUid];
@@ -7284,7 +7308,7 @@ async function toggleChatReaction(msgId, reactionId) {
   if (removing) {
     delete msg.reactions[myUid];
   } else {
-    msg.reactions[myUid] = { id: reactionId, name: myName, at: Date.now() };
+    msg.reactions[myUid] = { id: reactionId, name: myName, avatar: myAvatar, role: myRole, at: Date.now() };
     playChatReactPop();
   }
 
@@ -7300,7 +7324,7 @@ async function toggleChatReaction(msgId, reactionId) {
     await ref.update({
       [`reactions.${myUid}`]: removing
         ? firebase.firestore.FieldValue.delete()
-        : { id: reactionId, name: myName, at: Date.now() }
+        : { id: reactionId, name: myName, avatar: myAvatar, role: myRole, at: Date.now() }
     });
   } catch (err) {
     console.warn("Failed updating reaction:", err);
@@ -7499,15 +7523,39 @@ function openReactionsModal(msgId, initialFilter = "all") {
     const entries = [];
     const counts = {};
 
-    Object.keys(reactionsObj).forEach((uid) => {
+      Object.keys(reactionsObj).forEach((uid) => {
       const e = reactionsObj[uid];
       const rId = e && typeof e === "object" ? e.id : e;
       if (!rId || !CHAT_REACTIONS_MAP[rId]) return;
       counts[rId] = (counts[rId] || 0) + 1;
+
+      // Resolve reactor avatar & role (works for both new AND existing reactions!)
+      let avatar = (e && e.avatar) || "";
+      let role = (e && e.role) || "";
+      if ((!avatar || !role) && msg.seenBy && msg.seenBy[uid] && typeof msg.seenBy[uid] === "object") {
+        if (!avatar) avatar = msg.seenBy[uid].avatar || "";
+        if (!role) role = msg.seenBy[uid].role || "";
+      }
+      if (!avatar) {
+        const fromCache = chatMessagesCache.find((m) => m.userId === uid && m.userAvatar);
+        if (fromCache) {
+          avatar = fromCache.userAvatar;
+          if (!role) role = fromCache.userRole || "";
+        }
+      }
+      if (!avatar && uid === myUid && currentProfile && currentProfile.photoURL) {
+        avatar = currentProfile.photoURL;
+      }
+      if (!role && uid === myUid && currentProfile && currentProfile.role) {
+        role = currentProfile.role;
+      }
+
       entries.push({
         uid,
         id: rId,
         name: (e && e.name) || "Classmate",
+        avatar: avatar || "assets/avatar.jpg",
+        role: role || "student",
         at: (e && e.at) || 0
       });
     });
@@ -7548,21 +7596,41 @@ function openReactionsModal(msgId, initialFilter = "all") {
       .map((item) => {
         const meta = CHAT_REACTIONS_MAP[item.id];
         const isMe = item.uid === myUid;
+        const presence = getUserPresenceStatus(item.uid);
         return `
-          <div class="chat-reactions-person${isMe ? " is-me" : ""}">
+          <div class="chat-reactions-person is-clickable-profile${isMe ? " is-me" : ""}" data-uid="${escapeChatHTML(item.uid)}" data-name="${escapeChatHTML(item.name)}" data-avatar="${escapeChatHTML(item.avatar)}" data-role="${escapeChatHTML(item.role)}" role="button" tabindex="0">
             <div class="chat-reactions-person-left">
-              <img src="${meta.src}" alt="${escapeChatHTML(meta.label)}" class="chat-reactions-person-sticker" />
+              <div class="chat-seen-avatar-wrap">
+                <img src="${escapeChatHTML(item.avatar)}" alt="${escapeChatHTML(item.name)}" class="chat-reactions-person-avatar" referrerpolicy="no-referrer" onerror="this.onerror=null;this.src='assets/avatar.jpg';" />
+                ${presence.online ? `<span class="chat-presence-dot" title="Online now"></span>` : ""}
+              </div>
               <span class="chat-reactions-person-name">${escapeChatHTML(isMe ? `${item.name} (You)` : item.name)}</span>
             </div>
-            ${isMe ? `<button type="button" class="chat-reactions-remove-btn" data-reaction-id="${item.id}">Remove</button>` : ""}
+            <div class="chat-reactions-person-right">
+              <img src="${meta.src}" alt="${escapeChatHTML(meta.label)}" class="chat-reactions-person-sticker" />
+              ${isMe ? `<button type="button" class="chat-reactions-remove-btn" data-reaction-id="${item.id}">Remove</button>` : ""}
+            </div>
           </div>
         `;
       })
       .join("");
 
+    listEl.querySelectorAll(".chat-reactions-person.is-clickable-profile").forEach((rowEl) => {
+      rowEl.addEventListener("click", (e) => {
+        if (e.target.closest(".chat-reactions-remove-btn")) return;
+        openMemberProfileModal({
+          uid: rowEl.getAttribute("data-uid"),
+          name: rowEl.getAttribute("data-name"),
+          avatar: rowEl.getAttribute("data-avatar"),
+          role: rowEl.getAttribute("data-role")
+        });
+      });
+    });
+
     const rmBtn = listEl.querySelector(".chat-reactions-remove-btn");
     if (rmBtn) {
-      rmBtn.addEventListener("click", async () => {
+      rmBtn.addEventListener("click", async (e) => {
+        e.stopPropagation();
         const rId = rmBtn.getAttribute("data-reaction-id");
         await toggleChatReaction(msgId, rId);
         renderModal();
@@ -8402,6 +8470,8 @@ function renderPinnedMessagesBar() {
   });
 }
 
+let latestAnimatedChatMsgId = null;
+
 function renderChatMessages(preserveScroll = false) {
   const container = document.getElementById("chat-messages-container");
   if (!container) return;
@@ -8582,7 +8652,9 @@ function renderChatMessages(preserveScroll = false) {
     const isEditingThis = editingChatMsgId === msg.id;
     const reactionsHtml = buildReactionsHtml(msg, myUid);
     const isPickerOpen = activeReactionPickerMsgId === msg.id && !isEditingThis;
-    const pickerHtml = isPickerOpen ? buildReactionPickerHtml(msg.id, canEditMsg, canUnsendMsg, Boolean(msg.pinned)) : "";
+    const myReactEntry = msg.reactions && myUid ? msg.reactions[myUid] : null;
+    const myReactionId = myReactEntry && typeof myReactEntry === "object" ? myReactEntry.id : myReactEntry;
+    const pickerHtml = isPickerOpen ? buildReactionPickerHtml(msg.id, canEditMsg, canUnsendMsg, Boolean(msg.pinned), myReactionId) : "";
     const reactTriggerHtml = !isEditingThis ? `
       <button type="button" class="chat-react-trigger${safeImgUrl || hasPdfMeta || canUnsendMsg ? " always-visible" : ""}" data-msg-id="${msg.id}" title="Options (React / Pin / Edit / Unsend)" aria-label="Message options">
         <i class="fi ${safeImgUrl || hasPdfMeta ? "fi-rr-menu-dots-vertical" : "fi-rr-smile-plus"}"></i>
@@ -8600,9 +8672,11 @@ function renderChatMessages(preserveScroll = false) {
       `
       : `<div class="chat-msg-bubble${safeImgUrl ? " has-image" : ""}${hasPdfMeta ? " has-pdf" : ""}" data-msg-id="${msg.id}">${imageHtml}${pdfHtml}${textEscaped ? `<span class="chat-msg-text">${textEscaped}</span>` : ""}</div>`;
 
+    const isNewAnim = latestAnimatedChatMsgId && msg.id === latestAnimatedChatMsgId;
+    const animCls = isNewAnim ? " is-new-pop" : "";
     if (isMine) {
       html += `
-        <div class="chat-msg-row msg-mine" data-id="${msg.id}">
+        <div class="chat-msg-row msg-mine${animCls}" data-id="${msg.id}">
           <div class="chat-msg-content">
             ${pickerHtml}
             <div class="chat-bubble-wrap">
@@ -8620,7 +8694,7 @@ function renderChatMessages(preserveScroll = false) {
       `;
     } else {
       html += `
-        <div class="chat-msg-row msg-other" data-id="${msg.id}">
+        <div class="chat-msg-row msg-other${animCls}" data-id="${msg.id}">
           <img src="${avatarSrc}" alt="${senderName}" class="chat-msg-avatar is-clickable-profile" data-uid="${escapeChatHTML(msg.userId || "")}" data-name="${senderName}" data-avatar="${escapeChatHTML(avatarSrc)}" data-role="${escapeChatHTML(role)}" title="View profile" referrerpolicy="no-referrer" onerror="this.onerror=null;this.src='assets/avatar.jpg';" />
           <div class="chat-msg-content">
             <div class="chat-msg-sender">
@@ -8645,6 +8719,12 @@ function renderChatMessages(preserveScroll = false) {
   });
 
   container.innerHTML = html;
+  if (latestAnimatedChatMsgId) {
+    const clearId = latestAnimatedChatMsgId;
+    setTimeout(() => {
+      if (latestAnimatedChatMsgId === clearId) latestAnimatedChatMsgId = null;
+    }, 360);
+  }
   renderPinnedMessagesBar();
 
   // Bind click event to "Load previous messages" button
@@ -8825,6 +8905,9 @@ function renderChatMessages(preserveScroll = false) {
     container.scrollTop = previousScrollTop + scrollDiff;
   } else {
     container.scrollTop = container.scrollHeight;
+    requestAnimationFrame(() => {
+      container.scrollTop = container.scrollHeight;
+    });
   }
 }
 
@@ -9003,6 +9086,259 @@ function formatDurationCompact(ms) {
   return `${m}m`;
 }
 
+function buildProfileInsightsHtml() {
+  return `
+    <div class="mp-section">
+      <div class="mp-section-header">
+        <i class="fi fi-sr-paw"></i>
+        <span>Study &amp; Mochi Progress</span>
+      </div>
+      <div class="mp-stats-grid">
+        <div class="mp-stat-card tint-blue">
+          <div class="mp-stat-icon"><i class="fi fi-rr-book-open-cover"></i></div>
+          <div class="mp-stat-data">
+            <div class="mp-stat-label">Total Read Time</div>
+            <div class="mp-stat-value js-mp-read-time"><span class="mp-skel mp-skel-stat"></span></div>
+          </div>
+        </div>
+        <div class="mp-stat-card tint-rose">
+          <div class="mp-stat-icon"><i class="fi fi-rr-heart"></i></div>
+          <div class="mp-stat-data">
+            <div class="mp-stat-label">Meals Fed</div>
+            <div class="mp-stat-value js-mp-fed-count"><span class="mp-skel mp-skel-stat"></span></div>
+          </div>
+        </div>
+        <div class="mp-stat-card tint-amber">
+          <div class="mp-stat-icon"><i class="fi fi-rr-star"></i></div>
+          <div class="mp-stat-data">
+            <div class="mp-stat-label">Chonk Level</div>
+            <div class="mp-stat-value js-mp-chonk-level"><span class="mp-skel mp-skel-stat"></span></div>
+          </div>
+        </div>
+        <div class="mp-stat-card tint-mint">
+          <div class="mp-stat-icon"><i class="fi fi-rr-gift"></i></div>
+          <div class="mp-stat-data">
+            <div class="mp-stat-label">Treats</div>
+            <div class="mp-stat-value js-mp-treats-count"><span class="mp-skel mp-skel-stat"></span></div>
+          </div>
+        </div>
+      </div>
+      <div class="mp-mochi-meter-card js-mp-meter-card">
+        <div class="mp-mochi-meter-top">
+          <span class="mp-mochi-meter-label"><i class="fi fi-sr-paw"></i> Mochi Fullness</span>
+          <span class="mp-mochi-meter-pct js-mp-fullness-pct"><span class="mp-skel mp-skel-pct"></span></span>
+        </div>
+        <div class="mp-mochi-track"><div class="mp-mochi-fill is-loading js-mp-fullness-fill"></div></div>
+        <div class="mp-mochi-extra js-mp-socks-badge"><span class="mp-skel mp-skel-pill"></span></div>
+      </div>
+    </div>
+
+    <div class="mp-section">
+      <div class="mp-section-header">
+        <i class="fi fi-sr-document"></i>
+        <span>Published Docs &amp; Exercises</span>
+        <span class="mp-section-count js-mp-pub-count"></span>
+      </div>
+      <div class="mp-published-list js-mp-pub-list">
+        <div class="mp-skeleton-card" aria-hidden="true">
+          <div class="mp-skel mp-skel-icon"></div>
+          <div class="mp-skel-lines">
+            <div class="mp-skel mp-skel-title"></div>
+            <div class="mp-skel mp-skel-meta"></div>
+          </div>
+        </div>
+        <div class="mp-skeleton-card" aria-hidden="true">
+          <div class="mp-skel mp-skel-icon"></div>
+          <div class="mp-skel-lines">
+            <div class="mp-skel mp-skel-title is-short"></div>
+            <div class="mp-skel mp-skel-meta"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  `;
+}
+
+async function hydrateProfileInsights(rootEl, uid, displayName) {
+  if (!rootEl || !uid || !db) return;
+
+  const readTimeEl = rootEl.querySelector(".js-mp-read-time");
+  const fedEl = rootEl.querySelector(".js-mp-fed-count");
+  const chonkEl = rootEl.querySelector(".js-mp-chonk-level");
+  const treatsEl = rootEl.querySelector(".js-mp-treats-count");
+  const meterCard = rootEl.querySelector(".js-mp-meter-card");
+  const fullnessPct = rootEl.querySelector(".js-mp-fullness-pct");
+  const fullnessFill = rootEl.querySelector(".js-mp-fullness-fill");
+  const socksBadge = rootEl.querySelector(".js-mp-socks-badge");
+
+  try {
+    const petSnap = await db.collection("users").doc(uid).collection("pet").doc("mochi").get();
+    if (petSnap.exists) {
+      const p = petSnap.data() || {};
+      const fullness = Math.max(0, Math.min(100, Math.round(Number(p.fullness || 0))));
+      if (readTimeEl) readTimeEl.textContent = formatDurationCompact(Number(p.totalStudyMs || 0));
+      if (fedEl) fedEl.textContent = `${Number(p.fed || 0)}×`;
+      if (chonkEl) chonkEl.textContent = `Lv ${Number(p.chonk || 0)}`;
+      if (treatsEl) treatsEl.textContent = `${Number(p.treats || 0)}`;
+      if (meterCard && fullnessPct && fullnessFill) {
+        fullnessPct.textContent = `${fullness}%`;
+        fullnessFill.classList.remove("is-loading");
+        fullnessFill.style.width = `${fullness}%`;
+      }
+      if (socksBadge) {
+        socksBadge.innerHTML = p.hasBed
+          ? `<span class="mp-socks-pill"><i class="fi fi-sr-badge-check"></i> Red Socks Bed Unlocked</span>`
+          : `<span class="mp-socks-pill is-locked"><i class="fi fi-rr-lock"></i> Red Socks Bed (${formatDurationCompact(Number(p.bedStudyMs || 0))} / 30m)</span>`;
+      }
+    } else {
+      if (readTimeEl) readTimeEl.textContent = "0m";
+      if (fedEl) fedEl.textContent = "0×";
+      if (chonkEl) chonkEl.textContent = "Lv 0";
+      if (treatsEl) treatsEl.textContent = "0";
+      if (meterCard) meterCard.classList.add("view-hidden");
+    }
+  } catch (err) {
+    if (readTimeEl) readTimeEl.textContent = "Private";
+    if (fedEl) fedEl.textContent = "—";
+    if (chonkEl) chonkEl.textContent = "—";
+    if (treatsEl) treatsEl.textContent = "—";
+    if (meterCard) meterCard.classList.add("view-hidden");
+  }
+
+  const pubListEl = rootEl.querySelector(".js-mp-pub-list");
+  const pubCountEl = rootEl.querySelector(".js-mp-pub-count");
+  if (!pubListEl) return;
+
+  const MP_PAGE_SIZE = 5;
+  const userClass = typeof getUserClassId === "function" ? getUserClassId(currentProfile) : "2ang-aff";
+  const pathMap = new Map();
+  const registerSubject = (id, name, clsId) => {
+    if (!id) return;
+    const cleanId = String(id);
+    const label = name || (typeof SUBJECTS_REGISTRY === "object" && SUBJECTS_REGISTRY[cleanId]?.name) || cleanId;
+    const c = clsId || userClass || "2ang-aff";
+    pathMap.set(cleanId, { subjId: cleanId, subjName: label, docPath: cleanId, clsId: c });
+    if (c && c !== "2ang-aff" && !cleanId.includes("_")) {
+      const prefixed = `${c}_${cleanId}`;
+      pathMap.set(prefixed, { subjId: cleanId, subjName: label, docPath: prefixed, clsId: c });
+    }
+  };
+
+  const reg = window.AcademicRegistry;
+  if (reg) {
+    if (typeof reg.getSubjectsForClass === "function") {
+      (reg.getSubjectsForClass(userClass) || []).forEach((s) => registerSubject(s.id || s, s.name, userClass));
+    }
+    if (typeof reg.getClasses === "function" && isPrivilegedChatUser()) {
+      (reg.getClasses() || []).forEach((cls) => {
+        (cls.subjects || []).forEach((s) => registerSubject(s.id || s, s.name, cls.id));
+      });
+    }
+  }
+  if (typeof SUBJECTS_REGISTRY === "object" && SUBJECTS_REGISTRY) {
+    Object.keys(SUBJECTS_REGISTRY).forEach((k) => registerSubject(k, SUBJECTS_REGISTRY[k]?.name, userClass));
+  }
+
+  const subjectStates = Array.from(pathMap.values()).map((meta) => ({ ...meta, cursor: null, exhausted: false }));
+  const loadedById = new Map();
+  const loadedItems = [];
+  let isLoadingMore = false;
+  let hasAnyMore = true;
+
+  const loadNextBatch = async () => {
+    if (isLoadingMore || !hasAnyMore) return;
+    isLoadingMore = true;
+    let added = 0;
+    for (let i = 0; i < subjectStates.length; i++) {
+      const st = subjectStates[i];
+      if (st.exhausted) continue;
+      if (added >= MP_PAGE_SIZE) break;
+      try {
+        let q = db.collection("subjects").doc(st.docPath).collection("documents")
+          .where("authorId", "==", uid)
+          .limit(MP_PAGE_SIZE + 1);
+        if (st.cursor) q = q.startAfter(st.cursor);
+        const snap = await q.get();
+        const docs = snap.docs || [];
+        if (docs.length === 0) { st.exhausted = true; continue; }
+        const takeCount = Math.min(docs.length, MP_PAGE_SIZE - added);
+        for (let k = 0; k < takeCount; k++) {
+          const docSnap = docs[k];
+          st.cursor = docSnap;
+          const d = docSnap.data() || {};
+          if (d.isPublished === false || loadedById.has(docSnap.id)) continue;
+          const item = {
+            id: docSnap.id,
+            title: d.title || "Untitled Document",
+            subjectId: d.subjectId || st.subjId,
+            subjectName: d.subjectName || st.subjName,
+            classId: d.classId || st.clsId || "2ang-aff",
+            docType: d.docType || "document"
+          };
+          loadedById.set(docSnap.id, item);
+          loadedItems.push(item);
+          added++;
+        }
+        if (takeCount === docs.length && docs.length <= MP_PAGE_SIZE) st.exhausted = true;
+      } catch (e) {
+        st.exhausted = true;
+      }
+    }
+    hasAnyMore = subjectStates.some((st) => !st.exhausted);
+    isLoadingMore = false;
+  };
+
+  const renderPubList = () => {
+    if (pubCountEl) {
+      pubCountEl.textContent = loadedItems.length === 0
+        ? (hasAnyMore ? "..." : "0")
+        : (hasAnyMore ? `${loadedItems.length}+` : String(loadedItems.length));
+    }
+    if (loadedItems.length === 0 && !hasAnyMore) {
+      pubListEl.innerHTML = `<div class="mp-published-empty"><i class="fi fi-rr-document"></i><div>No published docs or exercises yet.</div></div>`;
+      return;
+    }
+    const cardsHtml = loadedItems.map((d) => {
+      const isEx = d.docType === "exercise";
+      const cParam = d.classId ? `&class=${encodeURIComponent(d.classId)}` : "";
+      const href = `editor.html?subject=${encodeURIComponent(d.subjectId)}${cParam}&docId=${encodeURIComponent(d.id)}`;
+      return `
+        <a href="${href}" class="mp-pub-card">
+          <div class="mp-pub-icon${isEx ? " is-exercise" : ""}"><i class="fi ${isEx ? "fi-rr-edit" : "fi-rr-file-edit"}"></i></div>
+          <div class="mp-pub-info">
+            <div class="mp-pub-title">${escapeChatHTML(d.title)}</div>
+            <div class="mp-pub-meta">${escapeChatHTML(d.subjectName)} • ${isEx ? "Exercise" : "Notes"}</div>
+          </div>
+          <i class="fi fi-rr-angle-small-right mp-pub-arrow"></i>
+        </a>`;
+    }).join("");
+    const btnHtml = hasAnyMore ? `<button type="button" class="mp-view-more-btn js-mp-view-more">View More</button>` : "";
+    pubListEl.innerHTML = cardsHtml + btnHtml;
+    const moreBtn = pubListEl.querySelector(".js-mp-view-more");
+    if (moreBtn) {
+      moreBtn.addEventListener("click", async () => {
+        moreBtn.disabled = true;
+        moreBtn.textContent = "Loading...";
+        await loadNextBatch();
+        renderPubList();
+      });
+    }
+  };
+
+  await loadNextBatch();
+  renderPubList();
+}
+
+function renderOwnProfileInsights() {
+  const mount = document.getElementById("own-profile-insights-mount");
+  if (!mount) return;
+  const uid = (currentProfile && currentProfile.uid) || (currentUser && currentUser.uid) || "";
+  if (!uid) return;
+  const name = (currentProfile && (currentProfile.displayName || currentProfile.fullName)) || (currentUser && currentUser.displayName) || "You";
+  mount.innerHTML = buildProfileInsightsHtml();
+  hydrateProfileInsights(mount, uid, name);
+}
+
 function updateChatHeaderOnlineCount() {
   const subEl = document.getElementById("chat-header-subtitle-text");
   if (!subEl) return;
@@ -9064,7 +9400,7 @@ async function openMemberProfileModal({ uid, name, avatar, role }) {
   const roleKey = String(role || "student").toLowerCase();
   const roleLabel = roleKey.charAt(0).toUpperCase() + roleKey.slice(1);
   const presence = getUserPresenceStatus(uid);
-  const presenceLabel = presence.label || "Offline";
+  const presenceLabel = presence.label || "Checking...";
 
   bodyEl.innerHTML = `
     <div class="mp-hero-card">
@@ -9078,8 +9414,8 @@ async function openMemberProfileModal({ uid, name, avatar, role }) {
           <h2 class="mp-name">${escapeChatHTML(displayName)}</h2>
           <div class="mp-badges">
             <span class="mp-role-pill role-${escapeChatHTML(roleKey)}"><i class="fi ${roleKey === "admin" ? "fi-sr-shield-check" : (roleKey === "teacher" ? "fi-sr-graduation-cap" : "fi-sr-user")}"></i>${escapeChatHTML(roleLabel)}</span>
-            <span class="mp-presence-pill${presence.online ? " is-online" : ""}">
-              <span class="mp-presence-dot-inline"></span>${escapeChatHTML(presenceLabel)}
+            <span class="mp-presence-pill${presence.online ? " is-online" : ""}" id="mp-presence-pill">
+              <span class="mp-presence-dot-inline"></span><span id="mp-presence-text">${escapeChatHTML(presenceLabel)}</span>
             </span>
           </div>
         </div>
@@ -9165,6 +9501,37 @@ async function openMemberProfileModal({ uid, name, avatar, role }) {
 
   screen.classList.remove("view-hidden");
   document.body.classList.add("mp-open");
+
+  // 0. If presence isn't cached yet (e.g. opened from My Students before Chat), fetch it directly
+  if (db && !presence.label) {
+    const pPill = bodyEl.querySelector("#mp-presence-pill");
+    const pText = bodyEl.querySelector("#mp-presence-text");
+    const pDot = bodyEl.querySelector(".mp-avatar-wrap");
+    db.collection("chats").doc(getActiveChatChannelId()).collection("presence").doc(uid).get()
+      .then((snap) => {
+        if (snap && snap.exists) {
+          const d = snap.data() || {};
+          chatPresenceMap.set(uid, {
+            online: Boolean(d.online),
+            lastSeen: typeof d.lastSeen === "number" ? d.lastSeen : 0
+          });
+          const live = getUserPresenceStatus(uid);
+          if (pText) pText.textContent = live.label || "Last seen recently";
+          if (pPill) pPill.classList.toggle("is-online", live.online);
+          if (live.online && pDot && !pDot.querySelector(".mp-online-dot")) {
+            const dot = document.createElement("span");
+            dot.className = "chat-presence-dot mp-online-dot";
+            dot.title = "Online now";
+            pDot.appendChild(dot);
+          }
+        } else {
+          if (pText) pText.textContent = "Last seen unavailable";
+        }
+      })
+      .catch(() => {
+        if (pText) pText.textContent = "Last seen unavailable";
+      });
+  }
 
   // 1. Fetch Read Time & Mochi Pet Progress
   const readTimeEl = bodyEl.querySelector("#mp-read-time");
@@ -9673,6 +10040,17 @@ function connectFullChatStream() {
       });
 
       if (snapshot.docs.length > 0) {
+        const containerEl = document.getElementById("chat-messages-container");
+        const prevLastMsg = chatMessagesCache.length > 0 ? chatMessagesCache[chatMessagesCache.length - 1] : null;
+        const prevLastId = prevLastMsg ? prevLastMsg.id : null;
+        const newLastMsg = messages[messages.length - 1];
+        const newLastId = newLastMsg ? newLastMsg.id : null;
+        const hasNewBottomMsg = Boolean(newLastId && newLastId !== prevLastId);
+        const isMyNewMsg = Boolean(hasNewBottomMsg && newLastMsg.userId === myUid);
+        const isNearBottom = containerEl
+          ? (containerEl.scrollHeight - containerEl.scrollTop - containerEl.clientHeight) < 160
+          : true;
+
         oldestChatDoc = snapshot.docs[0];
         if (initialLoad) {
           hasMoreOldMessages = snapshot.docs.length >= chatBatchLimit;
@@ -9681,7 +10059,13 @@ function connectFullChatStream() {
         try {
           localStorage.setItem("quill_q_chat_cache_" + activeChannel, JSON.stringify(chatMessagesCache));
         } catch (e) {}
-        renderChatMessages(!initialLoad);
+
+        // Scroll to bottom on initial load, when YOU send a message, or when near bottom & a new message arrives
+        if (!initialLoad && hasNewBottomMsg && newLastId) {
+          latestAnimatedChatMsgId = newLastId;
+        }
+        const shouldScrollBottom = initialLoad || isMyNewMsg || (hasNewBottomMsg && isNearBottom);
+        renderChatMessages(!shouldScrollBottom);
       } else {
         chatMessagesCache = [];
         hasMoreOldMessages = false;

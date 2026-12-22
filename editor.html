@@ -28,7 +28,7 @@
   <link rel="stylesheet" href="https://cdn-uicons.flaticon.com/2.6.0/uicons-regular-rounded/css/uicons-regular-rounded.css" />
 
   <!-- Stylesheets -->
-  <link rel="stylesheet" href="styles.min.css?v=160" />
+  <link rel="stylesheet" href="styles.min.css?v=199" />
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.22/dist/katex.min.css" crossorigin="anonymous" />
   <script>(function(){try{var p=localStorage.getItem("quill_doc_reading_theme")||"auto";var t=p==="auto"?((window.matchMedia&&window.matchMedia("(prefers-color-scheme: dark)").matches)?"dark":"light"):p;if(t==="dark"){document.documentElement.setAttribute("data-doc-theme","dark");}}catch(e){}})();</script>
   <link rel="stylesheet" href="libs/blocknote-react.bundle.css?v=3" />
@@ -185,6 +185,15 @@
         <span class="html-viewer-doc-title view-hidden" id="html-viewer-doc-title"></span>
       </div>
 
+      <!-- Live Viewers & Total Views Pill -->
+      <div class="editor-views-pill view-hidden" id="editor-views-pill" title="Live viewers &amp; total views">
+        <span class="editor-live-dot" aria-hidden="true"></span>
+        <span id="editor-live-count">1 live</span>
+        <span class="editor-views-sep" aria-hidden="true">•</span>
+        <i class="fi fi-rr-eye"></i>
+        <span id="editor-total-views">0 views</span>
+      </div>
+
       <!-- Document Author & Editor Badge (Compact Avatar + Floating Tooltip) -->
       <div class="editor-author-chip view-hidden" id="editor-author-chip" tabindex="0" role="region" aria-label="Author & editor info">
         <div class="editor-author-avatars" id="editor-author-avatars"></div>
@@ -275,6 +284,20 @@
               <button type="button" class="doc-theme-pill" data-theme-pref="dark" title="Charcoal Dark (Low Glare)">Dark</button>
               <button type="button" class="doc-theme-pill" data-theme-pref="light" title="Crisp Light Paper">Light</button>
             </div>
+          </div>
+          <div class="editor-more-mobile-tools" id="editor-more-mobile-tools">
+            <button type="button" class="editor-menu-item" id="btn-menu-highlighter" role="menuitem">
+              <i class="fi fi-rr-marker"></i>
+              <span>Highlight Text</span>
+            </button>
+            <button type="button" class="editor-menu-item" id="btn-menu-pen" role="menuitem">
+              <i class="fi fi-rr-pen-nib"></i>
+              <span>Red Pen / Draw</span>
+            </button>
+            <button type="button" class="editor-menu-item" id="btn-menu-note" role="menuitem">
+              <i class="fi fi-rr-plus"></i>
+              <span>Add Pinned Note</span>
+            </button>
           </div>
           <button type="button" class="editor-menu-item view-hidden" id="btn-toggle-type" role="menuitem">
             <i class="fi fi-rr-exchange"></i>
@@ -649,7 +672,7 @@
   <script src="libs/blocknote-react.bundle.js?v=11"></script>
 
   <!-- BlockNote Standalone Editor Controller -->
-  <script src="editor.js?v=40"></script>
+  <script src="editor.js?v=46"></script>
   <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.22/dist/katex.min.js" crossorigin="anonymous"></script>
   <script defer src="latex-math.js?v=3"></script>
   <script defer src="winter-snow.js?v=82"></script>

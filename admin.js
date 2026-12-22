@@ -245,6 +245,194 @@
   let membersListener = null;
 
   // Escape HTML helper
+  function formatAdminDuration(ms) {
+    if (!ms || ms < 60000) {
+      const s = Math.floor((ms || 0) / 1000);
+      return s > 0 ? `${s}s` : "0m";
+    }
+    const totalMin = Math.floor(ms / 60000);
+    const h = Math.floor(totalMin / 60);
+    const m = totalMin % 60;
+    return h > 0 ? `${h}h ${m}m` : `${m}m`;
+  }
+
+  async function openAdminMemberProfile({ uid, name, avatar, role, email }) {
+    if (!uid) return;
+    let screen = document.getElementById("member-profile-modal");
+    if (!screen) {
+      screen = document.createElement("div");
+      screen.id = "member-profile-modal";
+      screen.className = "member-profile-fullscreen view-hidden";
+      screen.setAttribute("role", "dialog");
+      screen.setAttribute("aria-modal", "true");
+      screen.innerHTML = `
+        <div class="mp-topbar">
+          <button type="button" class="mp-back-btn" id="member-profile-close" aria-label="Back">
+            <i class="fi fi-rr-arrow-left"></i>
+            <span>Back</span>
+          </button>
+          <div class="mp-topbar-title">Member Profile</div>
+          <div class="mp-topbar-spacer"></div>
+        </div>
+        <div class="mp-scroll-body">
+          <div class="mp-container" id="member-profile-body"></div>
+        </div>
+      `;
+      document.body.appendChild(screen);
+      const closeFn = () => {
+        screen.classList.add("view-hidden");
+        document.body.classList.remove("mp-open");
+      };
+      screen.querySelector("#member-profile-close").addEventListener("click", closeFn);
+      window.addEventListener("keydown", (e) => {
+        if (e.key === "Escape" && !screen.classList.contains("view-hidden")) closeFn();
+      });
+    }
+
+    const bodyEl = screen.querySelector("#member-profile-body");
+    const roleKey = String(role || "student").toLowerCase();
+    const roleLabel = roleKey.charAt(0).toUpperCase() + roleKey.slice(1);
+    const safeAvatar = avatar || "assets/avatar.jpg";
+
+    bodyEl.innerHTML = `
+      <div class="mp-hero-card">
+        <div class="mp-hero-banner"></div>
+        <div class="mp-hero-content">
+          <div class="mp-avatar-wrap">
+            <img src="${escapeHtml(safeAvatar)}" alt="${escapeHtml(name)}" class="mp-avatar" onerror="this.onerror=null;this.src='assets/avatar.jpg';" />
+          </div>
+          <div class="mp-hero-info">
+            <h2 class="mp-name">${escapeHtml(name)}</h2>
+            <div class="mp-badges">
+              <span class="mp-role-pill role-${escapeHtml(roleKey)}">${escapeHtml(roleLabel)}</span>
+              ${email ? `<span class="mp-presence-pill">${escapeHtml(email)}</span>` : ""}
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="mp-section">
+        <div class="mp-section-header"><i class="fi fi-sr-paw"></i><span>Study &amp; Mochi Progress</span></div>
+        <div class="mp-stats-grid">
+          <div class="mp-stat-card tint-blue"><div class="mp-stat-icon"><i class="fi fi-rr-book-open-cover"></i></div><div class="mp-stat-data"><div class="mp-stat-label">Total Read Time</div><div class="mp-stat-value" id="adm-mp-read"><span class="mp-skel mp-skel-stat"></span></div></div></div>
+          <div class="mp-stat-card tint-rose"><div class="mp-stat-icon"><i class="fi fi-rr-heart"></i></div><div class="mp-stat-data"><div class="mp-stat-label">Meals Fed</div><div class="mp-stat-value" id="adm-mp-fed"><span class="mp-skel mp-skel-stat"></span></div></div></div>
+          <div class="mp-stat-card tint-amber"><div class="mp-stat-icon"><i class="fi fi-rr-star"></i></div><div class="mp-stat-data"><div class="mp-stat-label">Chonk Level</div><div class="mp-stat-value" id="adm-mp-chonk"><span class="mp-skel mp-skel-stat"></span></div></div></div>
+          <div class="mp-stat-card tint-mint"><div class="mp-stat-icon"><i class="fi fi-rr-gift"></i></div><div class="mp-stat-data"><div class="mp-stat-label">Treats</div><div class="mp-stat-value" id="adm-mp-treats"><span class="mp-skel mp-skel-stat"></span></div></div></div>
+        </div>
+        <div class="mp-mochi-meter-card" id="adm-mp-meter">
+          <div class="mp-mochi-meter-top"><span class="mp-mochi-meter-label"><i class="fi fi-sr-paw"></i> Mochi Fullness</span><span class="mp-mochi-meter-pct" id="adm-mp-pct"><span class="mp-skel mp-skel-pct"></span></span></div>
+          <div class="mp-mochi-track"><div class="mp-mochi-fill is-loading" id="adm-mp-fill"></div></div>
+          <div class="mp-mochi-extra" id="adm-mp-socks"><span class="mp-skel mp-skel-pill"></span></div>
+        </div>
+      </div>
+
+      <div class="mp-section">
+        <div class="mp-section-header"><i class="fi fi-sr-document"></i><span>Published Docs &amp; Exercises</span><span class="mp-section-count" id="adm-mp-count">...</span></div>
+        <div class="mp-published-list" id="adm-mp-docs">
+          <div class="mp-skeleton-card"><div class="mp-skel mp-skel-icon"></div><div class="mp-skel-lines"><div class="mp-skel mp-skel-title"></div><div class="mp-skel mp-skel-meta"></div></div></div>
+          <div class="mp-skeleton-card"><div class="mp-skel mp-skel-icon"></div><div class="mp-skel-lines"><div class="mp-skel mp-skel-title is-short"></div><div class="mp-skel mp-skel-meta"></div></div></div>
+        </div>
+      </div>
+    `;
+
+    screen.classList.remove("view-hidden");
+    document.body.classList.add("mp-open");
+
+    const rEl = bodyEl.querySelector("#adm-mp-read");
+    const fEl = bodyEl.querySelector("#adm-mp-fed");
+    const cEl = bodyEl.querySelector("#adm-mp-chonk");
+    const tEl = bodyEl.querySelector("#adm-mp-treats");
+    const meter = bodyEl.querySelector("#adm-mp-meter");
+    const pct = bodyEl.querySelector("#adm-mp-pct");
+    const fill = bodyEl.querySelector("#adm-mp-fill");
+    const socks = bodyEl.querySelector("#adm-mp-socks");
+
+    try {
+      const petSnap = await db.collection("users").doc(uid).collection("pet").doc("mochi").get();
+      if (petSnap.exists) {
+        const p = petSnap.data() || {};
+        const full = Math.max(0, Math.min(100, Math.round(Number(p.fullness || 0))));
+        if (rEl) rEl.textContent = formatAdminDuration(Number(p.totalStudyMs || 0));
+        if (fEl) fEl.textContent = `${Number(p.fed || 0)}×`;
+        if (cEl) cEl.textContent = `Lv ${Number(p.chonk || 0)}`;
+        if (tEl) tEl.textContent = `${Number(p.treats || 0)}`;
+        if (pct && fill) { pct.textContent = `${full}%`; fill.classList.remove("is-loading"); fill.style.width = `${full}%`; }
+        if (socks) socks.innerHTML = p.hasBed
+          ? `<span class="mp-socks-pill"><i class="fi fi-sr-badge-check"></i> Red Socks Bed Unlocked</span>`
+          : `<span class="mp-socks-pill is-locked"><i class="fi fi-rr-lock"></i> Red Socks Bed (${formatAdminDuration(Number(p.bedStudyMs || 0))} / 30m)</span>`;
+      } else {
+        if (rEl) rEl.textContent = "0m";
+        if (fEl) fEl.textContent = "0×";
+        if (cEl) cEl.textContent = "Lv 0";
+        if (tEl) tEl.textContent = "0";
+        if (meter) meter.classList.add("view-hidden");
+      }
+    } catch (e) {
+      if (rEl) rEl.textContent = "Error";
+      if (meter) meter.classList.add("view-hidden");
+    }
+
+    const docsEl = bodyEl.querySelector("#adm-mp-docs");
+    const countEl = bodyEl.querySelector("#adm-mp-count");
+    const pathMap = new Map();
+    const reg = window.AcademicRegistry;
+    if (reg && typeof reg.getClasses === "function") {
+      (reg.getClasses() || []).forEach((cls) => {
+        (cls.subjects || []).forEach((s) => {
+          const id = s.id || s;
+          pathMap.set(id, { subjId: id, subjName: s.name || id, docPath: id, clsId: cls.id || "2ang-aff" });
+          if (cls.id && cls.id !== "2ang-aff" && !String(id).includes("_")) {
+            pathMap.set(`${cls.id}_${id}`, { subjId: id, subjName: s.name || id, docPath: `${cls.id}_${id}`, clsId: cls.id });
+          }
+        });
+      });
+    }
+    const items = [];
+    const seen = new Set();
+    const states = Array.from(pathMap.values()).map((m) => ({ ...m, cursor: null, exhausted: false }));
+    let hasMore = true;
+    const loadMore = async () => {
+      let added = 0;
+      for (const st of states) {
+        if (st.exhausted || added >= 5) continue;
+        try {
+          let q = db.collection("subjects").doc(st.docPath).collection("documents").where("authorId", "==", uid).limit(6);
+          if (st.cursor) q = q.startAfter(st.cursor);
+          const snap = await q.get();
+          if (!snap.docs.length) { st.exhausted = true; continue; }
+          const take = Math.min(snap.docs.length, 5 - added);
+          for (let i = 0; i < take; i++) {
+            const ds = snap.docs[i];
+            st.cursor = ds;
+            const d = ds.data() || {};
+            if (d.isPublished === false || seen.has(ds.id)) continue;
+            seen.add(ds.id);
+            items.push({ id: ds.id, title: d.title || "Untitled Document", subjectId: d.subjectId || st.subjId, subjectName: d.subjectName || st.subjName, classId: d.classId || st.clsId, docType: d.docType || "document" });
+            added++;
+          }
+          if (take === snap.docs.length && snap.docs.length <= 5) st.exhausted = true;
+        } catch (e) { st.exhausted = true; }
+      }
+      hasMore = states.some((s) => !s.exhausted);
+    };
+    const renderDocs = () => {
+      if (countEl) countEl.textContent = items.length === 0 ? "0" : (hasMore ? `${items.length}+` : String(items.length));
+      if (!items.length && !hasMore) {
+        docsEl.innerHTML = `<div class="mp-published-empty"><i class="fi fi-rr-document"></i><div>No published docs or exercises yet.</div></div>`;
+        return;
+      }
+      docsEl.innerHTML = items.map((d) => {
+        const isEx = d.docType === "exercise";
+        const href = `editor.html?subject=${encodeURIComponent(d.subjectId)}&class=${encodeURIComponent(d.classId)}&docId=${encodeURIComponent(d.id)}`;
+        return `<a href="${href}" class="mp-pub-card"><div class="mp-pub-icon${isEx ? " is-exercise" : ""}"><i class="fi ${isEx ? "fi-rr-edit" : "fi-rr-file-edit"}"></i></div><div class="mp-pub-info"><div class="mp-pub-title">${escapeHtml(d.title)}</div><div class="mp-pub-meta">${escapeHtml(d.subjectName)} • ${isEx ? "Exercise" : "Notes"}</div></div><i class="fi fi-rr-angle-small-right mp-pub-arrow"></i></a>`;
+      }).join("") + (hasMore ? `<button type="button" class="mp-view-more-btn" id="adm-mp-more">View More</button>` : "");
+      const mBtn = docsEl.querySelector("#adm-mp-more");
+      if (mBtn) mBtn.addEventListener("click", async () => { mBtn.disabled = true; mBtn.textContent = "Loading..."; await loadMore(); renderDocs(); });
+    };
+    await loadMore();
+    renderDocs();
+  }
+
   function escapeHtml(str) {
     if (!str) return "";
     return String(str)
@@ -1811,6 +1999,7 @@
           </div>
 
           <div class="adm-member-actions">
+            <button type="button" class="adm-btn-sm btn-view-profile" data-id="${user.id}" data-name="${escapeHtml(name)}" data-avatar="${escapeHtml(avatar)}" data-role="${escapeHtml(user.role || 'student')}" data-email="${escapeHtml(user.email || '')}">Profile</button>
             ${status === 'pending' ? `
               <button type="button" class="adm-btn-sm is-success btn-approve-user" data-id="${user.id}" data-name="${escapeHtml(name)}">Approve</button>
               <button type="button" class="adm-btn-sm is-danger btn-decline-user" data-id="${user.id}" data-name="${escapeHtml(name)}">Decline</button>
@@ -1840,6 +2029,20 @@
         </div>
       `;
     }).join("");
+
+    // Open full-screen student/member profile from Admin Portal
+    listEl.querySelectorAll(".btn-view-profile").forEach((btn) => {
+      btn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        openAdminMemberProfile({
+          uid: btn.dataset.id,
+          name: btn.dataset.name,
+          avatar: btn.dataset.avatar,
+          role: btn.dataset.role,
+          email: btn.dataset.email
+        });
+      });
+    });
 
     // Attach Event Handlers — tap card to toggle actions drawer
     listEl.querySelectorAll(".adm-member-row").forEach((row) => {

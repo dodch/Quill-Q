@@ -293,6 +293,17 @@ service cloud.firestore {
         );
         allow delete: if isApprovedUser() && canAccessSubject(subjectId) && (request.auth.uid == studentId || isSuperAdmin());
       }
+
+      match /viewers/{viewerId} {
+        allow read: if isApprovedUser() && canAccessSubject(subjectId);
+        allow create, update, delete: if isApprovedUser() && canAccessSubject(subjectId) && request.auth.uid == viewerId;
+      }
+    }
+
+    // Lightweight Document View Counter (read/increment by approved users; stores only view count)
+    match /docViewStats/{docId} {
+      allow read: if isApprovedUser();
+      allow create, update: if isApprovedUser();
     }
 
     // Global Draft Registry (tracks unpublished drafts site-wide for the max-3 cap; stores no content)

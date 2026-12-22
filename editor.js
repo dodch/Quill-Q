@@ -95,6 +95,36 @@
     );
   }
 
+  function extractMediaSummary(blocks) {
+    let imageCount = 0;
+    let fileCount = 0;
+    let audioCount = 0;
+    let videoCount = 0;
+    let coverImage = "";
+    const walk = (arr) => {
+      if (!Array.isArray(arr)) return;
+      for (const b of arr) {
+        if (!b || typeof b !== "object") continue;
+        if (b.type === "image") {
+          imageCount++;
+          const u = b.props && b.props.url ? String(b.props.url) : "";
+          if (!coverImage && /^https:\/\//.test(u)) coverImage = u;
+        } else if (b.type === "file") {
+          fileCount++;
+        } else if (b.type === "audio") {
+          audioCount++;
+        } else if (b.type === "video") {
+          videoCount++;
+        }
+        if (Array.isArray(b.children) && b.children.length > 0) {
+          walk(b.children);
+        }
+      }
+    };
+    walk(blocks);
+    return { imageCount, fileCount, audioCount, videoCount, coverImage };
+  }
+
   function extractExcerpt(blocks, maxLen = 140) {
     if (!blocks || !Array.isArray(blocks)) return "";
     let text = "";
@@ -106,7 +136,17 @@
       }
       if (text.length >= maxLen) break;
     }
-    return text.trim().slice(0, maxLen);
+    const trimmed = text.trim();
+    if (trimmed) return trimmed.slice(0, maxLen);
+
+    // Fallback: smart summary for photo/file-only documents
+    const media = extractMediaSummary(blocks);
+    const parts = [];
+    if (media.imageCount > 0) parts.push(`📷 ${media.imageCount} ${media.imageCount === 1 ? "photo" : "photos"}`);
+    if (media.fileCount > 0) parts.push(`📎 ${media.fileCount} ${media.fileCount === 1 ? "file" : "files"}`);
+    if (media.audioCount > 0) parts.push(`🎧 ${media.audioCount} audio`);
+    if (media.videoCount > 0) parts.push(`🎬 ${media.videoCount} ${media.videoCount === 1 ? "video" : "videos"}`);
+    return parts.join(" • ");
   }
 
   const MAX_SITE_DRAFTS = 3;
@@ -595,6 +635,7 @@
 
       const data = snapshot.data();
       loadedDocumentData = { id: snapshot.id, ...data };
+      initDocViewsAndLivePresence(snapshot.id);
       if (!currentClassId && data.classId) {
         currentClassId = data.classId;
       }
@@ -830,6 +871,72 @@
     }
 
     currentHtmlRawContent = rawHtml;
+
+    // Safely extract & cache first image as coverImage ONCE (author/admin only)
+    if (canEdit && !data.coverImage && currentDocId && db && rawHtml) {
+      (async () => {
+        try {
+          const allImgRe = /<img[^>]+src\s*=\s*["']?([^\s"'<>]+)["']?/gi;
+          let firstHttps = "";
+          let firstDataImg = "";
+          let imgCount = 0;
+          let m;
+          while ((m = allImgRe.exec(rawHtml)) !== null) {
+            const src = m[1] || "";
+            if (!src) continue;
+            imgCount++;
+            if (!firstHttps && /^https:\/\//i.test(src) && src.length <= 1000) {
+              firstHttps = src;
+            } else if (!firstDataImg && /^data:image\//i.test(src)) {
+              firstDataImg = src;
+            }
+          }
+
+          let finalCover = firstHttps;
+          // If the HTML page only has inline base64 data:image, create a tiny 180px R2 thumbnail once!
+          if (!finalCover && firstDataImg && typeof getCloudflareUploadUrl === "function") {
+            const img = await new Promise((resolve, reject) => {
+              const i = new Image();
+              i.onload = () => resolve(i);
+              i.onerror = () => reject(new Error("data image load failed"));
+              i.src = firstDataImg;
+            });
+            const maxDim = 220;
+            const scale = Math.min(1, maxDim / Math.max(img.width || 1, img.height || 1));
+            const canvas = document.createElement("canvas");
+            canvas.width = Math.max(1, Math.round((img.width || 1) * scale));
+            canvas.height = Math.max(1, Math.round((img.height || 1) * scale));
+            canvas.getContext("2d").drawImage(img, 0, 0, canvas.width, canvas.height);
+            const blob = await new Promise((res) => canvas.toBlob(res, "image/webp", 0.72));
+            if (blob) {
+              const fd = new FormData();
+              fd.append("file", blob, `cover_${currentDocId}.webp`);
+              const upRes = await fetch(getCloudflareUploadUrl(), { method: "POST", body: fd });
+              if (upRes.ok) {
+                const up = await upRes.json();
+                if (up && up.url && /^https:\/\//.test(up.url)) finalCover = up.url;
+              }
+            }
+          }
+
+          if (finalCover) {
+            await getSubjectCollectionDocRef().collection("documents").doc(currentDocId).update({
+              coverImage: finalCover,
+              imageCount: imgCount
+            });
+            if (loadedDocumentData) {
+              loadedDocumentData.coverImage = finalCover;
+              loadedDocumentData.imageCount = imgCount;
+            }
+            console.info("[Quill-Q] Saved Full Page coverImage:", finalCover);
+          } else {
+            console.info("[Quill-Q] Full Page coverImage: no https/data image found (matches:", imgCount, ")");
+          }
+        } catch (e) {
+          console.warn("[Quill-Q] coverImage extraction skipped:", e && e.message);
+        }
+      })();
+    }
     if (iframeEl) {
       iframeEl.onload = () => {
         if (loadingEl) loadingEl.classList.add("view-hidden");
@@ -1124,6 +1231,77 @@
         titleInput.style.cursor = "text";
       }
     }
+  }
+
+  let docViewsUnsub = null;
+  let docViewersUnsub = null;
+  let docPresenceTimer = null;
+
+  function initDocViewsAndLivePresence(docId) {
+    const pill = document.getElementById("editor-views-pill");
+    const liveEl = document.getElementById("editor-live-count");
+    const totalEl = document.getElementById("editor-total-views");
+    if (!db || !docId || !currentUser) return;
+
+    if (docViewsUnsub) { try { docViewsUnsub(); } catch (e) {} docViewsUnsub = null; }
+    if (docViewersUnsub) { try { docViewersUnsub(); } catch (e) {} docViewersUnsub = null; }
+    if (docPresenceTimer) { clearInterval(docPresenceTimer); docPresenceTimer = null; }
+
+    const statsRef = db.collection("docViewStats").doc(docId);
+    const viewersCol = getSubjectCollectionDocRef().collection("documents").doc(docId).collection("viewers");
+    const myUid = currentUser.uid;
+    const myViewerRef = viewersCol.doc(myUid);
+
+    // 1. Increment view count once per browser session for this doc
+    const sessionKey = `quill_doc_viewed_${docId}`;
+    let alreadyCounted = false;
+    try { alreadyCounted = sessionStorage.getItem(sessionKey) === "1"; } catch (e) {}
+    if (!alreadyCounted) {
+      try { sessionStorage.setItem(sessionKey, "1"); } catch (e) {}
+      statsRef.set({
+        views: firebase.firestore.FieldValue.increment(1),
+        updatedAt: firebase.firestore.FieldValue.serverTimestamp()
+      }, { merge: true }).catch(() => {});
+    }
+
+    // 2. Live total views listener
+    docViewsUnsub = statsRef.onSnapshot((snap) => {
+      const views = (snap && snap.exists && typeof snap.data().views === "number") ? snap.data().views : 0;
+      if (totalEl) totalEl.textContent = `${views} ${views === 1 ? "view" : "views"}`;
+      if (pill) pill.classList.remove("view-hidden");
+    }, () => {});
+
+    // 3. Real-time live viewer presence (heartbeat every 35s, considered live for 90s)
+    const writePresence = (isOnline) => {
+      myViewerRef.set({
+        online: Boolean(isOnline),
+        lastSeen: Date.now()
+      }, { merge: true }).catch(() => {});
+    };
+
+    writePresence(!document.hidden);
+    docPresenceTimer = setInterval(() => {
+      if (!document.hidden) writePresence(true);
+    }, 35000);
+
+    if (!window._quillDocPresenceBound) {
+      window._quillDocPresenceBound = true;
+      document.addEventListener("visibilitychange", () => writePresence(!document.hidden));
+      window.addEventListener("pagehide", () => writePresence(false));
+    }
+
+    docViewersUnsub = viewersCol.onSnapshot((snap) => {
+      const now = Date.now();
+      let liveCount = 0;
+      snap.forEach((d) => {
+        const data = d.data();
+        if (data && data.online && data.lastSeen && (now - data.lastSeen) < 90000) {
+          liveCount++;
+        }
+      });
+      if (liveEl) liveEl.textContent = `${Math.max(1, liveCount)} live`;
+      if (pill) pill.classList.remove("view-hidden");
+    }, () => {});
   }
 
   function renderAuthorBadge(data) {
@@ -1995,6 +2173,23 @@
         publishDocumentToClass();
       });
     }
+
+    // Mobile More-menu proxy shortcuts for Highlight / Pen / Note
+    const proxyMap = [
+      ["btn-menu-highlighter", "btn-highlighter-mode"],
+      ["btn-menu-pen", "btn-teacher-pen"],
+      ["btn-menu-note", "btn-create-pinned-note"]
+    ];
+    proxyMap.forEach(([menuId, targetId]) => {
+      const mBtn = document.getElementById(menuId);
+      if (mBtn) {
+        mBtn.addEventListener("click", () => {
+          if (moreMenu) moreMenu.classList.add("view-hidden");
+          const tBtn = document.getElementById(targetId);
+          if (tBtn) tBtn.click();
+        });
+      }
+    });
 
     // Toggle Document Type (SuperAdmin only)
     const btnToggleType = document.getElementById("btn-toggle-type");

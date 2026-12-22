@@ -14,7 +14,27 @@
   const MAX_SITE_DRAFTS = 3;
   let documentsUnsubscribe = null;
   let allDocumentsCache = [];
+  const docViewCountsMap = new Map();
   const publishedDocIds = new Set();
+
+  async function hydrateSubjectDocViewCounts(docs) {
+    if (!db || !Array.isArray(docs) || docs.length === 0) return;
+    let changed = false;
+    await Promise.all(
+      docs.map(async (d) => {
+        if (!d || !d.id || docViewCountsMap.has(d.id)) return;
+        try {
+          const snap = await db.collection("docViewStats").doc(d.id).get();
+          const v = (snap && snap.exists && typeof snap.data().views === "number") ? snap.data().views : 0;
+          docViewCountsMap.set(d.id, v);
+          const el = document.querySelector(`.doc-card-views[data-views-for="${d.id}"] .doc-card-views-num`);
+          if (el) el.textContent = String(v);
+          changed = true;
+        } catch (e) {}
+      })
+    );
+    return changed;
+  }
 
   function getDraftSubjectDocPath(subjectId, classId) {
     if (!subjectId) return getSubjectDocPath();
@@ -655,7 +675,49 @@
       card.tabIndex = 0;
 
       const title = doc.title || "Untitled Document";
-      const excerpt = doc.excerpt || "Empty document...";
+      let excerpt = doc.excerpt || "Empty document...";
+      let previewImg = (doc.coverImage && /^https:\/\//.test(doc.coverImage)) ? doc.coverImage : "";
+      let imgCount = Number(doc.imageCount || 0);
+
+      // Detect embedded images/files on ANY doc that doesn't already have coverImage
+      const wasEmptyExcerpt = !excerpt || excerpt === "Empty document...";
+      if (!previewImg && doc.renderMode === "html_page" && doc.htmlContent && typeof doc.htmlContent === "string") {
+        const imgRe = /<img[^>]+src=["'](https:\/\/[^"']+)["']/gi;
+        let m;
+        while ((m = imgRe.exec(doc.htmlContent)) !== null) {
+          imgCount++;
+          if (!previewImg) previewImg = m[1];
+        }
+      } else if (!previewImg && doc.content) {
+        try {
+          const parsed = typeof doc.content === "string" ? JSON.parse(doc.content) : doc.content;
+          const allBlocks = Array.isArray(parsed)
+            ? parsed
+            : (parsed && Array.isArray(parsed.pages) ? parsed.pages.flatMap((p) => p.blocks || []) : []);
+          let fCount = 0;
+          const walk = (arr) => {
+            if (!Array.isArray(arr)) return;
+            for (const b of arr) {
+              if (!b || typeof b !== "object") continue;
+              if (b.type === "image") {
+                imgCount++;
+                const u = b.props && b.props.url ? String(b.props.url) : "";
+                if (!previewImg && /^https:\/\//.test(u)) previewImg = u;
+              } else if (b.type === "file") {
+                fCount++;
+              }
+              if (Array.isArray(b.children)) walk(b.children);
+            }
+          };
+          walk(allBlocks);
+          if (wasEmptyExcerpt) {
+            const parts = [];
+            if (imgCount > 0) parts.push(`📷 ${imgCount} ${imgCount === 1 ? "photo" : "photos"}`);
+            if (fCount > 0) parts.push(`📎 ${fCount} ${fCount === 1 ? "file" : "files"}`);
+            if (parts.length > 0) excerpt = parts.join(" • ");
+          }
+        } catch (e) {}
+      }
       const isExercise = doc.docType === "exercise";
       const isDraft = doc.isPublished === false;
       const isHtmlPage = doc.renderMode === "html_page";
@@ -706,8 +768,21 @@
           </div>
         </div>
 
-        <h3 class="doc-card-title">${escapeHtml(title)}</h3>
-        <p class="doc-card-excerpt">${escapeHtml(excerpt)}</p>
+        ${previewImg ? `
+          <div class="doc-card-media-row">
+            <div class="doc-card-media-preview">
+              <img src="${escapeHtml(previewImg)}" alt="${escapeHtml(title)}" loading="lazy" />
+              ${imgCount > 1 ? `<span class="doc-card-media-count">+${imgCount - 1}</span>` : ""}
+            </div>
+            <div class="doc-card-media-meta">
+              <h3 class="doc-card-title">${escapeHtml(title)}</h3>
+              <p class="doc-card-excerpt">${escapeHtml(excerpt)}</p>
+            </div>
+          </div>
+        ` : `
+          <h3 class="doc-card-title">${escapeHtml(title)}</h3>
+          <p class="doc-card-excerpt">${escapeHtml(excerpt)}</p>
+        `}
 
         <div class="doc-card-footer">
           <div class="doc-card-author">
@@ -720,13 +795,14 @@
             <div class="doc-card-meta">
               <div class="doc-card-author-row">
                 <span class="doc-card-author-name">${escapeHtml(authorName)}</span>
-                ${isEditedByOther ? `
-                  <span class="doc-card-editor-badge" title="Edited by ${escapeHtml(lastEditorName)}"><i class="fi fi-rr-edit"></i> Edited by ${escapeHtml(lastEditorName)}</span>
-                ` : ""}
               </div>
               <span class="doc-card-time">${timeAgo}</span>
             </div>
           </div>
+          <span class="doc-card-views" data-views-for="${doc.id}" title="Total views">
+            <i class="fi fi-rr-eye"></i>
+            <span class="doc-card-views-num">${docViewCountsMap.has(doc.id) ? docViewCountsMap.get(doc.id) : "0"}</span>
+          </span>
         </div>
       `;
 
@@ -1018,6 +1094,8 @@
         docType: d.docType,
         isPublished: d.isPublished !== false,
         renderMode: d.renderMode || null,
+        coverImage: d.coverImage || null,
+        imageCount: d.imageCount || 0,
         authorId: d.authorId,
         authorName: d.authorName,
         authorRole: d.authorRole,
@@ -1179,6 +1257,7 @@
     const q = searchInput ? searchInput.value.toLowerCase().trim() : "";
     if (!q) {
       renderDocumentCards(targetList);
+      hydrateSubjectDocViewCounts(targetList);
       return;
     }
 
@@ -1190,6 +1269,7 @@
     });
 
     renderDocumentCards(filtered);
+    hydrateSubjectDocViewCounts(filtered);
   }
 
   function showToast(msg, type = "success") {

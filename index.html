@@ -43,7 +43,7 @@
     <link rel="stylesheet" href="https://cdn-uicons.flaticon.com/2.6.0/uicons-solid-straight/css/uicons-solid-straight.css" />
     <link rel="stylesheet" href="https://cdn-uicons.flaticon.com/2.6.0/uicons-solid-rounded/css/uicons-solid-rounded.css" />
   </noscript>
-  <link rel="stylesheet" href="styles.min.css?v=188" />
+  <link rel="stylesheet" href="styles.min.css?v=195" />
   <script>(function(){try{var p=localStorage.getItem("quill_doc_reading_theme")||"auto";var t=p==="auto"?((window.matchMedia&&window.matchMedia("(prefers-color-scheme: dark)").matches)?"dark":"light"):p;if(t==="dark"){document.documentElement.setAttribute("data-doc-theme","dark");}}catch(e){}})();</script>
 
   <!-- Speculation Rules API for instant 0ms pre-rendering of subject & editor pages -->
@@ -746,6 +746,9 @@
               </div>
             </div>
 
+            <!-- Study & Mochi Progress + Published Docs (matches clickable chat member profile) -->
+            <div class="own-profile-insights-mount" id="own-profile-insights-mount"></div>
+
             <!-- ADMIN ONLY LINK: Dedicated Admin Portal Card -->
             <div class="admin-portal-cta-card view-hidden" id="profile-admin-cta">
               <div class="admin-portal-cta-left">
@@ -1217,7 +1220,7 @@
 
   <script defer src="academic-config.js?v=64"></script>
   <script defer src="profile-manager.js?v=64"></script>
-  <script defer src="app.min.js?v=138"></script>
+  <script defer src="app.min.js?v=146"></script>
   <!-- Mobile-only Homeworks Circular FAB (direct child of body so position: fixed locks to viewport bottom-right) -->
   <div class="hw-mobile-fab-wrap" id="hw-mobile-fab-wrap">
     <div class="hw-mobile-fab-menu" id="hw-mobile-fab-menu" role="menu" aria-label="Add item">
