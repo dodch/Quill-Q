@@ -223,8 +223,8 @@
       }
       if (subtitleEl) {
         subtitleEl.textContent = overLimit
-          ? `There is a maximum of ${MAX_SITE_DRAFTS} unpublished drafts allowed across the whole site. Open & publish one, or delete drafts to free up space.`
-          : `You now have space to create a new document!`;
+          ? `Max ${MAX_SITE_DRAFTS} unpublished drafts allowed across the site. Unused drafts auto-delete after 30 days.`
+          : `You now have space to create a new document! Unused drafts auto-delete after 30 days.`;
       }
       if (continueBtn) {
         continueBtn.disabled = overLimit;
@@ -829,6 +829,12 @@
       if (isDraft) {
         card.classList.add("is-draft-card");
       }
+      const draftDaysLeft = isDraft
+        ? (() => {
+            const ts = getTimestampMs(doc.updatedAt || doc.createdAt);
+            return ts > 0 ? Math.max(0, Math.ceil((DRAFT_TTL_MS - (Date.now() - ts)) / (24 * 60 * 60 * 1000))) : 30;
+          })()
+        : null;
       const authorName = doc.authorName || "Student";
       const authorRole = doc.authorRole || "Student";
       const authorAvatar = doc.authorAvatar || doc.authorPhotoURL || "assets/avatar.jpg";
@@ -846,9 +852,9 @@
               <span>${badgeLabel}</span>
             </span>
             ${isDraft ? `
-              <span class="doc-card-badge doc-badge-draft" title="Hidden from students until you click Publish">
+              <span class="doc-card-badge doc-badge-draft" title="Hidden from students until published • Auto-deletes in ${draftDaysLeft} ${draftDaysLeft === 1 ? "day" : "days"}">
                 <i class="fi fi-rr-eye-crossed"></i>
-                <span>Draft</span>
+                <span>Draft &bull; ${draftDaysLeft}d left</span>
               </span>
             ` : ""}
           </div>
@@ -880,26 +886,35 @@
           <p class="doc-card-excerpt">${escapeHtml(excerpt)}</p>
         `}
 
-        <div class="doc-card-footer">
-          <div class="doc-card-author">
-            <div class="doc-card-avatars-wrap">
-              <img src="${escapeHtml(authorAvatar)}" alt="${escapeHtml(authorName)}" class="doc-card-avatar doc-avatar-author" title="Author: ${escapeHtml(authorName)}" referrerpolicy="no-referrer" onerror="this.src='assets/avatar.jpg'" />
-              ${isEditedByOther ? `
-                <img src="${escapeHtml(lastEditorAvatar)}" alt="${escapeHtml(lastEditorName)}" class="doc-card-avatar doc-avatar-editor" title="Edited by: ${escapeHtml(lastEditorName)}" referrerpolicy="no-referrer" onerror="this.src='assets/avatar.jpg'" />
-              ` : ""}
-            </div>
-            <div class="doc-card-meta">
-              <div class="doc-card-author-row">
-                <span class="doc-card-author-name">${escapeHtml(authorName)}</span>
-              </div>
-              <span class="doc-card-time">${timeAgo}</span>
-            </div>
+        ${isDraft ? `
+          <div class="doc-card-footer doc-card-footer-draft">
+            <span class="doc-draft-private-note">
+              <i class="fi fi-rr-lock"></i>
+              <span>Private draft &bull; ${timeAgo}</span>
+            </span>
           </div>
-          <span class="doc-card-views" data-views-for="${doc.id}" title="Total views">
-            <i class="fi fi-rr-eye"></i>
-            <span class="doc-card-views-num">${docViewCountsMap.has(doc.id) ? docViewCountsMap.get(doc.id) : "0"}</span>
-          </span>
-        </div>
+        ` : `
+          <div class="doc-card-footer">
+            <div class="doc-card-author">
+              <div class="doc-card-avatars-wrap">
+                <img src="${escapeHtml(authorAvatar)}" alt="${escapeHtml(authorName)}" class="doc-card-avatar doc-avatar-author" title="Author: ${escapeHtml(authorName)}" referrerpolicy="no-referrer" onerror="this.src='assets/avatar.jpg'" />
+                ${isEditedByOther ? `
+                  <img src="${escapeHtml(lastEditorAvatar)}" alt="${escapeHtml(lastEditorName)}" class="doc-card-avatar doc-avatar-editor" title="Edited by: ${escapeHtml(lastEditorName)}" referrerpolicy="no-referrer" onerror="this.src='assets/avatar.jpg'" />
+                ` : ""}
+              </div>
+              <div class="doc-card-meta">
+                <div class="doc-card-author-row">
+                  <span class="doc-card-author-name">${escapeHtml(authorName)}</span>
+                </div>
+                <span class="doc-card-time">${timeAgo}</span>
+              </div>
+            </div>
+            <span class="doc-card-views" data-views-for="${doc.id}" title="Total views">
+              <i class="fi fi-rr-eye"></i>
+              <span class="doc-card-views-num">${docViewCountsMap.has(doc.id) ? docViewCountsMap.get(doc.id) : "0"}</span>
+            </span>
+          </div>
+        `}
       `;
 
       // Entire card clicks open the editor (unless clicking share or delete)
@@ -1376,8 +1391,14 @@
       tabCountExercises.classList.toggle("has-items", exercisesList.length > 0);
     }
 
-    // 2. Select target list based on active tab
-    const targetList = activeTab === "exercises" ? exercisesList : docsList;
+    // 2. Select target list based on active tab & always pin drafts to the top
+    const rawTarget = activeTab === "exercises" ? exercisesList : docsList;
+    const targetList = rawTarget.slice().sort((a, b) => {
+      const aDraft = a && a.isPublished === false ? 1 : 0;
+      const bDraft = b && b.isPublished === false ? 1 : 0;
+      if (aDraft !== bDraft) return bDraft - aDraft;
+      return getTimestampMs(b.updatedAt || b.createdAt) - getTimestampMs(a.updatedAt || a.createdAt);
+    });
 
     // 3. Search query filtering
     const q = searchInput ? searchInput.value.toLowerCase().trim() : "";

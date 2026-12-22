@@ -1057,7 +1057,7 @@
       draftBanner.innerHTML = `
         <div class="pdf-draft-banner-text">
           <i class="fi fi-rr-eye"></i>
-          <span><strong>Draft Preview</strong> — Only you can see this PDF until you publish it.</span>
+          <span><strong>Draft Preview</strong> — Only you can see this PDF until you publish it. Drafts auto-delete after 30 days.</span>
         </div>
         <div class="pdf-draft-banner-actions">
           <button type="button" class="editor-btn-secondary pdf-draft-banner-discard">Discard</button>

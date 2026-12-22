@@ -9561,20 +9561,28 @@ html.authed-start #dashboard-app:not(.dashboard-hidden) {
 }
 
 .doc-card.is-draft-card {
-  border-style: dashed;
-  opacity: 0.92;
+  border-style: dashed !important;
+  border-width: 1.5px !important;
+  border-color: #d4a12a !important;
+  background: linear-gradient(180deg, #fffdf5 0%, #fcf5e1 100%) !important;
+  opacity: 0.96;
+}
+
+body[data-doc-theme="dark"] .doc-card.is-draft-card {
+  border-color: rgba(245, 190, 79, 0.55) !important;
+  background: linear-gradient(180deg, rgba(245, 158, 11, 0.1) 0%, rgba(28, 25, 20, 0.98) 100%) !important;
 }
 
 .doc-card-badge.doc-badge-draft {
-  background: #fff3bf;
-  color: #7c5200;
-  border-color: #c99700;
+  background: #fff1b8 !important;
+  color: #704900 !important;
+  border: 1px solid #d4a12a !important;
 }
 
-body.subject-hub-page[data-doc-theme="dark"] .doc-card-badge.doc-badge-draft {
-  background: rgba(248, 203, 114, 0.18);
-  color: #f8cb72;
-  border-color: rgba(248, 203, 114, 0.45);
+body[data-doc-theme="dark"] .doc-card-badge.doc-badge-draft {
+  background: rgba(245, 158, 11, 0.22) !important;
+  color: #ffd67a !important;
+  border: 1px solid rgba(245, 190, 79, 0.55) !important;
 }
 
 /* Draft Limit Manager Modal (Modern Soft Card Style matching Subject Hub) */
@@ -20507,6 +20515,50 @@ body[data-doc-theme="dark"].subject-hub-page .doc-card:has(.doc-badge-html) {
 body[data-doc-theme="dark"].subject-hub-page .doc-card:has(.doc-badge-exercise) {
   background: linear-gradient(180deg, #2a241a 0%, #211f1c 38%) !important;
   border-color: #423726 !important;
+}
+
+body.subject-hub-page .doc-card.is-draft-card {
+  border-style: dashed !important;
+  border-width: 1.5px !important;
+  border-color: #d4a12a !important;
+  background: linear-gradient(180deg, #fff9e6 0%, #fcf4dc 55%) !important;
+}
+
+body.subject-hub-page .doc-card.is-draft-card .doc-card-badge.doc-badge-draft {
+  background: #ffedb0 !important;
+  color: #6b4500 !important;
+  border: 1px solid #d4a12a !important;
+}
+
+body[data-doc-theme="dark"].subject-hub-page .doc-card.is-draft-card {
+  border-style: dashed !important;
+  border-width: 1.5px !important;
+  border-color: rgba(245, 190, 79, 0.72) !important;
+  background: linear-gradient(180deg, rgba(245, 158, 11, 0.16) 0%, #221f1a 52%) !important;
+  box-shadow: 0 2px 12px rgba(245, 158, 11, 0.08) !important;
+}
+
+body[data-doc-theme="dark"].subject-hub-page .doc-card.is-draft-card .doc-card-badge.doc-badge-draft {
+  background: rgba(245, 158, 11, 0.24) !important;
+  color: #ffd884 !important;
+  border: 1px solid rgba(245, 190, 79, 0.65) !important;
+}
+
+.doc-card-footer-draft {
+  justify-content: flex-start !important;
+}
+
+.doc-draft-private-note {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: #8a6010;
+}
+
+body[data-doc-theme="dark"] .doc-draft-private-note {
+  color: #f4ca75;
 }
 
 body[data-doc-theme="dark"].subject-hub-page .doc-card-title {
