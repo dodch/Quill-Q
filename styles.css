@@ -20972,6 +20972,30 @@ body[data-doc-theme="dark"].subject-hub-page .doc-card.has-cover-image .doc-card
   text-shadow: 0 1px 12px rgba(0, 0, 0, 0.85), 0 0 2px rgba(0, 0, 0, 0.55);
 }
 
+/* Smooth vertical glide for overflowing multi-line card titles (reveals last line without ...) */
+body.subject-hub-page .doc-card-title.is-title-sliding {
+  display: block !important;
+  -webkit-line-clamp: unset !important;
+  line-clamp: unset !important;
+  max-height: calc(1.3em * 3) !important;
+  overflow: hidden !important;
+  -webkit-mask-image: linear-gradient(to bottom, #000 0%, #000 82%, transparent 100%);
+  mask-image: linear-gradient(to bottom, #000 0%, #000 82%, transparent 100%);
+}
+
+body.subject-hub-page .doc-card-title-inner {
+  display: block;
+}
+
+body.subject-hub-page .doc-card-title.is-title-sliding .doc-card-title-inner {
+  animation: docTitleRevealSlide 8s ease-in-out infinite alternate;
+}
+
+@keyframes docTitleRevealSlide {
+  0%, 20% { transform: translateY(0); }
+  80%, 100% { transform: translateY(var(--title-slide-y, -1.3em)); }
+}
+
 body.subject-hub-page .doc-card.is-draft-card {
   border-style: dashed !important;
   border-width: 1.5px !important;

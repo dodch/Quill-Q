@@ -916,7 +916,7 @@
           </div>
         </div>
 
-        <h3 class="doc-card-title">${escapeHtml(title)}</h3>
+        <h3 class="doc-card-title"><span class="doc-card-title-inner">${escapeHtml(title)}</span></h3>
         <p class="doc-card-excerpt">${escapeHtml(excerpt)}</p>
 
         ${isDraft ? `
@@ -1016,6 +1016,19 @@
           el.classList.add("is-marquee");
         } else {
           el.classList.remove("is-marquee");
+        }
+      });
+
+      // Gently glide overflowing multi-line titles vertically so the last line slides into view
+      docsGrid.querySelectorAll(".doc-card-title").forEach((titleEl) => {
+        const inner = titleEl.querySelector(".doc-card-title-inner");
+        if (!inner) return;
+        const overflowY = inner.scrollHeight - titleEl.clientHeight;
+        if (overflowY > 3) {
+          inner.style.setProperty("--title-slide-y", `-${Math.ceil(overflowY + 2)}px`);
+          titleEl.classList.add("is-title-sliding");
+        } else {
+          titleEl.classList.remove("is-title-sliding");
         }
       });
     });
