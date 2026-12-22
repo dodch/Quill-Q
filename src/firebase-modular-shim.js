@@ -16,8 +16,10 @@ import {
 import {
   initializeFirestore,
   getFirestore,
+  memoryLocalCache,
   persistentLocalCache,
   persistentMultipleTabManager,
+  enableNetwork as modularEnableNetwork,
   collection as modularCollection,
   doc as modularDoc,
   getDoc,
@@ -74,13 +76,25 @@ function ensureRawFirestore() {
   if (_rawDb) return _rawDb;
   const app = ensureApp();
   if (!app) return null;
+  const isIosWebKit = typeof navigator !== "undefined" && (
+    /iPad|iPhone|iPod/.test(navigator.userAgent || "") ||
+    (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1)
+  );
   try {
-    _rawDb = initializeFirestore(app, {
-      experimentalAutoDetectLongPolling: true,
-      localCache: persistentLocalCache({
-        tabManager: persistentMultipleTabManager()
-      })
-    });
+    _rawDb = initializeFirestore(
+      app,
+      isIosWebKit
+        ? {
+            experimentalForceLongPolling: true,
+            localCache: memoryLocalCache()
+          }
+        : {
+            experimentalAutoDetectLongPolling: true,
+            localCache: persistentLocalCache({
+              tabManager: persistentMultipleTabManager()
+            })
+          }
+    );
   } catch (e) {
     try {
       _rawDb = getFirestore(app);
@@ -260,6 +274,7 @@ function firebaseFirestore() {
       },
       settings: () => {},
       enablePersistence: () => Promise.resolve(),
+      enableNetwork: () => modularEnableNetwork(rawDb),
       terminate: () => modularTerminate(rawDb),
       clearPersistence: () => clearIndexedDbPersistence(rawDb)
     };
