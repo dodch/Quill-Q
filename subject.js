@@ -1077,16 +1077,9 @@
         if (wrap && track && copy) {
           const overflowX = Math.ceil(copy.scrollWidth - wrap.clientWidth);
           if (overflowX > 4) {
-            const gapPx = 28;
-            const dup = document.createElement("span");
-            dup.className = "doc-title-last-copy is-dup";
-            dup.setAttribute("aria-hidden", "true");
-            dup.textContent = tailPart;
-            dup.style.marginLeft = `${gapPx}px`;
-            track.appendChild(dup);
-            const durSec = Math.max(5.5, Math.min(18, (copy.scrollWidth + gapPx) / 28));
+            const durSec = Math.max(4.5, Math.min(14, overflowX / 24 + 3));
             track.style.setProperty("--marquee-dur", `${durSec.toFixed(1)}s`);
-            track.style.setProperty("--marquee-shift", `-${Math.ceil(copy.scrollWidth + gapPx)}px`);
+            track.style.setProperty("--marquee-shift", `-${overflowX + 10}px`);
             titleEl.classList.add("is-title-last-slide");
           } else {
             inner.textContent = fullText;

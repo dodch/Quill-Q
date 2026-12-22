@@ -21010,7 +21010,7 @@ body.subject-hub-page .doc-title-last-wrap {
     align-items: center;
     white-space: nowrap;
     will-change: transform;
-    animation: docTitleLastLineSlide var(--marquee-dur, 8s) linear infinite;
+    animation: docTitleLastLineSlide var(--marquee-dur, 7s) ease-in-out infinite alternate;
   }
 }
 
@@ -21026,8 +21026,8 @@ body.subject-hub-page .doc-title-last-copy {
 }
 
 @keyframes docTitleLastLineSlide {
-  from { transform: translateX(0); }
-  to { transform: translateX(var(--marquee-shift, -100%)); }
+  0%, 18% { transform: translateX(0); }
+  82%, 100% { transform: translateX(var(--marquee-shift, -40px)); }
 }
 
 body.subject-hub-page .doc-card.is-draft-card {
