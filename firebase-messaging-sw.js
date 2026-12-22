@@ -4,7 +4,7 @@
 importScripts('https://www.gstatic.com/firebasejs/10.13.0/firebase-app-compat.js');
 importScripts('https://www.gstatic.com/firebasejs/10.13.0/firebase-messaging-compat.js');
 
-const CACHE_NAME = 'quill-q-static-v5';
+const CACHE_NAME = 'quill-q-static-v6';
 const PRECACHE_ASSETS = [
   './',
   './index.html',
@@ -73,7 +73,11 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  const isVersionedBundle = url.pathname.includes('/libs/') && url.search.includes('v=');
+  const isVersionedBundle = (
+    url.pathname.includes('/libs/') ||
+    url.pathname.endsWith('.min.js') ||
+    url.pathname.endsWith('.min.css')
+  ) && url.search.includes('v=');
   if (isVersionedBundle) {
     event.respondWith(
       caches.open(CACHE_NAME).then(async (cache) => {

@@ -24,14 +24,17 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Caveat:wght@500;600;700&family=Inter:wght@400;500;600;700&family=Outfit:wght@400;500;600;700&family=Patrick+Hand&display=swap" rel="stylesheet" />
   <link href="https://fonts.googleapis.com/css2?family=Noto+Sans:ital,wght@0,400;0,500;0,600;0,700;1,400&family=Noto+Sans+Arabic:wght@400;500;600;700&family=Noto+Sans+Math&family=Noto+Sans+Symbols:wght@400;500;600;700&family=Noto+Sans+Symbols+2&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="https://cdn-uicons.flaticon.com/2.6.0/uicons-solid-rounded/css/uicons-solid-rounded.css" />
-  <link rel="stylesheet" href="https://cdn-uicons.flaticon.com/2.6.0/uicons-regular-rounded/css/uicons-regular-rounded.css" />
+  <link rel="stylesheet" href="https://cdn-uicons.flaticon.com/2.6.0/uicons-solid-rounded/css/uicons-solid-rounded.css" media="print" onload="this.media='all'" />
+  <link rel="stylesheet" href="https://cdn-uicons.flaticon.com/2.6.0/uicons-regular-rounded/css/uicons-regular-rounded.css" media="print" onload="this.media='all'" />
+  <noscript>
+    <link rel="stylesheet" href="https://cdn-uicons.flaticon.com/2.6.0/uicons-solid-rounded/css/uicons-solid-rounded.css" />
+    <link rel="stylesheet" href="https://cdn-uicons.flaticon.com/2.6.0/uicons-regular-rounded/css/uicons-regular-rounded.css" />
+  </noscript>
 
   <!-- Stylesheets -->
-  <link rel="stylesheet" href="styles.min.css?v=219" />
+  <link rel="stylesheet" href="styles.min.css?v=226" />
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.22/dist/katex.min.css" crossorigin="anonymous" />
   <script>(function(){try{var p=localStorage.getItem("quill_doc_reading_theme")||"auto";var t=p==="auto"?((window.matchMedia&&window.matchMedia("(prefers-color-scheme: dark)").matches)?"dark":"light"):p;if(t==="dark"){document.documentElement.setAttribute("data-doc-theme","dark");}}catch(e){}})();</script>
-  <link rel="stylesheet" href="libs/blocknote-react.bundle.css?v=3" />
 
   <style>
     html, body {
@@ -661,24 +664,36 @@
   <div class="inapp-toast-container" id="inapp-toast-container" aria-live="polite" aria-atomic="true"></div>
 
   <!-- Firebase SDKs (Compat) -->
-  <script src="https://www.gstatic.com/firebasejs/10.13.0/firebase-app-compat.js"></script>
-  <script src="https://www.gstatic.com/firebasejs/10.13.0/firebase-auth-compat.js"></script>
-  <script src="https://www.gstatic.com/firebasejs/10.13.0/firebase-firestore-compat.js"></script>
-  <script src="https://www.gstatic.com/firebasejs/10.13.0/firebase-storage-compat.js"></script>
+  <script defer src="https://www.gstatic.com/firebasejs/10.13.0/firebase-app-compat.js"></script>
+  <script defer src="https://www.gstatic.com/firebasejs/10.13.0/firebase-auth-compat.js"></script>
+  <script defer src="https://www.gstatic.com/firebasejs/10.13.0/firebase-firestore-compat.js"></script>
+  <script defer src="https://www.gstatic.com/firebasejs/10.13.0/firebase-storage-compat.js"></script>
 
   <!-- Quill-Q Shared Scripts -->
-  <script src="firebase-config.js?v=3"></script>
-  <script src="academic-config.js?v=64"></script>
-  <script src="subjects-config.js"></script>
-  <script src="custom-dialog.js?v=2"></script>
+  <script defer src="firebase-config.js?v=3"></script>
+  <script defer src="academic-config.js?v=64"></script>
+  <script defer src="subjects-config.js"></script>
+  <script defer src="custom-dialog.js?v=2"></script>
 
-  <!-- React + BlockNote + Mantine Bundle -->
-  <script src="libs/blocknote-react.bundle.js?v=11"></script>
-
-  <!-- BlockNote Standalone Editor Controller -->
-  <script src="editor.js?v=47"></script>
+  <!-- BlockNote Standalone Editor Controller (lazy-loads React/BlockNote bundle only when needed) -->
+  <script defer src="editor.min.js?v=48"></script>
   <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.22/dist/katex.min.js" crossorigin="anonymous"></script>
   <script defer src="latex-math.js?v=3"></script>
-  <script defer src="winter-snow.js?v=82"></script>
+  <script>
+    (function(){
+      var loadSnow = function(){
+        if (document.getElementById("quill-winter-snow-js")) return;
+        var s = document.createElement("script");
+        s.id = "quill-winter-snow-js";
+        s.src = "winter-snow.min.js?v=84";
+        s.async = true;
+        document.body.appendChild(s);
+      };
+      window.addEventListener("load", function(){
+        if ("requestIdleCallback" in window) requestIdleCallback(loadSnow, { timeout: 1500 });
+        else setTimeout(loadSnow, 250);
+      }, { once: true });
+    })();
+  </script>
 </body>
 </html>

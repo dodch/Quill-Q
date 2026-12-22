@@ -378,5 +378,20 @@ service cloud.firestore {
         request.resource.data.lastVisitAt == request.time;
       allow delete: if false;
     }
+
+    // Lightweight per-class published document metadata index (avoids 14-subject full-body downloads on startup)
+    match /classDocIndex/{classId} {
+      allow read: if isApprovedUser() && (
+        isSuperAdmin() ||
+        isTeacherOrAdmin() ||
+        getUserClass() == classId
+      );
+      allow create, update: if isApprovedUser() && (
+        isSuperAdmin() ||
+        isTeacherOrAdmin() ||
+        getUserClass() == classId
+      );
+      allow delete: if isSuperAdmin();
+    }
   }
 }

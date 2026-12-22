@@ -626,8 +626,15 @@ function bindServerSchedule(user) {
   setScheduleClassAndGroup(currentActiveScheduleClass, currentActiveScheduleGroup);
 
   if (db) {
+    // Cached one-time fetch instead of permanent onSnapshot stream (saves WebChannel overhead)
     try {
-      scheduleUnsubscribe = db.collection("schedules").onSnapshot(async (snapshot) => {
+      const schedSyncKey = "quill_q_schedules_synced_v1";
+      let alreadySynced = false;
+      try { alreadySynced = sessionStorage.getItem(schedSyncKey) === "1"; } catch (e) {}
+      if (alreadySynced && (allSchedulesCache.grp1 || allSchedulesCache.grp2)) {
+        return;
+      }
+      db.collection("schedules").get().then((snapshot) => {
         if (!snapshot.empty) {
           snapshot.forEach((doc) => {
             if (doc.exists) {
@@ -637,19 +644,16 @@ function bindServerSchedule(user) {
               if (docId.includes("_")) {
                 const parts = docId.split("_");
                 if (parts.length === 3) {
-                  // e.g. 2ang-trad_grp1_Mon
                   const [cId, gId, dKey] = parts;
                   const sKey = `${cId}_${gId}`;
                   if (!allSchedulesCache[sKey]) allSchedulesCache[sKey] = {};
                   allSchedulesCache[sKey][dKey] = data;
 
-                  // Backward compatibility for 2ang-aff
                   if (cId === "2ang-aff") {
                     if (!allSchedulesCache[gId]) allSchedulesCache[gId] = {};
                     allSchedulesCache[gId][dKey] = data;
                   }
                 } else if (parts.length === 2) {
-                  // e.g. grp1_Mon
                   const [gId, dKey] = parts;
                   if (!allSchedulesCache[gId]) allSchedulesCache[gId] = {};
                   allSchedulesCache[gId][dKey] = data;
@@ -659,7 +663,6 @@ function bindServerSchedule(user) {
                   allSchedulesCache[sKey][dKey] = data;
                 }
               } else {
-                // legacy docId (Mon, Tue) defaults to 2ang-aff grp1
                 if (!allSchedulesCache.grp1) allSchedulesCache.grp1 = {};
                 allSchedulesCache.grp1[docId] = data;
                 if (!allSchedulesCache["2ang-aff_grp1"]) allSchedulesCache["2ang-aff_grp1"] = {};
@@ -671,12 +674,13 @@ function bindServerSchedule(user) {
           try {
             if (allSchedulesCache.grp1) localStorage.setItem("quill_q_server_schedule_grp1", JSON.stringify(allSchedulesCache.grp1));
             if (allSchedulesCache.grp2) localStorage.setItem("quill_q_server_schedule_grp2", JSON.stringify(allSchedulesCache.grp2));
+            sessionStorage.setItem(schedSyncKey, "1");
           } catch (e) {}
 
           setScheduleClassAndGroup(currentActiveScheduleClass, currentActiveScheduleGroup);
         }
-      }, (err) => {
-        console.warn("Firestore schedule listener warning:", err);
+      }).catch((err) => {
+        console.warn("Firestore schedule fetch warning:", err);
       });
     } catch (err) {
       console.warn("Could not bind server schedule:", err);
@@ -1595,6 +1599,9 @@ function switchView(page) {
       if (hwNote) hwNote.classList.add("view-hidden");
       if (subjectsSide) subjectsSide.classList.remove("view-hidden");
       if (homeworksSide) homeworksSide.classList.add("view-hidden");
+      if (!quickNotesUnsubscribe && (pendingQuickNotesUser || currentUser)) {
+        bindQuickNotesListener(pendingQuickNotesUser || currentUser);
+      }
       renderSubjectsView();
     } else if (page === "homeworks") {
       if (viewHomeworks) viewHomeworks.classList.remove("view-hidden");
@@ -4536,7 +4543,22 @@ function initQuickNotesManager() {
   }, 30000);
 }
 
-// Attaches real-time listener to /quickNotes collection once user is authenticated
+// Lazy wrapper: only connects /quickNotes listener once user visits Subjects view
+let pendingQuickNotesUser = null;
+function requestQuickNotesListener(user) {
+  if (!user) {
+    pendingQuickNotesUser = null;
+    bindQuickNotesListener(null);
+    return;
+  }
+  pendingQuickNotesUser = user;
+  const viewSubjects = document.getElementById("view-subjects");
+  if (viewSubjects && !viewSubjects.classList.contains("view-hidden")) {
+    bindQuickNotesListener(user);
+  }
+}
+
+// Attaches real-time listener to /quickNotes collection once user opens Subjects
 function bindQuickNotesListener(user) {
   if (quickNotesUnsubscribe) {
     quickNotesUnsubscribe();
@@ -4695,6 +4717,30 @@ const GlobalOmniSearch = {
 
     try {
       const firestoreDb = firebase.firestore();
+
+      // Fast path: 1-read lightweight per-class metadata index (skips 14-subject full-body scan!)
+      if (!force) {
+        try {
+          const idxSnap = await firestoreDb.collection("classDocIndex").doc(activeClass).get();
+          if (idxSnap && idxSnap.exists) {
+            const idxData = idxSnap.data();
+            if (idxData && idxData.version === 2 && Array.isArray(idxData.items) && idxData.items.length > 0) {
+              this.docsIndex = idxData.items;
+              this.hasDocsLoaded = true;
+              this.loadedClassId = activeClass;
+              this.lastFetchTime = Date.now();
+              try {
+                sessionStorage.setItem(storageKey, JSON.stringify({
+                  timestamp: this.lastFetchTime,
+                  items: this.docsIndex
+                }));
+              } catch (e) {}
+              return this.docsIndex;
+            }
+          }
+        } catch (idxErr) {}
+      }
+
       const subjects = (window.AcademicRegistry && typeof window.AcademicRegistry.getSubjectsForClass === "function")
         ? window.AcademicRegistry.getSubjectsForClass(activeClass)
         : [];
@@ -4725,6 +4771,7 @@ const GlobalOmniSearch = {
           const items = [];
           snapshot.forEach((docSnap) => {
             const d = docSnap.data();
+            if (d.isPublished === false) return;
             items.push({
               id: docSnap.id,
               subjectId: subj.id,
@@ -4799,6 +4846,15 @@ const GlobalOmniSearch = {
           items: this.docsIndex
         }));
       } catch (e) {}
+
+      // Best-effort populate the lightweight 1-read metadata index for future visits
+      try {
+        firestoreDb.collection("classDocIndex").doc(activeClass).set({
+          version: 2,
+          items: this.docsIndex.slice(0, 300),
+          updatedAt: firebase.firestore.FieldValue.serverTimestamp()
+        }, { merge: true }).catch(() => {});
+      } catch (idxWriteErr) {}
 
     } catch (err) {
       console.warn("GlobalOmniSearch: error loading server docs", err);
@@ -5463,7 +5519,7 @@ function applyProfileToUI(profile) {
       homeAvatar.alt = "Default avatar";
     }
     if (homeName) homeName.textContent = "Student";
-    if (homeRoleIcon) homeRoleIcon.innerHTML = '<i class="fi fi-ss-student"></i>';
+    if (homeRoleIcon) homeRoleIcon.innerHTML = '<i class="fi fi-sr-graduation-cap"></i>';
     if (homeRoleText) homeRoleText.textContent = "Student";
     if (homeRoleAcademic) homeRoleAcademic.textContent = "English Business Grp 1";
     if (sideAvatar) {
@@ -5513,7 +5569,7 @@ function applyProfileToUI(profile) {
   }
   if (homeName) homeName.textContent = greetingName;
   if (homeRoleIcon) {
-    homeRoleIcon.innerHTML = isAdmin ? '<i class="fi fi-sr-shield-check"></i>' : (isTeacher ? '<i class="fi fi-sr-chalkboard-user"></i>' : '<i class="fi fi-ss-student"></i>');
+    homeRoleIcon.innerHTML = isAdmin ? '<i class="fi fi-sr-shield-check"></i>' : (isTeacher ? '<i class="fi fi-sr-chalkboard-user"></i>' : '<i class="fi fi-sr-graduation-cap"></i>');
   }
   if (homeRoleText) homeRoleText.textContent = roleDisplay;
   if (homeRoleAcademic) homeRoleAcademic.textContent = academicDisplay;
@@ -5847,7 +5903,7 @@ function initFirebaseAuthAndProfile() {
     } else {
       if (roleLabelStudent) roleLabelStudent.classList.add("selected");
       if (roleLabelTeacher) roleLabelTeacher.classList.remove("selected");
-      if (onboardingAvatarBadge) onboardingAvatarBadge.innerHTML = '<i class="fi fi-ss-student"></i>';
+      if (onboardingAvatarBadge) onboardingAvatarBadge.innerHTML = '<i class="fi fi-sr-graduation-cap"></i>';
 
       // For student: show First Name & Surname inputs, show student class/group dropdowns, hide teacher section
       if (rowStudentName) rowStudentName.classList.remove("view-hidden");
@@ -6365,7 +6421,7 @@ function initFirebaseAuthAndProfile() {
         bindUserTasks(null);
         bindServerSchedule(null);
         bindServerChat(null);
-        bindQuickNotesListener(null);
+        requestQuickNotesListener(null);
         navigateToPendingApproval(data);
       } else {
         const pendingPage = document.getElementById("pending-approval-page");
@@ -6375,7 +6431,7 @@ function initFirebaseAuthAndProfile() {
           bindUserTasks(user);
           bindServerSchedule(user);
           bindServerChat(user);
-          bindQuickNotesListener(user);
+          requestQuickNotesListener(user);
           if (typeof Notification !== "undefined" && Notification.permission === "granted") {
             registerDeviceFCMToken().catch(console.warn);
           }
@@ -6422,7 +6478,7 @@ function initFirebaseAuthAndProfile() {
             bindUserTasks(user);
             bindServerSchedule(user);
             bindServerChat(user);
-            bindQuickNotesListener(user);
+            requestQuickNotesListener(user);
             if (typeof Notification !== "undefined" && Notification.permission === "granted") {
               registerDeviceFCMToken().catch(console.warn);
             }
@@ -6432,7 +6488,7 @@ function initFirebaseAuthAndProfile() {
             bindUserTasks(null);
             bindServerSchedule(null);
             bindServerChat(null);
-            bindQuickNotesListener(null);
+            requestQuickNotesListener(null);
             navigateToPendingApproval(profile);
           }
         }
@@ -6444,7 +6500,7 @@ function initFirebaseAuthAndProfile() {
         bindUserTasks(null);
         bindServerSchedule(null);
         bindServerChat(null);
-        bindQuickNotesListener(null);
+        requestQuickNotesListener(null);
         applyProfileToUI(null);
       }
     });
@@ -6489,7 +6545,7 @@ function renderProfileView() {
 
   if (pAvatar) pAvatar.src = profile.photoURL || "assets/avatar.jpg";
   if (pBadge) {
-    pBadge.innerHTML = isAdmin ? '<i class="fi fi-sr-shield-check"></i>' : (isTeacher ? '<i class="fi fi-sr-chalkboard-user"></i>' : '<i class="fi fi-ss-student"></i>');
+    pBadge.innerHTML = isAdmin ? '<i class="fi fi-sr-shield-check"></i>' : (isTeacher ? '<i class="fi fi-sr-chalkboard-user"></i>' : '<i class="fi fi-sr-graduation-cap"></i>');
   }
   if (pFullName) pFullName.textContent = displayName;
   if (pEmail) pEmail.textContent = profile.email || "No email";
@@ -6718,6 +6774,283 @@ async function syncPublicMemberProfile(user, profile) {
   } catch (e) {}
 }
 
+let activeRosterTab = "enrolled";
+
+function updateRosterTabUI() {
+  const tabsBar = document.getElementById("roster-tabs-bar");
+  const toolbarEl = tabsBar ? tabsBar.closest(".roster-toolbar") : null;
+  const enrolledBtn = document.getElementById("roster-tab-enrolled");
+  const pendingBtn = document.getElementById("roster-tab-pending");
+  const enrolledCard = document.getElementById("roster-card-enrolled");
+  const pendingCard = document.getElementById("roster-card-pending");
+  if (!tabsBar || !enrolledCard || !pendingCard) return;
+
+  const isTeacherOrAdmin = currentProfile && (isSuperAdminUser(currentProfile) || currentProfile.role === "teacher");
+  if (!isTeacherOrAdmin) {
+    tabsBar.style.display = "none";
+    if (toolbarEl) toolbarEl.classList.add("is-classmates-mode");
+    pendingCard.style.display = "none";
+    enrolledCard.style.display = "";
+    return;
+  }
+
+  tabsBar.style.display = "inline-flex";
+  if (toolbarEl) toolbarEl.classList.remove("is-classmates-mode");
+  const showPending = activeRosterTab === "pending";
+  enrolledCard.style.display = showPending ? "none" : "";
+  pendingCard.style.display = showPending ? "" : "none";
+  if (enrolledBtn) {
+    enrolledBtn.classList.toggle("active", !showPending);
+    enrolledBtn.setAttribute("aria-selected", String(!showPending));
+  }
+  if (pendingBtn) {
+    pendingBtn.classList.toggle("active", showPending);
+    pendingBtn.setAttribute("aria-selected", String(showPending));
+  }
+}
+
+function bindRosterTabs() {
+  const tabsBar = document.getElementById("roster-tabs-bar");
+  if (tabsBar && !tabsBar.dataset.bound) {
+    tabsBar.dataset.bound = "true";
+    tabsBar.querySelectorAll(".roster-tab-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        activeRosterTab = btn.getAttribute("data-roster-tab") || "enrolled";
+        updateRosterTabUI();
+        applyRosterSearchFilter();
+      });
+    });
+  }
+  updateRosterTabUI();
+}
+
+function bindRosterSearchFilter() {
+  const input = document.getElementById("roster-search-input");
+  const clearBtn = document.getElementById("roster-search-clear");
+  if (!input) return;
+  if (!input.dataset.bound) {
+    input.dataset.bound = "true";
+    input.addEventListener("input", () => applyRosterSearchFilter());
+    if (clearBtn) {
+      clearBtn.addEventListener("click", () => {
+        input.value = "";
+        input.focus();
+        applyRosterSearchFilter();
+      });
+    }
+  }
+  applyRosterSearchFilter();
+}
+
+const ROSTER_CHUNK_SIZE = 12;
+let rosterVisibleLimit = ROSTER_CHUNK_SIZE;
+let rosterAllEnrolledItems = [];
+let rosterEnrolledRenderer = null;
+
+function buildRosterCardHtml(item, isTeacherView) {
+  const clsObj = window.AcademicRegistry ? window.AcademicRegistry.getClassById(item.classId) : null;
+  const grpObj = (window.AcademicRegistry && typeof window.AcademicRegistry.getGroup === "function")
+    ? window.AcademicRegistry.getGroup(item.classId, item.group)
+    : null;
+  const classDisplayName = clsObj ? (clsObj.shortName || clsObj.name) : (item.className || "Class");
+  const groupDisplayName = grpObj ? grpObj.name : (item.groupName || (item.group === "grp2" ? "Group 2" : "Group 1"));
+  const displayName = item.displayName || item.firstName || (isTeacherView ? "Student" : "Classmate");
+  const initials = displayName.trim().charAt(0).toUpperCase();
+  const uid = item.uid || item.id || "";
+  const isMe = !isTeacherView && currentUser && uid === currentUser.uid;
+  const roleTag = (!isTeacherView && item.role === "admin")
+    ? `<span class="student-tag student-tag-role-admin">Admin</span>`
+    : ((!isTeacherView && item.role === "teacher") ? `<span class="student-tag student-tag-role-teacher">Teacher</span>` : "");
+  const subText = isTeacherView
+    ? escapeHtml(item.email || "")
+    : "Tap to view profile &amp; hearts";
+  const subCls = isTeacherView ? "student-roster-email" : "student-roster-email classmate-tap-hint";
+
+  return `
+    <div class="student-roster-card is-clickable-profile" data-uid="${escapeHtml(uid)}" data-name="${escapeHtml(displayName)}" data-avatar="${escapeHtml(item.photoURL || "")}" data-role="${escapeHtml(item.role || "student")}" role="button" tabindex="0">
+      <div class="student-roster-top">
+        <div class="student-roster-avatar">
+          ${item.photoURL ? `<img src="${escapeHtml(item.photoURL)}" alt="Avatar" loading="lazy" decoding="async" referrerpolicy="no-referrer" onerror="this.onerror=null;this.parentElement.textContent='${escapeHtml(initials)}';" />` : initials}
+        </div>
+        <div class="student-roster-info">
+          <h4 class="student-roster-name">${escapeHtml(displayName)}${isMe ? ' <span class="classmate-you-tag">(You)</span>' : ""}</h4>
+          <p class="${subCls}">${subText}</p>
+        </div>
+      </div>
+      <div class="student-roster-tags">
+        <span class="student-tag student-tag-class">${escapeHtml(classDisplayName)}</span>
+        <span class="student-tag student-tag-group">${escapeHtml(groupDisplayName)}</span>
+        ${roleTag}
+      </div>
+    </div>`;
+}
+
+function renderRosterEnrolledChunk(appendOnly = false) {
+  const listEl = document.getElementById("teacher-enrolled-students-list");
+  if (!listEl || !rosterEnrolledRenderer) return;
+  const input = document.getElementById("roster-search-input");
+  const clearBtn = document.getElementById("roster-search-clear");
+  const q = input ? input.value.trim().toLowerCase() : "";
+  if (clearBtn) clearBtn.classList.toggle("view-hidden", q.length === 0);
+
+  const isTeacherView = rosterEnrolledRenderer.isTeacherView;
+  if (input) input.placeholder = isTeacherView ? "Search name or email..." : "Search by name...";
+
+  const matches = !q
+    ? rosterAllEnrolledItems
+    : rosterAllEnrolledItems.filter((item) => {
+        const name = String(item.displayName || item.firstName || "").toLowerCase();
+        const email = isTeacherView ? String(item.email || "").toLowerCase() : "";
+        return name.includes(q) || (isTeacherView && email.includes(q));
+      });
+
+  const countEl = document.getElementById("teacher-enrolled-count");
+  if (countEl) countEl.textContent = String(matches.length);
+  const tabCountEl = document.getElementById("roster-tab-enrolled-count");
+  if (tabCountEl) tabCountEl.textContent = String(matches.length);
+
+  if (matches.length === 0) {
+    listEl.innerHTML = `<div class="approvals-empty-box"><p class="approvals-empty-sub">${q ? "No matching names found." : (isTeacherView ? "No enrolled students yet for the selected class." : "No classmates visible yet. As classmates sign in, they will appear here!")}</p></div>`;
+    renderRosterShowMoreBtn(listEl, 0);
+    return;
+  }
+
+  const slice = matches.slice(0, rosterVisibleLimit);
+  const remaining = Math.max(0, matches.length - slice.length);
+
+  const bindCards = (scope) => {
+    scope.querySelectorAll(".student-roster-card.is-clickable-profile:not([data-profile-bound])").forEach((card) => {
+      card.dataset.profileBound = "true";
+      card.addEventListener("click", () => {
+        openMemberProfileModal({
+          uid: card.getAttribute("data-uid"),
+          name: card.getAttribute("data-name"),
+          avatar: card.getAttribute("data-avatar"),
+          role: card.getAttribute("data-role")
+        });
+      });
+    });
+  };
+
+  if (appendOnly) {
+    const existingCount = listEl.querySelectorAll(".student-roster-card").length;
+    const toAppend = slice.slice(existingCount);
+    if (toAppend.length > 0) {
+      const temp = document.createElement("div");
+      temp.innerHTML = toAppend.map((it) => buildRosterCardHtml(it, isTeacherView)).join("");
+      while (temp.firstChild) listEl.appendChild(temp.firstChild);
+      bindCards(listEl);
+    }
+  } else {
+    listEl.innerHTML = slice.map((it) => buildRosterCardHtml(it, isTeacherView)).join("");
+    bindCards(listEl);
+  }
+
+  renderRosterShowMoreBtn(listEl, remaining);
+}
+
+function buildRosterSkeletonCards(count = 6) {
+  return Array.from({ length: count }, () => `
+    <div class="student-roster-card roster-skeleton-card" aria-hidden="true">
+      <div class="student-roster-top">
+        <div class="roster-skel roster-skel-avatar"></div>
+        <div class="student-roster-info">
+          <div class="roster-skel roster-skel-name"></div>
+          <div class="roster-skel roster-skel-sub"></div>
+        </div>
+      </div>
+      <div class="student-roster-tags">
+        <div class="roster-skel roster-skel-tag"></div>
+        <div class="roster-skel roster-skel-tag is-short"></div>
+      </div>
+    </div>`).join("");
+}
+
+function setRosterCountsLoading(isLoading) {
+  ["teacher-pending-count", "teacher-enrolled-count", "roster-tab-enrolled-count", "roster-tab-pending-count"].forEach((id) => {
+    const el = document.getElementById(id);
+    if (!el) return;
+    if (isLoading) {
+      el.classList.add("is-roster-count-skel");
+      el.textContent = "—";
+    } else {
+      el.classList.remove("is-roster-count-skel");
+    }
+  });
+}
+
+function renderRosterShowMoreBtn(listEl, hiddenCount) {
+  if (!listEl || !listEl.parentElement) return;
+  let btnWrap = listEl.parentElement.querySelector(".roster-show-more-wrap");
+  if (hiddenCount <= 0) {
+    if (btnWrap) btnWrap.remove();
+    return;
+  }
+  if (!btnWrap) {
+    btnWrap = document.createElement("div");
+    btnWrap.className = "roster-show-more-wrap";
+    btnWrap.innerHTML = `<button type="button" class="roster-show-more-btn" id="btn-roster-show-more"></button>`;
+    listEl.insertAdjacentElement("afterend", btnWrap);
+    btnWrap.querySelector("button").addEventListener("click", () => {
+      rosterVisibleLimit += ROSTER_CHUNK_SIZE;
+      renderRosterEnrolledChunk(true);
+    });
+  }
+  const nextBatch = Math.min(ROSTER_CHUNK_SIZE, hiddenCount);
+  const btn = btnWrap.querySelector("button");
+  if (btn) btn.textContent = `Show ${nextBatch} more (${hiddenCount} left)`;
+}
+
+function applyRosterSearchFilter() {
+  const input = document.getElementById("roster-search-input");
+  const clearBtn = document.getElementById("roster-search-clear");
+  const viewEl = document.getElementById("view-approvals");
+  if (!input || !viewEl) return;
+
+  const q = input.value.trim().toLowerCase();
+  if (clearBtn) clearBtn.classList.toggle("view-hidden", q.length === 0);
+
+  const isTeacherOrAdmin = currentProfile && (isSuperAdminUser(currentProfile) || currentProfile.role === "teacher");
+  input.placeholder = isTeacherOrAdmin ? "Search name or email..." : "Search by name...";
+
+  if (rosterEnrolledRenderer) {
+    renderRosterEnrolledChunk(false);
+  }
+
+  const listEl = document.getElementById("teacher-pending-students-list");
+  if (listEl) {
+    const cards = Array.from(listEl.querySelectorAll(".student-roster-card"));
+    let matched = 0;
+    cards.forEach((card) => {
+      const nameEl = card.querySelector(".student-roster-name");
+      const rawName = (card.getAttribute("data-name") || (nameEl ? nameEl.textContent : "")).toLowerCase();
+      const emailEl = isTeacherOrAdmin ? card.querySelector(".student-roster-email") : null;
+      const rawEmail = emailEl ? emailEl.textContent.toLowerCase() : "";
+      const match = !q || rawName.includes(q) || (isTeacherOrAdmin && rawEmail.includes(q));
+      card.style.display = match ? "" : "none";
+      if (match) matched += 1;
+    });
+    const oldEmpty = listEl.querySelector(".roster-search-empty");
+    if (q && cards.length > 0 && matched === 0) {
+      if (!oldEmpty) {
+        const emptyDiv = document.createElement("div");
+        emptyDiv.className = "approvals-empty-box roster-search-empty";
+        emptyDiv.innerHTML = `<p class="approvals-empty-sub">No matching names found.</p>`;
+        listEl.appendChild(emptyDiv);
+      }
+    } else if (oldEmpty) {
+      oldEmpty.remove();
+    }
+    const countEl = document.getElementById("teacher-pending-count");
+    if (countEl && cards.length > 0) countEl.textContent = String(matched);
+    const tabCountEl = document.getElementById("roster-tab-pending-count");
+    if (tabCountEl && countEl) {
+      tabCountEl.textContent = countEl.textContent;
+      tabCountEl.classList.toggle("has-items", (parseInt(countEl.textContent, 10) || 0) > 0);
+    }
+  }
+}
+
 async function renderClassmatesView() {
   const profile = currentProfile;
   if (!profile) return;
@@ -6735,6 +7068,8 @@ async function renderClassmatesView() {
   const enrolledCountEl = document.getElementById("teacher-enrolled-count");
   const enrolledListEl = document.getElementById("teacher-enrolled-students-list");
   const btnRefresh = document.getElementById("btn-refresh-teacher-approvals");
+  rosterVisibleLimit = ROSTER_CHUNK_SIZE;
+  bindRosterTabs();
 
   if (titleEl) titleEl.textContent = "Classmates";
   if (subEl) subEl.textContent = "Connect with your classmates and send a heart on their profile.";
@@ -6758,8 +7093,9 @@ async function renderClassmatesView() {
   if (currentUser) syncPublicMemberProfile(currentUser, profile);
 
   if (enrolledListEl) {
-    enrolledListEl.innerHTML = `<div style="padding: 24px; text-align: center; color: #9a9082; font-size: 14px;">Loading classmates...</div>`;
+    enrolledListEl.innerHTML = buildRosterSkeletonCards(6);
   }
+  setRosterCountsLoading(true);
 
   try {
     let members = [];
@@ -6795,6 +7131,7 @@ async function renderClassmatesView() {
       return String(a.displayName || "").localeCompare(String(b.displayName || ""));
     });
 
+    setRosterCountsLoading(false);
     const countTarget = document.getElementById("teacher-enrolled-count");
     if (countTarget) countTarget.textContent = String(members.length);
 
@@ -6807,49 +7144,10 @@ async function renderClassmatesView() {
       return;
     }
 
-    const clsObj = window.AcademicRegistry ? window.AcademicRegistry.getClassById(userClass) : null;
-    const classDisplayName = clsObj ? (clsObj.shortName || clsObj.name) : "Class";
-
-    enrolledListEl.innerHTML = members.map((m) => {
-      const grpObj = (window.AcademicRegistry && typeof window.AcademicRegistry.getGroup === "function")
-        ? window.AcademicRegistry.getGroup(m.classId, m.group)
-        : null;
-      const groupDisplayName = grpObj ? grpObj.name : (m.group === "grp2" ? "Group 2" : "Group 1");
-      const initials = (m.displayName || "C").trim().charAt(0).toUpperCase();
-      const isMe = m.uid === myUid;
-      const roleTag = m.role === "admin"
-        ? `<span class="student-tag student-tag-role-admin">Admin</span>`
-        : (m.role === "teacher" ? `<span class="student-tag student-tag-role-teacher">Teacher</span>` : "");
-
-      return `
-        <div class="student-roster-card is-clickable-profile" data-uid="${escapeHtml(m.uid)}" data-name="${escapeHtml(m.displayName)}" data-avatar="${escapeHtml(m.photoURL || "")}" data-role="${escapeHtml(m.role)}" role="button" tabindex="0">
-          <div class="student-roster-top">
-            <div class="student-roster-avatar">
-              ${m.photoURL ? `<img src="${escapeHtml(m.photoURL)}" alt="Avatar" referrerpolicy="no-referrer" onerror="this.onerror=null;this.parentElement.textContent='${escapeHtml(initials)}';" />` : initials}
-            </div>
-            <div class="student-roster-info">
-              <h4 class="student-roster-name">${escapeHtml(m.displayName)}${isMe ? ' <span class="classmate-you-tag">(You)</span>' : ""}</h4>
-              <p class="student-roster-email classmate-tap-hint">Tap to view profile &amp; hearts</p>
-            </div>
-          </div>
-          <div class="student-roster-tags">
-            <span class="student-tag student-tag-class">${escapeHtml(classDisplayName)}</span>
-            <span class="student-tag student-tag-group">${escapeHtml(groupDisplayName)}</span>
-            ${roleTag}
-          </div>
-        </div>`;
-    }).join("");
-
-    enrolledListEl.querySelectorAll(".student-roster-card.is-clickable-profile").forEach((card) => {
-      card.addEventListener("click", () => {
-        openMemberProfileModal({
-          uid: card.getAttribute("data-uid"),
-          name: card.getAttribute("data-name"),
-          avatar: card.getAttribute("data-avatar"),
-          role: card.getAttribute("data-role")
-        });
-      });
-    });
+    rosterVisibleLimit = ROSTER_CHUNK_SIZE;
+    rosterAllEnrolledItems = members;
+    rosterEnrolledRenderer = { isTeacherView: false };
+    bindRosterSearchFilter();
   } catch (err) {
     console.error("renderClassmatesView error:", err);
     if (enrolledListEl) {
@@ -6892,6 +7190,8 @@ async function renderTeacherApprovalsView() {
   const enrolledCountEl = document.getElementById("teacher-enrolled-count");
   const enrolledListEl = document.getElementById("teacher-enrolled-students-list");
   const btnRefresh = document.getElementById("btn-refresh-teacher-approvals");
+  rosterVisibleLimit = ROSTER_CHUNK_SIZE;
+  bindRosterTabs();
 
   if (btnRefresh && !btnRefresh.dataset.bound) {
     btnRefresh.dataset.bound = "true";
@@ -6955,13 +7255,18 @@ async function renderTeacherApprovalsView() {
     }
   }
 
+  setRosterCountsLoading(true);
   if (pendingListEl) {
-    pendingListEl.innerHTML = `<div style="padding: 20px; text-align: center; color: #72685d; font-size: 14px;">Loading pending students...</div>`;
+    pendingListEl.innerHTML = buildRosterSkeletonCards(3);
+  }
+  if (enrolledListEl) {
+    enrolledListEl.innerHTML = buildRosterSkeletonCards(6);
   }
 
   try {
     const pendingStudents = window.ProfileManager ? await window.ProfileManager.fetchTeacherPendingStudents(db, profile) : [];
     const enrolledStudents = window.ProfileManager ? await window.ProfileManager.fetchTeacherEnrolledStudents(db, profile) : [];
+    setRosterCountsLoading(false);
 
     // Filter by selected class & group, and sort by group then name
     const matchesFilter = (s) => {
@@ -7005,7 +7310,7 @@ async function renderTeacherApprovalsView() {
             <div class="student-roster-card pending-student-card">
               <div class="student-roster-top">
                 <div class="student-roster-avatar is-pending">
-                  ${student.photoURL ? `<img src="${escapeHtml(student.photoURL)}" alt="Avatar" />` : initials}
+                  ${student.photoURL ? `<img src="${escapeHtml(student.photoURL)}" alt="Avatar" loading="lazy" decoding="async" />` : initials}
                 </div>
                 <div class="student-roster-info">
                   <h4 class="student-roster-name">${escapeHtml(fullName)}</h4>
@@ -7094,51 +7399,11 @@ async function renderTeacherApprovalsView() {
       });
     }
     if (enrolledListEl) {
-      if (filteredEnrolled.length === 0) {
-        enrolledListEl.innerHTML = `
-          <div class="approvals-empty-box">
-            <p class="approvals-empty-sub">No enrolled students yet for the selected class.</p>
-          </div>
-        `;
-      } else {
-        enrolledListEl.innerHTML = filteredEnrolled.map(student => {
-          const clsObj = window.AcademicRegistry ? window.AcademicRegistry.getClassById(student.classId) : null;
-          const grpObj = (window.AcademicRegistry && typeof window.AcademicRegistry.getGroup === "function") ? window.AcademicRegistry.getGroup(student.classId, student.group) : null;
-          const classDisplayName = clsObj ? (clsObj.shortName || clsObj.name) : (student.className || "Class");
-          const groupDisplayName = grpObj ? grpObj.name : (student.groupName || (student.group === "grp2" ? "Group 2" : "Group 1"));
-          const initials = (student.displayName || student.firstName || "S").trim().charAt(0).toUpperCase();
-
-          return `
-            <div class="student-roster-card is-clickable-profile" data-uid="${escapeHtml(student.id)}" data-name="${escapeHtml(student.displayName || "Student")}" data-avatar="${escapeHtml(student.photoURL || "")}" data-role="${escapeHtml(student.role || "student")}" role="button" tabindex="0">
-              <div class="student-roster-top">
-                <div class="student-roster-avatar">
-                  ${student.photoURL ? `<img src="${escapeHtml(student.photoURL)}" alt="Avatar" />` : initials}
-                </div>
-                <div class="student-roster-info">
-                  <h4 class="student-roster-name">${escapeHtml(student.displayName || "Student")}</h4>
-                  <p class="student-roster-email">${escapeHtml(student.email || "")}</p>
-                </div>
-              </div>
-              <div class="student-roster-tags">
-                <span class="student-tag student-tag-class">${escapeHtml(classDisplayName)}</span>
-                <span class="student-tag student-tag-group">${escapeHtml(groupDisplayName)}</span>
-              </div>
-            </div>
-          `;
-        }).join("");
-
-        enrolledListEl.querySelectorAll(".student-roster-card.is-clickable-profile").forEach((card) => {
-          card.addEventListener("click", () => {
-            openMemberProfileModal({
-              uid: card.getAttribute("data-uid"),
-              name: card.getAttribute("data-name"),
-              avatar: card.getAttribute("data-avatar"),
-              role: card.getAttribute("data-role")
-            });
-          });
-        });
-      }
+      rosterVisibleLimit = ROSTER_CHUNK_SIZE;
+      rosterAllEnrolledItems = filteredEnrolled;
+      rosterEnrolledRenderer = { isTeacherView: true };
     }
+    bindRosterSearchFilter();
   } catch (err) {
     console.error("renderTeacherApprovalsView error:", err);
     if (pendingListEl) pendingListEl.innerHTML = `<div style="padding: 20px; color: #b91c1c;">Could not load pending students: ${escapeHtml(err.message)}</div>`;

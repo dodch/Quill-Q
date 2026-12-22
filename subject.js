@@ -636,12 +636,43 @@
     bindDocumentsListener();
   }
 
-  function renderDocumentCards(docs) {
+  const DOCS_CHUNK_SIZE = 12;
+  let docsVisibleLimit = DOCS_CHUNK_SIZE;
+  let lastFilteredDocsList = [];
+
+  function renderDocsShowMoreBtn(hiddenCount) {
+    if (!docsGrid || !docsGrid.parentElement) return;
+    let btnWrap = docsGrid.parentElement.querySelector(".roster-show-more-wrap");
+    if (hiddenCount <= 0) {
+      if (btnWrap) btnWrap.remove();
+      return;
+    }
+    if (!btnWrap) {
+      btnWrap = document.createElement("div");
+      btnWrap.className = "roster-show-more-wrap";
+      btnWrap.innerHTML = `<button type="button" class="roster-show-more-btn" id="btn-docs-show-more"></button>`;
+      docsGrid.insertAdjacentElement("afterend", btnWrap);
+      btnWrap.querySelector("button").addEventListener("click", () => {
+        docsVisibleLimit += DOCS_CHUNK_SIZE;
+        renderDocumentCards(lastFilteredDocsList, true);
+      });
+    }
+    const nextBatch = Math.min(DOCS_CHUNK_SIZE, hiddenCount);
+    const btn = btnWrap.querySelector("button");
+    if (btn) btn.textContent = `Show ${nextBatch} more (${hiddenCount} left)`;
+  }
+
+  function renderDocumentCards(docs, appendOnly = false) {
     if (!docsGrid) return;
-    docsGrid.innerHTML = "";
+    if (!appendOnly) {
+      docsVisibleLimit = DOCS_CHUNK_SIZE;
+      docsGrid.innerHTML = "";
+    }
+    lastFilteredDocsList = Array.isArray(docs) ? docs : [];
     const classParam = currentClassId ? `&class=${encodeURIComponent(currentClassId)}` : "";
 
-    if (!docs || docs.length === 0) {
+    if (!lastFilteredDocsList.length) {
+      renderDocsShowMoreBtn(0);
       const isSearch = searchInput && searchInput.value.trim().length > 0;
       const isExerciseTab = activeTab === "exercises";
       docsGrid.innerHTML = `
@@ -667,11 +698,13 @@
     }
 
     const isSuperAdmin = isSuperAdminUser(currentProfile, currentUser);
+    const existingCount = appendOnly ? docsGrid.querySelectorAll(".doc-card").length : 0;
+    const docsToRender = lastFilteredDocsList.slice(existingCount, docsVisibleLimit);
 
-    docs.forEach((doc, index) => {
+    docsToRender.forEach((doc, index) => {
       const card = document.createElement("article");
       card.className = "doc-card";
-      card.style.animationDelay = `${index * 0.06 + 0.18}s`;
+      card.style.animationDelay = `${Math.min(index, 11) * 0.05 + 0.1}s`;
       card.tabIndex = 0;
 
       const title = doc.title || "Untitled Document";
@@ -856,6 +889,10 @@
 
       docsGrid.appendChild(card);
     });
+
+    const remaining = Math.max(0, lastFilteredDocsList.length - docsVisibleLimit);
+    renderDocsShowMoreBtn(remaining);
+    hydrateSubjectDocViewCounts(docsToRender);
   }
 
   function escapeHtml(str) {
@@ -916,6 +953,20 @@
             try {
               await db.collection("draftRegistry").doc(docId).delete();
             } catch (regErr) {}
+            try {
+              const idxClass = currentClassId || "2ang-aff";
+              try { sessionStorage.removeItem("quill_q_search_docs_v5_" + idxClass); } catch (e) {}
+              const idxRef = db.collection("classDocIndex").doc(idxClass);
+              const idxSnap = await idxRef.get();
+              if (idxSnap && idxSnap.exists && Array.isArray((idxSnap.data() || {}).items)) {
+                const nextItems = idxSnap.data().items.filter((it) => !(it && it.id === docId && it.subjectId === currentSubjectId));
+                idxRef.set({
+                  version: 2,
+                  items: nextItems,
+                  updatedAt: firebase.firestore.FieldValue.serverTimestamp()
+                }, { merge: true }).catch(() => {});
+              }
+            } catch (idxErr) {}
           } catch (err) {
             console.error("Error deleting document:", err);
             if (removedDoc && !allDocumentsCache.some((d) => d.id === removedDoc.id)) {
@@ -932,6 +983,20 @@
         try {
           await db.collection("draftRegistry").doc(docId).delete();
         } catch (regErr) {}
+        try {
+          const idxClass = currentClassId || "2ang-aff";
+          try { sessionStorage.removeItem("quill_q_search_docs_v5_" + idxClass); } catch (e) {}
+          const idxRef = db.collection("classDocIndex").doc(idxClass);
+          const idxSnap = await idxRef.get();
+          if (idxSnap && idxSnap.exists && Array.isArray((idxSnap.data() || {}).items)) {
+            const nextItems = idxSnap.data().items.filter((it) => !(it && it.id === docId && it.subjectId === currentSubjectId));
+            idxRef.set({
+              version: 2,
+              items: nextItems,
+              updatedAt: firebase.firestore.FieldValue.serverTimestamp()
+            }, { merge: true }).catch(() => {});
+          }
+        } catch (idxErr) {}
         showToast("Document deleted successfully");
       } catch (err) {
         console.error("Error deleting document:", err);
@@ -1257,7 +1322,6 @@
     const q = searchInput ? searchInput.value.toLowerCase().trim() : "";
     if (!q) {
       renderDocumentCards(targetList);
-      hydrateSubjectDocViewCounts(targetList);
       return;
     }
 
@@ -1269,7 +1333,6 @@
     });
 
     renderDocumentCards(filtered);
-    hydrateSubjectDocViewCounts(filtered);
   }
 
   function showToast(msg, type = "success") {
@@ -1710,6 +1773,38 @@
         }
 
         const newDocRef = await db.collection("subjects").doc(docPath).collection("documents").add(payload);
+
+        // Best-effort sync lightweight classDocIndex & clear Home sessionStorage cache
+        try {
+          const idxClass = payload.classId || "2ang-aff";
+          try { sessionStorage.removeItem("quill_q_search_docs_v5_" + idxClass); } catch (e) {}
+          const idxRef = db.collection("classDocIndex").doc(idxClass);
+          const idxSnap = await idxRef.get();
+          if (idxSnap && idxSnap.exists && Array.isArray((idxSnap.data() || {}).items)) {
+            const subObj = typeof getSubjectById === "function" ? getSubjectById(currentSubjectId, idxClass) : null;
+            const nowMs = Date.now();
+            const entry = {
+              id: newDocRef.id,
+              subjectId: currentSubjectId,
+              subjectName: (subObj && subObj.name) || currentSubjectId,
+              classId: idxClass,
+              title,
+              excerpt: payload.excerpt || "",
+              docType: docType === "exercise" ? "exercise" : "doc",
+              renderMode: "html_page",
+              coverImage: null,
+              authorName: payload.authorName || "Faculty",
+              createdAt: nowMs,
+              updatedAt: nowMs
+            };
+            const nextItems = [entry, ...idxSnap.data().items].slice(0, 300);
+            idxRef.set({
+              version: 2,
+              items: nextItems,
+              updatedAt: firebase.firestore.FieldValue.serverTimestamp()
+            }, { merge: true }).catch(() => {});
+          }
+        } catch (idxErr) {}
 
         // Broadcast background push notification to class devices
         if (typeof broadcastPushNotification === "function") {

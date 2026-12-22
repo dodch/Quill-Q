@@ -967,6 +967,7 @@
         </div>
       `;
     }).join("");
+    renderAdminMembersShowMore(listEl, remainingMembers);
 
     // Attach Event Listeners to slot buttons
     slotsList.querySelectorAll(".btn-slot-edit").forEach((btn) => {
@@ -1438,6 +1439,7 @@
           </div>
         `;
       }).join("");
+    renderAdminMembersShowMore(listEl, remainingMembers);
 
       // Bind buttons
       grid.querySelectorAll(".btn-edit-class").forEach((btn) => {
@@ -1559,6 +1561,7 @@
           </div>
         `;
       }).join("");
+    renderAdminMembersShowMore(listEl, remainingMembers);
 
       // Bind edit subject
       subjectsListEl.querySelectorAll(".btn-edit-subject").forEach((btn) => {
@@ -1857,6 +1860,7 @@
     if (tabPending && tabApproved) {
       tabPending.addEventListener("click", () => {
         currentMemberTab = "pending";
+        adminMembersVisibleLimit = ADMIN_MEMBERS_CHUNK_SIZE;
         tabPending.classList.add("active");
         tabApproved.classList.remove("active");
         renderMembersList();
@@ -1864,6 +1868,7 @@
 
       tabApproved.addEventListener("click", () => {
         currentMemberTab = "approved";
+        adminMembersVisibleLimit = ADMIN_MEMBERS_CHUNK_SIZE;
         tabApproved.classList.add("active");
         tabPending.classList.remove("active");
         renderMembersList();
@@ -1878,6 +1883,7 @@
 
     if (searchInput) {
       searchInput.addEventListener("input", () => {
+        adminMembersVisibleLimit = ADMIN_MEMBERS_CHUNK_SIZE;
         renderMembersList();
       });
     }
@@ -1964,6 +1970,31 @@
     }
   }
 
+  const ADMIN_MEMBERS_CHUNK_SIZE = 20;
+  let adminMembersVisibleLimit = ADMIN_MEMBERS_CHUNK_SIZE;
+
+  function renderAdminMembersShowMore(listEl, remaining) {
+    if (!listEl || !listEl.parentElement) return;
+    let wrap = listEl.parentElement.querySelector(".roster-show-more-wrap");
+    if (remaining <= 0) {
+      if (wrap) wrap.remove();
+      return;
+    }
+    if (!wrap) {
+      wrap = document.createElement("div");
+      wrap.className = "roster-show-more-wrap";
+      wrap.innerHTML = `<button type="button" class="roster-show-more-btn" id="btn-admin-members-show-more"></button>`;
+      listEl.insertAdjacentElement("afterend", wrap);
+      wrap.querySelector("button").addEventListener("click", () => {
+        adminMembersVisibleLimit += ADMIN_MEMBERS_CHUNK_SIZE;
+        renderMembersList();
+      });
+    }
+    const nextBatch = Math.min(ADMIN_MEMBERS_CHUNK_SIZE, remaining);
+    const btn = wrap.querySelector("button");
+    if (btn) btn.textContent = `Show ${nextBatch} more (${remaining} left)`;
+  }
+
   function renderMembersList() {
     const listEl = document.getElementById("admin-members-list");
     const searchInput = document.getElementById("input-search-members");
@@ -1986,6 +2017,7 @@
     }
 
     if (users.length === 0) {
+      renderAdminMembersShowMore(listEl, 0);
       listEl.innerHTML = `
         <div style="text-align: center; padding: 40px 20px; background: #faf6ee; border-radius: 16px; border: 2px dashed #ded6c5;">
           <div style="font-size: 32px; margin-bottom: 6px;">✨</div>
@@ -1996,7 +2028,10 @@
       return;
     }
 
-    listEl.innerHTML = users.map((user) => {
+    const usersToRender = users.slice(0, adminMembersVisibleLimit);
+    const remainingMembers = Math.max(0, users.length - usersToRender.length);
+
+    listEl.innerHTML = usersToRender.map((user) => {
       const isTeacher = user.role === "teacher";
       const isAdmin = isSuperAdminUser(user);
       const roleBadge = isAdmin ? "Admin" : (isTeacher ? "Teacher" : "Student");
@@ -2029,7 +2064,7 @@
       return `
         <div class="adm-member-row" data-id="${user.id}">
           <div class="adm-member-left">
-            <img src="${avatar}" class="adm-member-avatar" alt="${escapeHtml(name)}" onerror="this.onerror=null;this.src='assets/avatar.jpg';" />
+            <img src="${avatar}" class="adm-member-avatar" alt="${escapeHtml(name)}" loading="lazy" decoding="async" onerror="this.onerror=null;this.src='assets/avatar.jpg';" />
             <div class="adm-member-info">
               <div class="adm-member-name-row">
                 <strong class="adm-member-name">${escapeHtml(name)}</strong>
@@ -2075,6 +2110,7 @@
         </div>
       `;
     }).join("");
+    renderAdminMembersShowMore(listEl, remainingMembers);
 
     // Open full-screen student/member profile from Admin Portal
     listEl.querySelectorAll(".btn-view-profile").forEach((btn) => {
@@ -2294,6 +2330,7 @@
               </label>
             `;
           }).join("");
+    renderAdminMembersShowMore(listEl, remainingMembers);
         }
 
         modalTeacherClasses.classList.remove("view-hidden");

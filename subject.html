@@ -23,9 +23,13 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700&family=Patrick+Hand&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="https://cdn-uicons.flaticon.com/2.6.0/uicons-solid-rounded/css/uicons-solid-rounded.css" />
-  <link rel="stylesheet" href="https://cdn-uicons.flaticon.com/2.6.0/uicons-regular-rounded/css/uicons-regular-rounded.css" />
-  <link rel="stylesheet" href="styles.min.css?v=217" />
+  <link rel="stylesheet" href="https://cdn-uicons.flaticon.com/2.6.0/uicons-solid-rounded/css/uicons-solid-rounded.css" media="print" onload="this.media='all'" />
+  <link rel="stylesheet" href="https://cdn-uicons.flaticon.com/2.6.0/uicons-regular-rounded/css/uicons-regular-rounded.css" media="print" onload="this.media='all'" />
+  <noscript>
+    <link rel="stylesheet" href="https://cdn-uicons.flaticon.com/2.6.0/uicons-solid-rounded/css/uicons-solid-rounded.css" />
+    <link rel="stylesheet" href="https://cdn-uicons.flaticon.com/2.6.0/uicons-regular-rounded/css/uicons-regular-rounded.css" />
+  </noscript>
+  <link rel="stylesheet" href="styles.min.css?v=226" />
   <script>(function(){try{var p=localStorage.getItem("quill_doc_reading_theme")||"auto";var t=p==="auto"?((window.matchMedia&&window.matchMedia("(prefers-color-scheme: dark)").matches)?"dark":"light"):p;if(t==="dark"){document.documentElement.setAttribute("data-doc-theme","dark");}}catch(e){}})();</script>
 
   <style>
@@ -346,17 +350,32 @@
   <div class="inapp-toast-container" id="inapp-toast-container" aria-live="polite" aria-atomic="true"></div>
 
   <!-- Firebase SDKs (Compat) -->
-  <script src="https://www.gstatic.com/firebasejs/10.13.0/firebase-app-compat.js"></script>
-  <script src="https://www.gstatic.com/firebasejs/10.13.0/firebase-auth-compat.js"></script>
-  <script src="https://www.gstatic.com/firebasejs/10.13.0/firebase-firestore-compat.js"></script>
-  <script src="https://www.gstatic.com/firebasejs/10.13.0/firebase-messaging-compat.js"></script>
+  <script defer src="https://www.gstatic.com/firebasejs/10.13.0/firebase-app-compat.js"></script>
+  <script defer src="https://www.gstatic.com/firebasejs/10.13.0/firebase-auth-compat.js"></script>
+  <script defer src="https://www.gstatic.com/firebasejs/10.13.0/firebase-firestore-compat.js"></script>
+  <script defer src="https://www.gstatic.com/firebasejs/10.13.0/firebase-messaging-compat.js"></script>
 
   <!-- Quill-Q Shared Scripts -->
-  <script src="firebase-config.js?v=3"></script>
-  <script src="academic-config.js?v=64"></script>
-  <script src="subjects-config.js"></script>
-  <script src="custom-dialog.js?v=2"></script>
-  <script src="subject.js?v=33"></script>
-  <script defer src="winter-snow.js?v=82"></script>
+  <script defer src="firebase-config.js?v=3"></script>
+  <script defer src="academic-config.js?v=64"></script>
+  <script defer src="subjects-config.js"></script>
+  <script defer src="custom-dialog.js?v=2"></script>
+  <script defer src="subject.min.js?v=35"></script>
+  <script>
+    (function(){
+      var loadSnow = function(){
+        if (document.getElementById("quill-winter-snow-js")) return;
+        var s = document.createElement("script");
+        s.id = "quill-winter-snow-js";
+        s.src = "winter-snow.min.js?v=84";
+        s.async = true;
+        document.body.appendChild(s);
+      };
+      window.addEventListener("load", function(){
+        if ("requestIdleCallback" in window) requestIdleCallback(loadSnow, { timeout: 1500 });
+        else setTimeout(loadSnow, 250);
+      }, { once: true });
+    })();
+  </script>
 </body>
 </html>

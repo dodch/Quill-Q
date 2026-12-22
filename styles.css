@@ -23409,6 +23409,394 @@ body[data-doc-theme="dark"] .editor-menu-item.is-danger-item:hover {
   box-shadow: 0 0 0 2px rgba(245, 158, 11, 0.5), 0 4px 14px rgba(217, 107, 67, 0.25) !important;
 }
 
+/* Roster Search Input (Classmates & My Students) */
+.roster-search-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  min-width: 185px;
+  max-width: 240px;
+  flex: 1 1 185px;
+}
+
+.roster-search-wrap > i {
+  position: absolute;
+  left: 11px;
+  font-size: 0.85rem;
+  color: #8f8578;
+  pointer-events: none;
+}
+
+.roster-search-input {
+  width: 100%;
+  height: 36px;
+  padding: 0 28px 0 32px;
+  border-radius: 10px;
+  border: 1px solid #dfd8ca;
+  background: #ffffff;
+  color: #1f1d1a;
+  font-family: "Outfit", system-ui, sans-serif;
+  font-size: 0.86rem;
+  outline: none;
+  transition: border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.roster-search-input::placeholder {
+  color: #9c9284;
+}
+
+.roster-search-input:focus {
+  border-color: #d96b43;
+  box-shadow: 0 0 0 3px rgba(217, 107, 67, 0.14);
+}
+
+.roster-search-clear {
+  position: absolute;
+  right: 7px;
+  width: 20px;
+  height: 20px;
+  border: none;
+  border-radius: 999px;
+  background: rgba(26, 24, 22, 0.08);
+  color: #5c544b;
+  font-size: 0.9rem;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.roster-search-clear:hover {
+  background: rgba(26, 24, 22, 0.16);
+}
+
+body[data-doc-theme="dark"] .roster-search-input {
+  background: #24221e;
+  border-color: #3a3630;
+  color: #f0ece3;
+}
+
+body[data-doc-theme="dark"] .roster-search-input::placeholder {
+  color: #8a8275;
+}
+
+body[data-doc-theme="dark"] .roster-search-input:focus {
+  border-color: #e0835f;
+  box-shadow: 0 0 0 3px rgba(224, 131, 95, 0.2);
+}
+
+body[data-doc-theme="dark"] .roster-search-wrap > i {
+  color: #8a8275;
+}
+
+body[data-doc-theme="dark"] .roster-search-clear {
+  background: rgba(255, 255, 255, 0.12);
+  color: #d8d1c5;
+}
+
+@media (max-width: 640px) {
+  .roster-search-wrap {
+    width: 100%;
+    max-width: none;
+    flex: 1 1 100%;
+  }
+}
+
+/* My Students Unified Toolbar & Segmented Tabs (Enrolled / Pending) */
+.roster-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 14px;
+}
+
+.roster-toolbar-controls {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-left: auto;
+}
+
+.roster-toolbar.is-classmates-mode .roster-toolbar-controls {
+  margin-left: 0;
+  width: 100%;
+}
+
+.roster-toolbar.is-classmates-mode .roster-search-wrap {
+  max-width: 340px;
+}
+
+.roster-toolbar .roster-search-wrap {
+  min-width: 220px;
+  max-width: 270px;
+  flex: 1 1 220px;
+}
+
+.roster-toolbar .roster-search-input {
+  height: 38px;
+  border-radius: 11px;
+}
+
+.roster-toolbar .approvals-class-dropdown-wrap {
+  height: 38px;
+  box-sizing: border-box;
+  border-radius: 11px;
+}
+
+.roster-tabs-bar {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 38px;
+  padding: 3px;
+  margin-bottom: 0;
+  border-radius: 11px;
+  background: #f0ece3;
+  border: 1px solid #e2dbcc;
+  box-sizing: border-box;
+}
+
+@media (max-width: 780px) {
+  .roster-toolbar {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+  }
+
+  .roster-tabs-bar {
+    width: 100%;
+    justify-content: stretch;
+  }
+
+  .roster-tab-btn {
+    flex: 1;
+    justify-content: center;
+  }
+
+  .roster-toolbar-controls {
+    width: 100%;
+    margin-left: 0;
+  }
+
+  .roster-toolbar .roster-search-wrap {
+    max-width: none;
+    flex: 1 1 100%;
+  }
+
+  .roster-toolbar .approvals-class-dropdown-wrap {
+    width: 100%;
+  }
+}
+
+.roster-tab-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 7px 14px;
+  border: none;
+  border-radius: 9px;
+  background: transparent;
+  color: #5c544b;
+  font-family: "Outfit", system-ui, sans-serif;
+  font-size: 0.86rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.18s ease, color 0.18s ease, box-shadow 0.18s ease;
+}
+
+.roster-tab-btn:hover:not(.active) {
+  color: #1f1d1a;
+  background: rgba(255, 255, 255, 0.55);
+}
+
+.roster-tab-btn.active {
+  background: #ffffff;
+  color: #1a1816;
+  box-shadow: 0 2px 8px rgba(26, 24, 22, 0.08);
+}
+
+.roster-tab-count {
+  min-width: 20px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: rgba(26, 24, 22, 0.08);
+  color: #5c544b;
+  font-size: 0.74rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+
+.roster-tab-count.is-pending.has-items {
+  background: #f59e0b;
+  color: #ffffff;
+}
+
+body[data-doc-theme="dark"] .roster-tabs-bar {
+  background: #1c1a17;
+  border-color: #322f2a;
+}
+
+body[data-doc-theme="dark"] .roster-tab-btn {
+  color: #a8a092;
+}
+
+body[data-doc-theme="dark"] .roster-tab-btn:hover:not(.active) {
+  color: #f0ece3;
+  background: rgba(255, 255, 255, 0.06);
+}
+
+body[data-doc-theme="dark"] .roster-tab-btn.active {
+  background: #2c2925;
+  color: #f5f1e8;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3);
+}
+
+body[data-doc-theme="dark"] .roster-tab-count {
+  background: rgba(255, 255, 255, 0.1);
+  color: #d8d1c5;
+}
+
+body[data-doc-theme="dark"] .roster-tab-count.is-pending.has-items {
+  background: #f59e0b;
+  color: #1a1816;
+}
+
+/* Roster Lazy-Load Show More Button */
+.roster-show-more-wrap {
+  display: flex;
+  justify-content: center;
+  margin-top: 16px;
+}
+
+.roster-show-more-btn {
+  padding: 9px 20px;
+  border-radius: 999px;
+  border: 1px solid #dfd8ca;
+  background: #ffffff;
+  color: #2c2823;
+  font-family: "Outfit", system-ui, sans-serif;
+  font-size: 0.85rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: transform 0.16s ease, background 0.16s ease, border-color 0.16s ease;
+}
+
+.roster-show-more-btn:hover {
+  background: #f7f4ee;
+  border-color: #cfc6b5;
+  transform: translateY(-1px);
+}
+
+body[data-doc-theme="dark"] .roster-show-more-btn {
+  background: #272521;
+  border-color: #3d3933;
+  color: #ece6dc;
+}
+
+body[data-doc-theme="dark"] .roster-show-more-btn:hover {
+  background: #33302b;
+  border-color: #524d44;
+  color: #ffffff;
+}
+
+/* Shimmer Skeleton Loaders for Classmates & My Students */
+.roster-skel {
+  position: relative;
+  overflow: hidden;
+  border-radius: 8px;
+  background: #ece7dc;
+}
+
+.roster-skel::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  transform: translateX(-100%);
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.65), transparent);
+  animation: rosterShimmer 1.35s infinite;
+}
+
+@keyframes rosterShimmer {
+  100% {
+    transform: translateX(100%);
+  }
+}
+
+.roster-skeleton-card {
+  pointer-events: none;
+}
+
+.roster-skel-avatar {
+  width: 42px;
+  height: 42px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.roster-skel-name {
+  height: 14px;
+  width: 62%;
+  margin-bottom: 8px;
+}
+
+.roster-skel-sub {
+  height: 11px;
+  width: 82%;
+}
+
+.roster-skel-tag {
+  height: 20px;
+  width: 84px;
+  border-radius: 999px;
+}
+
+.roster-skel-tag.is-short {
+  width: 58px;
+}
+
+.is-roster-count-skel {
+  display: inline-block;
+  min-width: 24px;
+  color: transparent !important;
+  position: relative;
+  overflow: hidden;
+  border-radius: 999px;
+  background: #e8e2d5 !important;
+}
+
+.is-roster-count-skel::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  transform: translateX(-100%);
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.6), transparent);
+  animation: rosterShimmer 1.35s infinite;
+}
+
+body[data-doc-theme="dark"] .roster-skel,
+body[data-doc-theme="dark"] .is-roster-count-skel {
+  background: #33302a !important;
+}
+
+body[data-doc-theme="dark"] .roster-skel::after,
+body[data-doc-theme="dark"] .is-roster-count-skel::after {
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.08), transparent);
+}
+
+/* Modern Rendering Optimization: skip off-screen layout/paint for long card grids */
+.doc-card,
+.student-roster-card,
+.mp-pub-card,
+.adm-member-row {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 120px;
+}
+
 
 
 

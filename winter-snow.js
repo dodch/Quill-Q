@@ -5354,7 +5354,7 @@
     bgmAudio.id = "quill-winter-bgm";
     bgmAudio.src = BGM_SRC;
     bgmAudio.loop = true;
-    bgmAudio.preload = "auto";
+    bgmAudio.preload = "none";
     bgmAudio.volume = BGM_VOLUME;
 
     try {

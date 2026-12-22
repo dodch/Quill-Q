@@ -342,6 +342,42 @@
       await collectionRef.doc(currentDocId).update(publishUpdate);
       await unregisterDraftFromRegistry(currentDocId);
 
+      // Best-effort sync lightweight classDocIndex & clear Home sessionStorage cache
+      try {
+        const idxClass = currentClassId || "2ang-aff";
+        try { sessionStorage.removeItem("quill_q_search_docs_v5_" + idxClass); } catch (e) {}
+        const idxRef = db.collection("classDocIndex").doc(idxClass);
+        const idxSnap = await idxRef.get();
+        if (idxSnap && idxSnap.exists && Array.isArray((idxSnap.data() || {}).items)) {
+          const prevItems = idxSnap.data().items;
+          const nowMs = Date.now();
+          const existing = prevItems.find((it) => it && it.id === currentDocId && it.subjectId === currentSubject.id);
+          const entry = {
+            id: currentDocId,
+            subjectId: currentSubject.id,
+            subjectName: currentSubject.name,
+            classId: idxClass,
+            title: docTitle,
+            excerpt: (publishUpdate.excerpt !== undefined ? publishUpdate.excerpt : (loadedDocumentData?.excerpt || "")),
+            docType: docType === "exercise" ? "exercise" : "doc",
+            renderMode: loadedDocumentData?.renderMode || null,
+            coverImage: (loadedDocumentData?.coverImage && /^https:\/\//.test(loadedDocumentData.coverImage))
+              ? loadedDocumentData.coverImage
+              : (existing ? existing.coverImage || null : null),
+            authorName,
+            createdAt: (existing && existing.createdAt) ? existing.createdAt : nowMs,
+            updatedAt: nowMs
+          };
+          const filtered = prevItems.filter((it) => !(it && it.id === currentDocId && it.subjectId === currentSubject.id));
+          filtered.unshift(entry);
+          idxRef.set({
+            version: 2,
+            items: filtered.slice(0, 300),
+            updatedAt: firebase.firestore.FieldValue.serverTimestamp()
+          }, { merge: true }).catch(() => {});
+        }
+      } catch (idxErr) {}
+
       if (loadedDocumentData) {
         loadedDocumentData.isPublished = true;
         loadedDocumentData.notificationSent = true;
@@ -2178,10 +2214,57 @@
     window.handleBlockNoteUploadFile = handleEditorFileUpload;
   }
 
-  function mountReactBlockNote(initialContent, editable = true, initialAnnotations = null) {
+  let blockNoteLoadPromise = null;
+
+  function ensureBlockNoteBundleLoaded() {
+    if (typeof window.renderMultiPageBlockNote === "function" || typeof window.renderBlockNoteReact === "function") {
+      return Promise.resolve();
+    }
+    if (blockNoteLoadPromise) return blockNoteLoadPromise;
+
+    if (!document.getElementById("quill-blocknote-css")) {
+      const link = document.createElement("link");
+      link.id = "quill-blocknote-css";
+      link.rel = "stylesheet";
+      link.href = "libs/blocknote-react.bundle.css?v=3";
+      document.head.appendChild(link);
+    }
+
+    blockNoteLoadPromise = new Promise((resolve, reject) => {
+      const script = document.createElement("script");
+      script.src = "libs/blocknote-react.bundle.js?v=11";
+      script.async = true;
+      script.onload = () => resolve();
+      script.onerror = (err) => {
+        blockNoteLoadPromise = null;
+        reject(err || new Error("Failed to load BlockNote bundle"));
+      };
+      document.head.appendChild(script);
+    });
+    return blockNoteLoadPromise;
+  }
+
+  async function mountReactBlockNote(initialContent, editable = true, initialAnnotations = null) {
     if (!editorContainer) return;
 
-    const renderFn = window.renderMultiPageBlockNote || window.renderBlockNoteReact;
+    let renderFn = window.renderMultiPageBlockNote || window.renderBlockNoteReact;
+    if (typeof renderFn !== "function") {
+      editorContainer.innerHTML = `<div style="padding: 48px 20px; text-align: center; color: #8c8275; font-family: Outfit, sans-serif; font-size: 14px;">
+        Loading editor...
+      </div>`;
+      try {
+        await ensureBlockNoteBundleLoaded();
+      } catch (loadErr) {
+        console.error("BlockNote dynamic load failed:", loadErr);
+        editorContainer.innerHTML = `<div style="padding: 30px; text-align: center; color: #c92a2a; font-family: Outfit, sans-serif;">
+          BlockNote React bundle is still initializing or unavailable. Please reload the page.
+        </div>`;
+        return;
+      }
+      editorContainer.innerHTML = "";
+      renderFn = window.renderMultiPageBlockNote || window.renderBlockNoteReact;
+    }
+
     if (typeof renderFn !== "function") {
       editorContainer.innerHTML = `<div style="padding: 30px; text-align: center; color: #c92a2a; font-family: Outfit, sans-serif;">
         BlockNote React bundle is still initializing or unavailable. Please reload the page.
