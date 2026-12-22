@@ -8,3 +8,4 @@ desktop.ini
 .idea/
 *.log
 .firebase/
+node_modules/
