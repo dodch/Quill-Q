@@ -32,7 +32,7 @@
   </noscript>
 
   <!-- Stylesheets -->
-  <link rel="stylesheet" href="styles.editor.min.css?v=239" />
+  <link rel="stylesheet" href="styles.editor.min.css?v=240" />
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.22/dist/katex.min.css" crossorigin="anonymous" />
   <script>(function(){try{var p=localStorage.getItem("quill_doc_reading_theme")||"auto";var t=p==="auto"?((window.matchMedia&&window.matchMedia("(prefers-color-scheme: dark)").matches)?"dark":"light"):p;if(t==="dark"){document.documentElement.setAttribute("data-doc-theme","dark");}}catch(e){}})();</script>
 
@@ -339,10 +339,10 @@
     <!-- Student Exercise Banner -->
     <div class="exercise-banner student-banner view-hidden" id="exercise-student-banner">
       <div class="exercise-banner-left">
-        <span class="exercise-banner-status" id="exercise-status-badge">🟡 In Progress</span>
-        <span class="exercise-banner-desc" id="exercise-status-desc">This is your personal worksheet. Answers auto-save as you type. When finished, click <strong>Turn In</strong>!</span>
+        <span class="exercise-banner-status is-progress" id="exercise-status-badge"><i class="fi fi-rr-clock"></i><span>In Progress</span></span>
+        <span class="exercise-banner-desc" id="exercise-status-desc">Auto-saved</span>
       </div>
-      <div class="exercise-banner-actions">
+      <div class="exercise-banner-actions" style="display: none;">
         <button type="button" class="editor-btn-primary btn-banner-submit" id="btn-banner-submit">
           <i class="fi fi-rr-paper-plane"></i>
           <span id="btn-banner-submit-text">Turn In</span>
@@ -673,7 +673,7 @@
   <script defer src="custom-dialog.js?v=2"></script>
 
   <!-- BlockNote Standalone Editor Controller (lazy-loads React/BlockNote bundle only when needed) -->
-  <script defer src="editor.min.js?v=65"></script>
+  <script defer src="editor.min.js?v=66"></script>
   <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.22/dist/katex.min.js" crossorigin="anonymous"></script>
   <script defer src="latex-math.js?v=3"></script>
   <script>

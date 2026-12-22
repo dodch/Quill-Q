@@ -2573,14 +2573,17 @@
 
     const isSubmitted = status === "submitted";
     if (statusBadge) {
-      statusBadge.textContent = isSubmitted ? "🟢 Submitted" : "🟡 In Progress";
-      statusBadge.style.color = isSubmitted ? "#2b8a3e" : "#d9480f";
-      statusBadge.style.borderColor = isSubmitted ? "#2b8a3e" : "#d9480f";
+      statusBadge.className = `exercise-banner-status ${isSubmitted ? "is-submitted" : "is-progress"}`;
+      statusBadge.innerHTML = isSubmitted
+        ? `<i class="fi fi-rr-check-circle"></i><span>Submitted</span>`
+        : `<i class="fi fi-rr-clock"></i><span>In Progress</span>`;
+      statusBadge.style.color = "";
+      statusBadge.style.borderColor = "";
     }
     if (statusDesc) {
-      statusDesc.innerHTML = isSubmitted
-        ? "Your worksheet has been turned in to your teacher. You can click <strong>Unsubmit</strong> if you need to make changes."
-        : "This is your personal worksheet. Answers auto-save as you type. When finished, click <strong>Turn In</strong>!";
+      statusDesc.textContent = isSubmitted
+        ? "Click Unsubmit to edit"
+        : "Auto-saved";
     }
     if (btnSubmitText) btnSubmitText.textContent = isSubmitted ? "Unsubmit" : "Turn In";
     if (btnBannerSubmitText) btnBannerSubmitText.textContent = isSubmitted ? "Unsubmit" : "Turn In";

@@ -8635,7 +8635,52 @@ html.authed-start #dashboard-app:not(.dashboard-hidden) {
 }
 
 .exercise-banner.student-banner {
-  background: #fbf7ee;
+  background: transparent;
+  border: 1px solid #e3ddd0;
+  border-radius: 10px;
+  padding: 6px 12px;
+  margin-bottom: 10px;
+  box-shadow: none;
+  gap: 8px;
+  min-height: 0;
+}
+
+.exercise-banner.student-banner .exercise-banner-left {
+  gap: 10px;
+}
+
+.exercise-banner.student-banner .exercise-banner-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-family: "Outfit", system-ui, sans-serif;
+  font-size: 0.78rem;
+  font-weight: 700;
+  padding: 2px 9px;
+  border-radius: 999px;
+  border: none;
+  background: transparent;
+}
+
+.exercise-banner.student-banner .exercise-banner-status.is-progress {
+  background: rgba(245, 158, 11, 0.14);
+  color: #b45309;
+}
+
+.exercise-banner.student-banner .exercise-banner-status.is-submitted {
+  background: rgba(22, 163, 74, 0.14);
+  color: #15803d;
+}
+
+.exercise-banner.student-banner .exercise-banner-desc {
+  font-family: "Outfit", system-ui, sans-serif;
+  font-size: 0.8rem;
+  color: #6b6358;
+  line-height: 1.2;
+}
+
+.exercise-banner.student-banner .exercise-banner-actions {
+  display: none !important;
 }
 
 .exercise-banner.review-banner {
@@ -15324,6 +15369,25 @@ body.editor-page[data-doc-theme="dark"] .custom-dialog-card {
   background: #24211d !important;
   border-color: #3d3831 !important;
   color: #e4dfd7 !important;
+}
+
+body.editor-page[data-doc-theme="dark"] .exercise-banner.student-banner {
+  background: rgba(255, 255, 255, 0.03) !important;
+  border-color: #34302a !important;
+}
+
+body.editor-page[data-doc-theme="dark"] .exercise-banner.student-banner .exercise-banner-status.is-progress {
+  background: rgba(245, 158, 11, 0.18) !important;
+  color: #fbbf24 !important;
+}
+
+body.editor-page[data-doc-theme="dark"] .exercise-banner.student-banner .exercise-banner-status.is-submitted {
+  background: rgba(34, 197, 94, 0.18) !important;
+  color: #4ade80 !important;
+}
+
+body.editor-page[data-doc-theme="dark"] .exercise-banner.student-banner .exercise-banner-desc {
+  color: #a8a092 !important;
 }
 
 body.editor-page[data-doc-theme="dark"] .task-modal-card textarea,
