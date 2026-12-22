@@ -107,67 +107,678 @@ const QuillChartBlock = createReactBlockSpec(
   {
     type: "quillChart",
     propSchema: {
-      title: { default: "Data Comparison" },
-      data: { default: "Grammar: 85\nVocabulary: 72\nSpeaking: 90\nWriting: 78" }
+      title: { default: "" },
+      chartType: { default: "bar" }, // bar | column | donut
+      unit: { default: "" },
+      data: { default: "" }
     },
     content: "none"
   },
   {
     render: ({ block, editor }) => {
       const editable = editor.isEditable;
-      const rows = (block.props.data || "")
-        .split(/\r?\n/)
-        .map((line) => {
-          const idx = line.indexOf(":");
-          if (idx === -1) return null;
-          const label = line.slice(0, idx).trim();
-          const val = parseFloat(line.slice(idx + 1).trim());
-          if (!label || !Number.isFinite(val)) return null;
-          return { label, val: Math.max(0, val) };
-        })
-        .filter(Boolean);
+      const chartType = block.props.chartType || "bar";
+      const unit = block.props.unit || "";
+
+      const parseRows = (raw) =>
+        (raw || "")
+          .split(/\r?\n/)
+          .map((line) => {
+            const sepIdx = line.indexOf(":") !== -1 ? line.indexOf(":") : line.indexOf(",");
+            if (sepIdx === -1) return null;
+            const label = line.slice(0, sepIdx).trim();
+            const val = parseFloat(line.slice(sepIdx + 1).trim());
+            if (!label || !Number.isFinite(val)) return null;
+            return { label, val: Math.max(0, val) };
+          })
+          .filter(Boolean);
+
+      const rows = parseRows(block.props.data);
       const maxVal = Math.max(1, ...rows.map((r) => r.val));
+      const totalVal = rows.reduce((sum, r) => sum + r.val, 0);
+
+      const [showEditor, setShowEditor] = useState(rows.length === 0);
+      const [inputMode, setInputMode] = useState("rows"); // rows | csv
+      const [draftLabel, setDraftLabel] = useState("");
+      const [draftValue, setDraftValue] = useState("");
+
+      const updateRows = (nextRows) => {
+        const serialized = nextRows.map((r) => `${r.label}: ${r.val}`).join("\n");
+        editor.updateBlock(block, { props: { data: serialized } });
+      };
+
+      const addRow = () => {
+        const lbl = draftLabel.trim();
+        const num = parseFloat(draftValue);
+        if (!lbl || !Number.isFinite(num)) return;
+        updateRows([...rows, { label: lbl, val: Math.max(0, num) }]);
+        setDraftLabel("");
+        setDraftValue("");
+      };
+
+      const formatVal = (v) => {
+        const rounded = Number.isInteger(v) ? String(v) : v.toFixed(1).replace(/\.0$/, "");
+        return unit ? `${rounded}${unit}` : rounded;
+      };
+
+      // SVG Donut math
+      const radius = 56;
+      const circumference = 2 * Math.PI * radius;
+      let cumulative = 0;
 
       return (
         <div className="bn-quill-chart" contentEditable={false}>
-          {editable ? (
-            <input
-              type="text"
-              className="bn-quill-chart-title"
-              value={block.props.title}
-              placeholder="Chart title..."
-              onChange={(e) => editor.updateBlock(block, { props: { title: e.target.value } })}
-            />
-          ) : (
-            block.props.title && <div className="bn-quill-chart-title">{block.props.title}</div>
-          )}
+          <div className="bn-quill-chart-header">
+            {editable ? (
+              <input
+                type="text"
+                className="bn-quill-chart-title"
+                value={block.props.title}
+                placeholder="Untitled Chart"
+                onChange={(e) => editor.updateBlock(block, { props: { title: e.target.value } })}
+              />
+            ) : (
+              block.props.title && <div className="bn-quill-chart-title">{block.props.title}</div>
+            )}
 
-          <div className="bn-quill-chart-bars">
-            {rows.map((r, i) => (
-              <div className="bn-quill-chart-row" key={`${r.label}-${i}`}>
-                <span className="bn-quill-chart-label" title={r.label}>{r.label}</span>
-                <div className="bn-quill-chart-track">
-                  <div
-                    className="bn-quill-chart-fill"
-                    style={{
-                      width: `${Math.min(100, (r.val / maxVal) * 100)}%`,
-                      background: CHART_PALETTE[i % CHART_PALETTE.length]
-                    }}
-                  />
+            {editable && (
+              <div className="bn-quill-chart-toolbar">
+                <div className="bn-quill-chart-types" role="tablist" aria-label="Chart type">
+                  {[
+                    { id: "bar", label: "Bars" },
+                    { id: "column", label: "Columns" },
+                    { id: "donut", label: "Donut" }
+                  ].map((t) => (
+                    <button
+                      key={t.id}
+                      type="button"
+                      className={`bn-chart-pill${chartType === t.id ? " active" : ""}`}
+                      onClick={() => editor.updateBlock(block, { props: { chartType: t.id } })}
+                    >
+                      {t.label}
+                    </button>
+                  ))}
                 </div>
-                <span className="bn-quill-chart-val">{r.val}</span>
+                {rows.length > 0 && (
+                  <button
+                    type="button"
+                    className={`bn-chart-pill${showEditor ? " active" : ""}`}
+                    onClick={() => setShowEditor((prev) => !prev)}
+                  >
+                    {showEditor ? "Done" : "Edit Data"}
+                  </button>
+                )}
               </div>
-            ))}
+            )}
           </div>
 
-          {editable && (
-            <textarea
-              className="bn-quill-chart-editor"
-              rows={Math.max(3, Math.min(8, rows.length + 1))}
-              value={block.props.data}
-              placeholder="Label: Value (one per line)"
-              onChange={(e) => editor.updateBlock(block, { props: { data: e.target.value } })}
-            />
+          {rows.length === 0 ? (
+            <div className="bn-quill-chart-empty">
+              {editable
+                ? "Add your first label and value below to build this chart."
+                : "No chart data yet."}
+            </div>
+          ) : chartType === "column" ? (
+            <div className="bn-quill-chart-columns">
+              {rows.map((r, i) => (
+                <div className="bn-quill-col-item" key={`${r.label}-${i}`}>
+                  <span className="bn-quill-col-val">{formatVal(r.val)}</span>
+                  <div className="bn-quill-col-track">
+                    <div
+                      className="bn-quill-col-fill"
+                      style={{
+                        height: `${Math.max(4, (r.val / maxVal) * 100)}%`,
+                        background: CHART_PALETTE[i % CHART_PALETTE.length]
+                      }}
+                    />
+                  </div>
+                  <span className="bn-quill-col-label" title={r.label}>{r.label}</span>
+                </div>
+              ))}
+            </div>
+          ) : chartType === "donut" ? (
+            <div className="bn-quill-chart-donut-wrap">
+              <svg className="bn-quill-donut-svg" viewBox="0 0 144 144" aria-label={block.props.title || "Donut chart"}>
+                <circle cx="72" cy="72" r={radius} fill="none" strokeWidth="18" className="bn-quill-donut-bg" />
+                {totalVal > 0 && rows.map((r, i) => {
+                  const pct = r.val / totalVal;
+                  const dash = pct * circumference;
+                  const offset = -cumulative * circumference;
+                  cumulative += pct;
+                  return (
+                    <circle
+                      key={`${r.label}-${i}`}
+                      cx="72"
+                      cy="72"
+                      r={radius}
+                      fill="none"
+                      stroke={CHART_PALETTE[i % CHART_PALETTE.length]}
+                      strokeWidth="18"
+                      strokeDasharray={`${dash} ${circumference}`}
+                      strokeDashoffset={offset}
+                      transform="rotate(-90 72 72)"
+                    />
+                  );
+                })}
+                <text x="72" y="69" textAnchor="middle" className="bn-quill-donut-total">{formatVal(totalVal)}</text>
+                <text x="72" y="85" textAnchor="middle" className="bn-quill-donut-sub">Total</text>
+              </svg>
+              <div className="bn-quill-donut-legend">
+                {rows.map((r, i) => {
+                  const pct = totalVal > 0 ? Math.round((r.val / totalVal) * 100) : 0;
+                  return (
+                    <div className="bn-quill-legend-row" key={`${r.label}-${i}`}>
+                      <span className="bn-quill-legend-dot" style={{ background: CHART_PALETTE[i % CHART_PALETTE.length] }} />
+                      <span className="bn-quill-legend-label">{r.label}</span>
+                      <span className="bn-quill-legend-val">{formatVal(r.val)} ({pct}%)</span>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          ) : (
+            <div className="bn-quill-chart-bars">
+              {rows.map((r, i) => (
+                <div className="bn-quill-chart-row" key={`${r.label}-${i}`}>
+                  <span className="bn-quill-chart-label" title={r.label}>{r.label}</span>
+                  <div className="bn-quill-chart-track">
+                    <div
+                      className="bn-quill-chart-fill"
+                      style={{
+                        width: `${Math.min(100, (r.val / maxVal) * 100)}%`,
+                        background: CHART_PALETTE[i % CHART_PALETTE.length]
+                      }}
+                    />
+                  </div>
+                  <span className="bn-quill-chart-val">{formatVal(r.val)}</span>
+                </div>
+              ))}
+            </div>
+          )}
+
+          {editable && (showEditor || rows.length === 0) && (
+            <div className="bn-quill-chart-builder">
+              <div className="bn-quill-builder-top">
+                <div className="bn-quill-chart-types">
+                  <button
+                    type="button"
+                    className={`bn-chart-pill${inputMode === "rows" ? " active" : ""}`}
+                    onClick={() => setInputMode("rows")}
+                  >
+                    Row Builder
+                  </button>
+                  <button
+                    type="button"
+                    className={`bn-chart-pill${inputMode === "csv" ? " active" : ""}`}
+                    onClick={() => setInputMode("csv")}
+                  >
+                    Paste CSV
+                  </button>
+                </div>
+                <input
+                  type="text"
+                  className="bn-chart-unit-input"
+                  value={unit}
+                  maxLength={6}
+                  placeholder="Unit (%, $, pts)"
+                  title="Optional unit suffix"
+                  onChange={(e) => editor.updateBlock(block, { props: { unit: e.target.value } })}
+                />
+              </div>
+
+              {inputMode === "csv" ? (
+                <textarea
+                  className="bn-quill-chart-editor"
+                  rows={Math.max(3, Math.min(8, rows.length + 1))}
+                  value={block.props.data}
+                  placeholder={"One item per line:\nCategory A: 40\nCategory B: 65"}
+                  onChange={(e) => editor.updateBlock(block, { props: { data: e.target.value } })}
+                />
+              ) : (
+                <div className="bn-quill-row-editor">
+                  {rows.map((r, i) => (
+                    <div className="bn-quill-edit-row" key={`edit-${i}`}>
+                      <span className="bn-quill-legend-dot" style={{ background: CHART_PALETTE[i % CHART_PALETTE.length] }} />
+                      <input
+                        type="text"
+                        className="bn-quill-cell-input"
+                        value={r.label}
+                        placeholder="Label"
+                        onChange={(e) => {
+                          const next = rows.slice();
+                          next[i] = { ...next[i], label: e.target.value };
+                          updateRows(next);
+                        }}
+                      />
+                      <input
+                        type="number"
+                        className="bn-quill-cell-input is-num"
+                        value={r.val}
+                        step="any"
+                        onChange={(e) => {
+                          const num = parseFloat(e.target.value);
+                          const next = rows.slice();
+                          next[i] = { ...next[i], val: Number.isFinite(num) ? Math.max(0, num) : 0 };
+                          updateRows(next);
+                        }}
+                      />
+                      <button
+                        type="button"
+                        className="bn-quill-row-del"
+                        title="Remove row"
+                        onClick={() => updateRows(rows.filter((_, idx) => idx !== i))}
+                      >
+                        &times;
+                      </button>
+                    </div>
+                  ))}
+                  <div className="bn-quill-edit-row is-add">
+                    <input
+                      type="text"
+                      className="bn-quill-cell-input"
+                      value={draftLabel}
+                      placeholder="New label..."
+                      onChange={(e) => setDraftLabel(e.target.value)}
+                      onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); addRow(); } }}
+                    />
+                    <input
+                      type="number"
+                      className="bn-quill-cell-input is-num"
+                      value={draftValue}
+                      step="any"
+                      placeholder="Value"
+                      onChange={(e) => setDraftValue(e.target.value)}
+                      onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); addRow(); } }}
+                    />
+                    <button type="button" className="bn-quill-row-add" onClick={addRow}>+ Add</button>
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+      );
+    }
+  }
+);
+
+const DIAGRAM_NODE_W = 148;
+const DIAGRAM_NODE_H = 58;
+const DIAGRAM_VIEW_W = 760;
+const DIAGRAM_VIEW_H = 380;
+
+function computeEdgeEndpoints(a, b) {
+  const ax = a.x + DIAGRAM_NODE_W / 2;
+  const ay = a.y + DIAGRAM_NODE_H / 2;
+  const bx = b.x + DIAGRAM_NODE_W / 2;
+  const by = b.y + DIAGRAM_NODE_H / 2;
+  const dx = bx - ax;
+  const dy = by - ay;
+  if (Math.abs(dx) < 0.01 && Math.abs(dy) < 0.01) {
+    return { x1: ax, y1: ay, x2: bx, y2: by, mx: ax, my: ay };
+  }
+  const hitBox = (cx, cy, vx, vy) => {
+    const hw = DIAGRAM_NODE_W / 2 + 2;
+    const hh = DIAGRAM_NODE_H / 2 + 2;
+    const tx = Math.abs(vx) > 0.001 ? hw / Math.abs(vx) : Infinity;
+    const ty = Math.abs(vy) > 0.001 ? hh / Math.abs(vy) : Infinity;
+    const t = Math.min(tx, ty);
+    return { x: cx + vx * t, y: cy + vy * t };
+  };
+  const start = hitBox(ax, ay, dx, dy);
+  const end = hitBox(bx, by, -dx, -dy);
+  return {
+    x1: start.x,
+    y1: start.y,
+    x2: end.x,
+    y2: end.y,
+    mx: (start.x + end.x) / 2,
+    my: (start.y + end.y) / 2
+  };
+}
+
+const QuillDiagramBlock = createReactBlockSpec(
+  {
+    type: "quillDiagram",
+    propSchema: {
+      title: { default: "" },
+      graph: { default: "" } // JSON: { nodes: [{id,label,sub,x,y}], edges: [{id,from,to,label}] }
+    },
+    content: "none"
+  },
+  {
+    render: ({ block, editor }) => {
+      const editable = editor.isEditable;
+      const svgRef = useRef(null);
+
+      const parseGraph = () => {
+        try {
+          if (!block.props.graph) return { nodes: [], edges: [] };
+          const g = JSON.parse(block.props.graph);
+          return {
+            nodes: Array.isArray(g.nodes) ? g.nodes : [],
+            edges: Array.isArray(g.edges) ? g.edges : []
+          };
+        } catch (e) {
+          return { nodes: [], edges: [] };
+        }
+      };
+
+      const graph = parseGraph();
+      const [mode, setMode] = useState("select"); // select | connect
+      const [connectFrom, setConnectFrom] = useState(null);
+      const [selectedNodeId, setSelectedNodeId] = useState(null);
+      const [selectedEdgeId, setSelectedEdgeId] = useState(null);
+      const [showControls, setShowControls] = useState(true);
+      const dragRef = useRef(null);
+      const [dragPreview, setDragPreview] = useState(null);
+
+      const saveGraph = (next) => {
+        editor.updateBlock(block, { props: { graph: JSON.stringify(next) } });
+      };
+
+      const getSvgCoords = (ev) => {
+        const svg = svgRef.current;
+        if (!svg) return { x: 0, y: 0 };
+        const rect = svg.getBoundingClientRect();
+        return {
+          x: ((ev.clientX - rect.left) / rect.width) * DIAGRAM_VIEW_W,
+          y: ((ev.clientY - rect.top) / rect.height) * DIAGRAM_VIEW_H
+        };
+      };
+
+      const addNode = () => {
+        const count = graph.nodes.length;
+        const col = count % 3;
+        const row = Math.floor(count / 3);
+        const x = Math.min(DIAGRAM_VIEW_W - DIAGRAM_NODE_W - 18, 36 + col * 240);
+        const y = Math.min(DIAGRAM_VIEW_H - DIAGRAM_NODE_H - 18, 34 + row * 105);
+        const id = `n-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`;
+        const nextNode = { id, label: `Box ${count + 1}`, sub: "", x, y };
+        saveGraph({ nodes: [...graph.nodes, nextNode], edges: graph.edges });
+        setSelectedNodeId(id);
+        setSelectedEdgeId(null);
+        setMode("select");
+      };
+
+      const activeNodes = dragPreview
+        ? graph.nodes.map((n) => (n.id === dragPreview.id ? { ...n, x: dragPreview.x, y: dragPreview.y } : n))
+        : graph.nodes;
+      const nodeMap = new Map(activeNodes.map((n) => [n.id, n]));
+      const selectedNode = selectedNodeId ? nodeMap.get(selectedNodeId) : null;
+      const selectedEdge = selectedEdgeId ? graph.edges.find((e) => e.id === selectedEdgeId) : null;
+
+      const handleNodePointerDown = (ev, node) => {
+        if (!editable) return;
+        ev.stopPropagation();
+        if (mode === "connect") {
+          if (!connectFrom) {
+            setConnectFrom(node.id);
+          } else if (connectFrom !== node.id) {
+            const exists = graph.edges.some((e) => e.from === connectFrom && e.to === node.id);
+            if (!exists) {
+              const eid = `e-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`;
+              saveGraph({
+                nodes: graph.nodes,
+                edges: [...graph.edges, { id: eid, from: connectFrom, to: node.id, label: "" }]
+              });
+              setSelectedEdgeId(eid);
+              setSelectedNodeId(null);
+            }
+            setConnectFrom(null);
+            setMode("select");
+          } else {
+            setConnectFrom(null);
+          }
+          return;
+        }
+        const pt = getSvgCoords(ev);
+        dragRef.current = { id: node.id, dx: pt.x - node.x, dy: pt.y - node.y, moved: false };
+        setSelectedNodeId(node.id);
+        setSelectedEdgeId(null);
+        try { ev.currentTarget.setPointerCapture(ev.pointerId); } catch (e) {}
+      };
+
+      const handleSvgPointerMove = (ev) => {
+        if (!dragRef.current) return;
+        const pt = getSvgCoords(ev);
+        const nx = Math.max(8, Math.min(DIAGRAM_VIEW_W - DIAGRAM_NODE_W - 8, Math.round(pt.x - dragRef.current.dx)));
+        const ny = Math.max(8, Math.min(DIAGRAM_VIEW_H - DIAGRAM_NODE_H - 8, Math.round(pt.y - dragRef.current.dy)));
+        dragRef.current.moved = true;
+        setDragPreview({ id: dragRef.current.id, x: nx, y: ny });
+      };
+
+      const handleSvgPointerUp = () => {
+        if (!dragRef.current) return;
+        const finished = dragPreview;
+        dragRef.current = null;
+        setDragPreview(null);
+        if (finished) {
+          saveGraph({
+            nodes: graph.nodes.map((n) => (n.id === finished.id ? { ...n, x: finished.x, y: finished.y } : n)),
+            edges: graph.edges
+          });
+        }
+      };
+
+      const markerId = `qdiag-arrow-${block.id || "m"}`;
+
+      return (
+        <div className="bn-quill-diagram" contentEditable={false}>
+          <div className="bn-quill-chart-header">
+            {editable ? (
+              <input
+                type="text"
+                className="bn-quill-chart-title"
+                value={block.props.title}
+                placeholder="Untitled Diagram"
+                onChange={(e) => editor.updateBlock(block, { props: { title: e.target.value } })}
+              />
+            ) : (
+              block.props.title && <div className="bn-quill-chart-title">{block.props.title}</div>
+            )}
+
+            {editable && (
+              <div className="bn-quill-chart-toolbar">
+                {showControls && (
+                  <>
+                    <button type="button" className="bn-chart-pill is-accent" onClick={addNode}>+ Box</button>
+                    <button
+                      type="button"
+                      className={`bn-chart-pill${mode === "connect" ? " active" : ""}`}
+                      disabled={graph.nodes.length < 2}
+                      onClick={() => {
+                        setMode((m) => (m === "connect" ? "select" : "connect"));
+                        setConnectFrom(null);
+                      }}
+                    >
+                      {mode === "connect" ? (connectFrom ? "Pick target..." : "Pick source...") : "Connect"}
+                    </button>
+                  </>
+                )}
+                {graph.nodes.length > 0 && (
+                  <button
+                    type="button"
+                    className={`bn-chart-pill${showControls ? " active" : ""}`}
+                    onClick={() => {
+                      setShowControls((s) => !s);
+                      setMode("select");
+                      setConnectFrom(null);
+                      setSelectedNodeId(null);
+                      setSelectedEdgeId(null);
+                    }}
+                  >
+                    {showControls ? "Done" : "Edit"}
+                  </button>
+                )}
+              </div>
+            )}
+          </div>
+
+          {graph.nodes.length === 0 ? (
+            <div className="bn-quill-chart-empty">
+              {editable ? (
+                <span>
+                  Click <strong>+ Box</strong> to add nodes, drag them anywhere, and click <strong>Connect</strong> to draw labeled arrows.
+                </span>
+              ) : (
+                "No diagram nodes yet."
+              )}
+            </div>
+          ) : (
+            <div className="bn-quill-diagram-canvas-wrap">
+              <svg
+                ref={svgRef}
+                className={`bn-quill-diagram-svg${mode === "connect" ? " is-connecting" : ""}`}
+                viewBox={`0 0 ${DIAGRAM_VIEW_W} ${DIAGRAM_VIEW_H}`}
+                onPointerMove={handleSvgPointerMove}
+                onPointerUp={handleSvgPointerUp}
+                onPointerLeave={handleSvgPointerUp}
+                onClick={() => {
+                  if (mode === "select") {
+                    setSelectedNodeId(null);
+                    setSelectedEdgeId(null);
+                  }
+                }}
+              >
+                <defs>
+                  <marker id={markerId} markerWidth="9" markerHeight="7" refX="8" refY="3.5" orient="auto">
+                    <polygon points="0 0, 9 3.5, 0 7" className="bn-qdiag-arrowhead" />
+                  </marker>
+                </defs>
+
+                {graph.edges.map((edge) => {
+                  const a = nodeMap.get(edge.from);
+                  const b = nodeMap.get(edge.to);
+                  if (!a || !b) return null;
+                  const ep = computeEdgeEndpoints(a, b);
+                  const isSel = selectedEdgeId === edge.id && editable && showControls;
+                  return (
+                    <g
+                      key={edge.id}
+                      className={`bn-qdiag-edge${isSel ? " is-selected" : ""}`}
+                      onClick={(ev) => {
+                        if (!editable || !showControls) return;
+                        ev.stopPropagation();
+                        setSelectedEdgeId(edge.id);
+                        setSelectedNodeId(null);
+                      }}
+                    >
+                      <line x1={ep.x1} y1={ep.y1} x2={ep.x2} y2={ep.y2} className="bn-qdiag-edge-hit" />
+                      <line x1={ep.x1} y1={ep.y1} x2={ep.x2} y2={ep.y2} className="bn-qdiag-edge-line" markerEnd={`url(#${markerId})`} />
+                      {edge.label && (
+                        <g transform={`translate(${ep.mx}, ${ep.my})`}>
+                          <rect x={-Math.max(24, edge.label.length * 4 + 8)} y={-10} width={Math.max(48, edge.label.length * 8 + 16)} height={20} rx={6} className="bn-qdiag-edge-pill" />
+                          <text textAnchor="middle" dy="4" className="bn-qdiag-edge-label">{edge.label}</text>
+                        </g>
+                      )}
+                    </g>
+                  );
+                })}
+
+                {activeNodes.map((node) => {
+                  const isSel = editable && showControls && (selectedNodeId === node.id || connectFrom === node.id);
+                  return (
+                    <g
+                      key={node.id}
+                      transform={`translate(${node.x}, ${node.y})`}
+                      className={`bn-qdiag-node${isSel ? " is-selected" : ""}${editable ? " is-editable" : ""}`}
+                      onPointerDown={(ev) => handleNodePointerDown(ev, node)}
+                    >
+                      <rect width={DIAGRAM_NODE_W} height={DIAGRAM_NODE_H} rx={9} className="bn-qdiag-node-box" />
+                      <text
+                        x={DIAGRAM_NODE_W / 2}
+                        y={node.sub ? 24 : 33}
+                        textAnchor="middle"
+                        className="bn-qdiag-node-title"
+                      >
+                        {node.label}
+                      </text>
+                      {node.sub && (
+                        <text
+                          x={DIAGRAM_NODE_W / 2}
+                          y={43}
+                          textAnchor="middle"
+                          className="bn-qdiag-node-sub"
+                        >
+                          {node.sub}
+                        </text>
+                      )}
+                    </g>
+                  );
+                })}
+              </svg>
+            </div>
+          )}
+
+          {editable && showControls && selectedNode && (
+            <div className="bn-qdiag-inspector">
+              <span className="bn-qdiag-insp-tag">Box</span>
+              <input
+                type="text"
+                className="bn-quill-cell-input"
+                value={selectedNode.label}
+                placeholder="Label"
+                onChange={(e) => saveGraph({
+                  nodes: graph.nodes.map((n) => (n.id === selectedNode.id ? { ...n, label: e.target.value } : n)),
+                  edges: graph.edges
+                })}
+              />
+              <input
+                type="text"
+                className="bn-quill-cell-input is-sub"
+                value={selectedNode.sub || ""}
+                placeholder="Value / subtitle"
+                onChange={(e) => saveGraph({
+                  nodes: graph.nodes.map((n) => (n.id === selectedNode.id ? { ...n, sub: e.target.value } : n)),
+                  edges: graph.edges
+                })}
+              />
+              <button
+                type="button"
+                className="bn-quill-row-del"
+                title="Delete box"
+                onClick={() => {
+                  saveGraph({
+                    nodes: graph.nodes.filter((n) => n.id !== selectedNode.id),
+                    edges: graph.edges.filter((e) => e.from !== selectedNode.id && e.to !== selectedNode.id)
+                  });
+                  setSelectedNodeId(null);
+                }}
+              >
+                &times;
+              </button>
+            </div>
+          )}
+
+          {editable && showControls && selectedEdge && (
+            <div className="bn-qdiag-inspector">
+              <span className="bn-qdiag-insp-tag">Arrow</span>
+              <input
+                type="text"
+                className="bn-quill-cell-input"
+                value={selectedEdge.label || ""}
+                placeholder="Arrow label (e.g. 0.0253, leads to...)"
+                onChange={(e) => saveGraph({
+                  nodes: graph.nodes,
+                  edges: graph.edges.map((edg) => (edg.id === selectedEdge.id ? { ...edg, label: e.target.value } : edg))
+                })}
+              />
+              <button
+                type="button"
+                className="bn-quill-row-del"
+                title="Delete arrow"
+                onClick={() => {
+                  saveGraph({
+                    nodes: graph.nodes,
+                    edges: graph.edges.filter((edg) => edg.id !== selectedEdge.id)
+                  });
+                  setSelectedEdgeId(null);
+                }}
+              >
+                &times;
+              </button>
+            </div>
           )}
         </div>
       );
@@ -179,7 +790,8 @@ const quillEditorSchema = BlockNoteSchema.create({
   blockSpecs: {
     ...defaultBlockSpecs,
     quillBanner: QuillBannerBlock(),
-    quillChart: QuillChartBlock()
+    quillChart: QuillChartBlock(),
+    quillDiagram: QuillDiagramBlock()
   }
 });
 
@@ -205,17 +817,34 @@ function getQuillSlashMenuItems(ed) {
         })
     },
     {
-      title: "Bar Chart",
-      subtext: "Simple visual bar chart (Label: Value lines)",
+      title: "Chart (Bars / Columns / Donut)",
+      subtext: "Interactive chart builder with live preview & CSV paste",
       group: "Quill-Q Blocks",
-      aliases: ["chart", "graph", "bar", "data", "stats"],
+      aliases: ["chart", "graph", "bar", "column", "donut", "pie", "data", "stats"],
       icon: <span style={{ fontSize: 15 }}>📊</span>,
       onItemClick: () =>
         insertOrUpdateBlockForSlashMenu(ed, {
           type: "quillChart",
           props: {
-            title: "Data Comparison",
-            data: "Grammar: 85\nVocabulary: 72\nSpeaking: 90\nWriting: 78"
+            title: "",
+            chartType: "bar",
+            unit: "",
+            data: ""
+          }
+        })
+    },
+    {
+      title: "Flow Diagram (Boxes & Arrows)",
+      subtext: "Draggable boxes with labeled directional arrows",
+      group: "Quill-Q Blocks",
+      aliases: ["diagram", "flow", "flowchart", "network", "arrows", "nodes", "map"],
+      icon: <span style={{ fontSize: 15 }}>🕸️</span>,
+      onItemClick: () =>
+        insertOrUpdateBlockForSlashMenu(ed, {
+          type: "quillDiagram",
+          props: {
+            title: "",
+            graph: ""
           }
         })
     }

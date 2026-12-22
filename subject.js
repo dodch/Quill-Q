@@ -12,6 +12,39 @@
   let currentSubjectId = "writing";
   let currentClassId = "";
   const MAX_SITE_DRAFTS = 3;
+  const DRAFT_TTL_MS = 30 * 24 * 60 * 60 * 1000; // Auto-delete unused drafts after 30 days
+
+  function getTimestampMs(val) {
+    if (!val) return 0;
+    if (typeof val === "number") return val;
+    if (typeof val.toMillis === "function") return val.toMillis();
+    if (typeof val.seconds === "number") return val.seconds * 1000;
+    const ms = new Date(val).getTime();
+    return Number.isFinite(ms) ? ms : 0;
+  }
+
+  function isDraftExpired(draft) {
+    if (!draft || draft.isPublished !== false) return false;
+    const ts = getTimestampMs(draft.updatedAt || draft.createdAt);
+    return ts > 0 && (Date.now() - ts) >= DRAFT_TTL_MS;
+  }
+
+  async function purgeExpiredDraft(draft) {
+    if (!db || !draft || !draft.id) return false;
+    const isAdmin = isSuperAdminUser(currentProfile, currentUser);
+    const isOwner = currentUser && draft.authorId === currentUser.uid;
+    if (!isAdmin && !isOwner) return false;
+    const draftPath = getDraftSubjectDocPath(draft.subjectId, draft.classId);
+    try {
+      await db.collection("subjects").doc(draftPath).collection("documents").doc(draft.id).delete();
+      try { await db.collection("draftRegistry").doc(draft.id).delete(); } catch (e) {}
+      allDocumentsCache = allDocumentsCache.filter((d) => d.id !== draft.id);
+      return true;
+    } catch (err) {
+      console.warn("Could not auto-delete expired draft:", draft.id, err && err.message);
+      return false;
+    }
+  }
   let documentsUnsubscribe = null;
   let allDocumentsCache = [];
   const docViewCountsMap = new Map();
@@ -102,12 +135,27 @@
       }
     }
 
-    const drafts = Array.from(byId.values());
+    const drafts = [];
+    const expiredToPurge = [];
+    Array.from(byId.values()).forEach((d) => {
+      if (isDraftExpired({ ...d, isPublished: false })) {
+        expiredToPurge.push(d);
+      } else {
+        drafts.push(d);
+      }
+    });
+
+    if (expiredToPurge.length > 0) {
+      Promise.allSettled(expiredToPurge.map(purgeExpiredDraft)).then((results) => {
+        if (results.some((r) => r.status === "fulfilled" && r.value)) {
+          filterAndRenderDocs();
+        }
+      });
+    }
+
     drafts.sort((a, b) => {
-      const rA = a.updatedAt || a.createdAt;
-      const rB = b.updatedAt || b.createdAt;
-      const tA = rA ? (rA.toMillis ? rA.toMillis() : new Date(rA).getTime()) : 0;
-      const tB = rB ? (rB.toMillis ? rB.toMillis() : new Date(rB).getTime()) : 0;
+      const tA = getTimestampMs(a.updatedAt || a.createdAt);
+      const tB = getTimestampMs(b.updatedAt || b.createdAt);
       return tB - tA;
     });
     return drafts;
@@ -199,6 +247,8 @@
         const viewHref = `editor.html?subject=${encodeURIComponent(d.subjectId)}${cParam}&docId=${encodeURIComponent(d.id)}`;
         const canDelete = isSuperAdmin || (currentUser && d.authorId === currentUser.uid);
 
+        const ts = getTimestampMs(d.updatedAt || d.createdAt);
+        const daysLeft = ts > 0 ? Math.max(0, Math.ceil((DRAFT_TTL_MS - (Date.now() - ts)) / (24 * 60 * 60 * 1000))) : 30;
         const row = document.createElement("div");
         row.className = "draft-limit-item";
         row.innerHTML = `
@@ -206,7 +256,7 @@
             <div class="draft-limit-item-meta">
               <span class="doc-card-badge doc-badge-draft"><i class="fi fi-rr-eye-crossed"></i><span>Draft</span></span>
               <span class="draft-limit-item-subject">${escapeHtml(d.subjectName || d.subjectId || "")}</span>
-              <span class="draft-limit-item-type">${isEx ? "Exercise" : "Notes"}</span>
+              <span class="draft-limit-item-type">${isEx ? "Exercise" : "Notes"} &bull; Expires in ${daysLeft}d</span>
             </div>
             <div class="draft-limit-item-title">${escapeHtml(d.title || "Untitled Document")}</div>
             <div class="draft-limit-item-excerpt">${escapeHtml(d.excerpt || "Empty document...")}</div>
@@ -1299,6 +1349,10 @@
 
   function canViewDraftDoc(doc) {
     if (!doc || doc.isPublished !== false) return true;
+    if (isDraftExpired(doc)) {
+      purgeExpiredDraft(doc).catch(() => {});
+      return false;
+    }
     const isSuperAdmin = isSuperAdminUser(currentProfile, currentUser);
     const isTeacher = currentProfile && (currentProfile.role === "teacher" || isSuperAdmin);
     const isAuthor = currentUser && doc.authorId === currentUser.uid;

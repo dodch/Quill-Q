@@ -3180,7 +3180,7 @@
 
     blockNoteLoadPromise = new Promise((resolve, reject) => {
       const script = document.createElement("script");
-      script.src = "libs/blocknote-react.bundle.js?v=13";
+      script.src = "libs/blocknote-react.bundle.js?v=15";
       script.async = true;
       script.onload = () => resolve();
       script.onerror = (err) => {
