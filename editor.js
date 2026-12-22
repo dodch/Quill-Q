@@ -52,6 +52,7 @@
   const subjectName = document.getElementById("editor-subject-name");
   const btnSaveDoc = document.getElementById("btn-save-doc");
   const btnPublishDoc = document.getElementById("btn-publish-doc");
+  const btnDiscardDraftEdits = document.getElementById("btn-discard-draft-edits");
   const btnPublishIcon = document.getElementById("btn-publish-icon");
   const btnPublishText = document.getElementById("btn-publish-text");
   let isPublishing = false;
@@ -224,15 +225,62 @@
 
     btnPublishDoc.disabled = false;
     if (published) {
+      const hasDraftEdits = Boolean(loadedDocumentData && loadedDocumentData.hasUnpublishedEdits);
       btnPublishDoc.classList.add("state-published");
-      btnPublishDoc.title = "Save & notify class of updates";
+      btnPublishDoc.classList.toggle("has-draft-edits", hasDraftEdits);
+      btnPublishDoc.title = hasDraftEdits
+        ? "Publish your unpublished draft edits to the class"
+        : "Save & notify class of updates";
       if (btnPublishIcon) btnPublishIcon.className = "fi fi-rr-paper-plane";
-      if (btnPublishText) btnPublishText.textContent = "Publish Changes";
+      if (btnPublishText) btnPublishText.textContent = hasDraftEdits ? "Publish Edits" : "Publish Changes";
+      if (btnDiscardDraftEdits) {
+        btnDiscardDraftEdits.style.display = hasDraftEdits ? "flex" : "none";
+      }
     } else {
       btnPublishDoc.classList.add("state-draft");
+      btnPublishDoc.classList.remove("has-draft-edits");
       btnPublishDoc.title = "Publish document & notify class (currently hidden draft)";
       if (btnPublishIcon) btnPublishIcon.className = "fi fi-rr-paper-plane";
       if (btnPublishText) btnPublishText.textContent = "Publish";
+      if (btnDiscardDraftEdits) btnDiscardDraftEdits.style.display = "none";
+    }
+  }
+
+  async function discardDraftEdits() {
+    if (!canEditDocument || !currentDocId || !loadedDocumentData || !loadedDocumentData.hasUnpublishedEdits) return;
+    const confirmed = (typeof window.showCustomConfirm === "function")
+      ? await window.showCustomConfirm(
+          "Discard Draft Edits?",
+          "Your unpublished changes will be removed and the last published version will be restored. The live document will NOT be deleted.",
+          "Discard Edits",
+          "Keep Editing",
+          true
+        )
+      : window.confirm("Discard your unpublished draft edits? The live published document will NOT be deleted.");
+    if (!confirmed) return;
+
+    try {
+      if (autosaveTimer) {
+        clearTimeout(autosaveTimer);
+        autosaveTimer = null;
+      }
+      const del = firebase.firestore.FieldValue.delete();
+      await getSubjectCollectionDocRef().collection("documents").doc(currentDocId).update({
+        hasUnpublishedEdits: false,
+        draftTitle: del,
+        draftContent: del,
+        draftExcerpt: del,
+        draftPageCount: del,
+        draftPinnedNotes: del,
+        draftAnnotations: del,
+        draftUpdatedAt: del
+      });
+      hasPendingChanges = false;
+      showToast("Draft edits discarded — restored last published version.");
+      setTimeout(() => window.location.reload(), 350);
+    } catch (err) {
+      console.error("Failed to discard draft edits:", err);
+      showToast("Could not discard draft edits: " + (err.message || err), "error");
     }
   }
 
@@ -261,12 +309,32 @@
       const authorName = loadedDocumentData?.authorName || currentProfile?.displayName || currentUser.displayName || "Student";
       const docType = loadedDocumentData?.docType || currentDocType;
 
+      const delField = firebase.firestore.FieldValue.delete();
       const publishUpdate = {
         isPublished: true,
         notificationSent: true,
+        hasUnpublishedEdits: false,
+        draftTitle: delField,
+        draftContent: delField,
+        draftExcerpt: delField,
+        draftPageCount: delField,
+        draftPinnedNotes: delField,
+        draftAnnotations: delField,
+        draftUpdatedAt: delField,
         lastPublishedAt: firebase.firestore.FieldValue.serverTimestamp(),
         updatedAt: firebase.firestore.FieldValue.serverTimestamp()
       };
+      // Promote any staged draft edits on an already-published document into the live fields
+      if (wasAlreadyPublished && loadedDocumentData && loadedDocumentData.hasUnpublishedEdits) {
+        if (typeof loadedDocumentData.draftTitle === "string") publishUpdate.title = loadedDocumentData.draftTitle;
+        if (typeof loadedDocumentData.draftContent === "string") publishUpdate.content = loadedDocumentData.draftContent;
+        if (typeof loadedDocumentData.draftExcerpt === "string") publishUpdate.excerpt = loadedDocumentData.draftExcerpt;
+        if (typeof loadedDocumentData.draftPageCount === "number") publishUpdate.pageCount = loadedDocumentData.draftPageCount;
+        if (Array.isArray(loadedDocumentData.draftPinnedNotes)) publishUpdate.pinnedNotes = loadedDocumentData.draftPinnedNotes;
+        if (loadedDocumentData.draftAnnotations && typeof loadedDocumentData.draftAnnotations === "object") {
+          publishUpdate.annotations = loadedDocumentData.draftAnnotations;
+        }
+      }
       if (!wasAlreadyPublished) {
         publishUpdate.publishedAt = firebase.firestore.FieldValue.serverTimestamp();
       }
@@ -277,6 +345,19 @@
       if (loadedDocumentData) {
         loadedDocumentData.isPublished = true;
         loadedDocumentData.notificationSent = true;
+        loadedDocumentData.hasUnpublishedEdits = false;
+        if (publishUpdate.title) loadedDocumentData.title = publishUpdate.title;
+        if (publishUpdate.content) loadedDocumentData.content = publishUpdate.content;
+        if (publishUpdate.excerpt !== undefined) loadedDocumentData.excerpt = publishUpdate.excerpt;
+        if (publishUpdate.pageCount !== undefined) loadedDocumentData.pageCount = publishUpdate.pageCount;
+        if (publishUpdate.pinnedNotes !== undefined) loadedDocumentData.pinnedNotes = publishUpdate.pinnedNotes;
+        if (publishUpdate.annotations !== undefined) loadedDocumentData.annotations = publishUpdate.annotations;
+        delete loadedDocumentData.draftTitle;
+        delete loadedDocumentData.draftContent;
+        delete loadedDocumentData.draftExcerpt;
+        delete loadedDocumentData.draftPageCount;
+        delete loadedDocumentData.draftPinnedNotes;
+        delete loadedDocumentData.draftAnnotations;
       }
 
       // Broadcast push notification ONLY when author explicitly publishes
@@ -549,7 +630,41 @@
           if (currentProfile?.photoURL) docPayload.authorAvatar = currentProfile.photoURL;
         }
 
-        await collectionRef.doc(currentDocId).update(docPayload);
+        // For already-published documents, stage autosaves into draft* fields so live student view stays clean
+        // and the author can always Discard Draft Edits without deleting the document!
+        const editingPublished = Boolean(loadedDocumentData && isDocumentPublished(loadedDocumentData));
+        if (editingPublished) {
+          const draftUpdate = {
+            draftTitle: docPayload.title,
+            draftContent: docPayload.content,
+            draftExcerpt: docPayload.excerpt,
+            draftPageCount: docPayload.pageCount,
+            draftPinnedNotes: docPayload.pinnedNotes,
+            draftAnnotations: docPayload.annotations,
+            hasUnpublishedEdits: true,
+            draftUpdatedAt: firebase.firestore.FieldValue.serverTimestamp()
+          };
+          if (docPayload.lastEditorId) {
+            draftUpdate.lastEditorId = docPayload.lastEditorId;
+            draftUpdate.lastEditorName = docPayload.lastEditorName;
+            draftUpdate.lastEditorRole = docPayload.lastEditorRole;
+            draftUpdate.lastEditorAvatar = docPayload.lastEditorAvatar;
+            draftUpdate.lastEditedAt = docPayload.lastEditedAt;
+          }
+          await collectionRef.doc(currentDocId).update(draftUpdate);
+          if (loadedDocumentData) {
+            loadedDocumentData.hasUnpublishedEdits = true;
+            loadedDocumentData.draftTitle = draftUpdate.draftTitle;
+            loadedDocumentData.draftContent = draftUpdate.draftContent;
+            loadedDocumentData.draftExcerpt = draftUpdate.draftExcerpt;
+            loadedDocumentData.draftPageCount = draftUpdate.draftPageCount;
+            loadedDocumentData.draftPinnedNotes = draftUpdate.draftPinnedNotes;
+            loadedDocumentData.draftAnnotations = draftUpdate.draftAnnotations;
+          }
+          updatePublishButton();
+        } else {
+          await collectionRef.doc(currentDocId).update(docPayload);
+        }
         if (loadedDocumentData && loadedDocumentData.isPublished === false) {
           registerDraftInRegistry(currentDocId, {
             authorName: loadedDocumentData.authorName,
@@ -740,23 +855,34 @@
       renderAuthorBadge(loadedDocumentData);
       applyEditingPermissions(canEditDocument, data.authorName);
 
-      if (titleInput && data.title) {
-        titleInput.value = data.title;
-        document.title = `${data.title} – Quill-Q ${canEditDocument ? "Editor" : "Reader"}`;
+      // If author/admin opens a published doc with staged draft edits, resume their draft
+      // while students always see the clean, last-published version.
+      const useDraftSnapshot = Boolean(canEditDocument && isDocumentPublished(data) && data.hasUnpublishedEdits);
+      const effectiveTitle = (useDraftSnapshot && typeof data.draftTitle === "string") ? data.draftTitle : data.title;
+      const effectiveContent = (useDraftSnapshot && typeof data.draftContent === "string") ? data.draftContent : data.content;
+      const effectivePinned = (useDraftSnapshot && Array.isArray(data.draftPinnedNotes)) ? data.draftPinnedNotes : data.pinnedNotes;
+      const effectiveAnnotations = (useDraftSnapshot && data.draftAnnotations && typeof data.draftAnnotations === "object")
+        ? data.draftAnnotations
+        : (data.annotations || null);
+
+      if (titleInput && effectiveTitle) {
+        titleInput.value = effectiveTitle;
+        document.title = `${effectiveTitle} – Quill-Q ${canEditDocument ? "Editor" : "Reader"}`;
       }
 
       // Load saved pinned notes from Firestore document
-      if (Array.isArray(data.pinnedNotes)) {
-        pinnedNotesCache = data.pinnedNotes;
+      if (Array.isArray(effectivePinned)) {
+        pinnedNotesCache = effectivePinned;
         savePinnedNotes();
         renderPinnedNotes();
       } else {
         loadPinnedNotes();
       }
 
-      mountReactBlockNote(data.content, canEditDocument, data.annotations || null);
+      mountReactBlockNote(effectiveContent, canEditDocument, effectiveAnnotations);
       if (canEditDocument) {
         updateSaveStatus("saved");
+        updatePublishButton();
       }
     } catch (err) {
       console.error("Error loading document:", err);
@@ -2153,6 +2279,12 @@
 
 
     // Print / PDF
+    if (btnDiscardDraftEdits) {
+      btnDiscardDraftEdits.addEventListener("click", () => {
+        if (editorMoreMenu) editorMoreMenu.classList.add("view-hidden");
+        discardDraftEdits();
+      });
+    }
     if (btnPrintDoc) {
       btnPrintDoc.addEventListener("click", () => {
         if (moreMenu) moreMenu.classList.add("view-hidden");

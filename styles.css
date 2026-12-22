@@ -23386,6 +23386,29 @@ i[class*=" fi-"]::before {
   line-height: 1;
 }
 
+/* Discard Draft Edits item & subtle unpublished-edits indicator */
+.editor-menu-item.is-danger-item {
+  color: #dc2626 !important;
+}
+
+.editor-menu-item.is-danger-item:hover {
+  background: #fef2f2 !important;
+  color: #b91c1c !important;
+}
+
+body[data-doc-theme="dark"] .editor-menu-item.is-danger-item {
+  color: #f87171 !important;
+}
+
+body[data-doc-theme="dark"] .editor-menu-item.is-danger-item:hover {
+  background: rgba(239, 68, 68, 0.14) !important;
+  color: #fca5a5 !important;
+}
+
+.editor-btn-publish.has-draft-edits {
+  box-shadow: 0 0 0 2px rgba(245, 158, 11, 0.5), 0 4px 14px rgba(217, 107, 67, 0.25) !important;
+}
+
 
 
 
