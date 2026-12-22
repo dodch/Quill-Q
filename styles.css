@@ -16673,8 +16673,11 @@ body.editor-page[data-doc-theme="dark"] .html-page-spinner {
 }
 
 .col-right {
-  padding: 28px 18px 36px 18px;
-  margin: 0 -18px;
+  padding: 28px 2px 36px 2px;
+  margin: 0;
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
 }
 
 .date-search-bar {
@@ -16744,7 +16747,7 @@ body.editor-page[data-doc-theme="dark"] .html-page-spinner {
   box-shadow: none !important;
   border-radius: 0 !important;
   padding: 0 !important;
-  margin: 0 0 18px 0 !important;
+  margin: 0 0 24px 0 !important;
   display: flex;
   align-items: center;
 }
@@ -16853,9 +16856,22 @@ body.editor-page[data-doc-theme="dark"] .html-page-spinner {
 .home-overview-section {
   display: flex;
   flex-direction: column;
-  gap: 30px;
+  gap: 36px;
   min-width: 0;
   max-width: 100%;
+}
+
+.home-subjects-strip {
+  padding-top: 26px;
+  border-top: 1px solid rgba(40, 32, 18, 0.09);
+}
+
+body[data-doc-theme="dark"] .home-subjects-strip {
+  border-top-color: rgba(255, 255, 255, 0.08);
+}
+
+.home-recent-grid {
+  gap: 12px !important;
 }
 
 .home-quick-cards {
@@ -20490,6 +20506,46 @@ body[data-doc-theme="dark"].subject-hub-page .subject-tab-btn.active {
 
 body[data-doc-theme="dark"].subject-hub-page .subject-tab-btn.active i {
   color: #f3efe6 !important;
+}
+
+body[data-doc-theme="dark"].subject-hub-page .subject-tab-btn:hover {
+  background: transparent !important;
+  color: #f3efe6 !important;
+}
+
+body[data-doc-theme="dark"].subject-hub-page .subject-tab-btn:hover i {
+  color: #f3efe6 !important;
+}
+
+body[data-doc-theme="dark"].subject-hub-page .subject-tab-btn:hover .subject-tab-count {
+  background: #3a3630 !important;
+  color: #f3efe6 !important;
+}
+
+/* Smooth Sliding Underline Indicator for Subject Hub Tabs */
+body.subject-hub-page .subject-section-tabs.has-sliding-indicator {
+  position: relative;
+}
+
+body.subject-hub-page .subject-section-tabs.has-sliding-indicator .subject-tab-btn.active::after {
+  display: none !important;
+}
+
+.subject-tab-indicator {
+  position: absolute;
+  left: 0;
+  bottom: -1px;
+  height: 2.5px;
+  border-radius: 999px;
+  background: #1c1917;
+  pointer-events: none;
+  z-index: 2;
+  transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1), width 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: transform, width;
+}
+
+body[data-doc-theme="dark"].subject-hub-page .subject-tab-indicator {
+  background: #f3efe6;
 }
 
 body[data-doc-theme="dark"].subject-hub-page .subject-tab-btn.active::after {
@@ -24810,6 +24866,7 @@ body[data-doc-theme="dark"] .roster-search-clear {
 }
 
 .roster-tabs-bar {
+  position: relative;
   display: inline-flex;
   align-items: center;
   gap: 4px;
@@ -24901,6 +24958,36 @@ body[data-doc-theme="dark"] .roster-search-clear {
 body[data-doc-theme="dark"] .roster-tabs-bar {
   background: #1c1a17;
   border-color: #322f2a;
+}
+
+/* Smooth Sliding Pill Indicator for Roster Tabs (My Students & Classmates) */
+.roster-tabs-bar.has-sliding-indicator .roster-tab-btn {
+  position: relative;
+  z-index: 1;
+}
+
+.roster-tabs-bar.has-sliding-indicator .roster-tab-btn.active {
+  background: transparent !important;
+  box-shadow: none !important;
+}
+
+.roster-tab-indicator {
+  position: absolute;
+  top: 3px;
+  bottom: 3px;
+  left: 0;
+  border-radius: 8px;
+  background: #ffffff;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
+  pointer-events: none;
+  z-index: 0;
+  transition: transform 0.26s cubic-bezier(0.22, 1, 0.36, 1), width 0.26s cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: transform, width;
+}
+
+body[data-doc-theme="dark"] .roster-tab-indicator {
+  background: #2f2b25;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.35);
 }
 
 body[data-doc-theme="dark"] .roster-tab-btn {

@@ -662,6 +662,33 @@
     }
   }
 
+  function syncSubjectTabIndicator(instant = false) {
+    const bar = document.getElementById("subject-section-tabs");
+    if (!bar) return;
+    let ind = bar.querySelector(".subject-tab-indicator");
+    if (!ind) {
+      ind = document.createElement("span");
+      ind.className = "subject-tab-indicator";
+      ind.setAttribute("aria-hidden", "true");
+      bar.appendChild(ind);
+      bar.classList.add("has-sliding-indicator");
+    }
+    const activeBtn = bar.querySelector(".subject-tab-btn.active");
+    if (!activeBtn) return;
+    const x = activeBtn.offsetLeft;
+    const w = activeBtn.offsetWidth;
+    if (instant) {
+      ind.style.transition = "none";
+      ind.style.transform = `translateX(${x}px)`;
+      ind.style.width = `${w}px`;
+      ind.getBoundingClientRect();
+      ind.style.transition = "";
+    } else {
+      ind.style.transform = `translateX(${x}px)`;
+      ind.style.width = `${w}px`;
+    }
+  }
+
   function switchTab(newTab) {
     if (activeTab === newTab) return;
     activeTab = newTab;
@@ -673,9 +700,16 @@
       tabBtnExercises.classList.toggle("active", activeTab === "exercises");
       tabBtnExercises.setAttribute("aria-selected", activeTab === "exercises");
     }
+    syncSubjectTabIndicator(false);
     updateCreateBtn();
     filterAndRenderDocs();
   }
+
+  window.addEventListener("resize", () => syncSubjectTabIndicator(true));
+  if (document.fonts && document.fonts.ready) {
+    document.fonts.ready.then(() => syncSubjectTabIndicator(true)).catch(() => {});
+  }
+  requestAnimationFrame(() => syncSubjectTabIndicator(true));
 
   function switchSubject(newSubjectId) {
     if (newSubjectId === currentSubjectId) return;
@@ -859,9 +893,11 @@
             ` : ""}
           </div>
           <div class="doc-card-actions">
-            <button type="button" class="doc-btn-icon doc-btn-share" data-doc-id="${doc.id}" title="Share Document" aria-label="Share document">
-              <i class="fi fi-rr-share"></i>
-            </button>
+            ${!isDraft ? `
+              <button type="button" class="doc-btn-icon doc-btn-share" data-doc-id="${doc.id}" title="Share Document" aria-label="Share document">
+                <i class="fi fi-rr-share"></i>
+              </button>
+            ` : ""}
             ${canDelete ? `
               <button class="doc-btn-icon doc-btn-delete" data-doc-id="${doc.id}" title="Delete Document" aria-label="Delete document">
                 <i class="fi fi-rr-trash"></i>
@@ -1390,6 +1426,7 @@
       tabCountExercises.textContent = exercisesList.length;
       tabCountExercises.classList.toggle("has-items", exercisesList.length > 0);
     }
+    syncSubjectTabIndicator(false);
 
     // 2. Select target list based on active tab & always pin drafts to the top
     const rawTarget = activeTab === "exercises" ? exercisesList : docsList;

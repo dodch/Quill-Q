@@ -6807,7 +6807,37 @@ function updateRosterTabUI() {
     pendingBtn.classList.toggle("active", showPending);
     pendingBtn.setAttribute("aria-selected", String(showPending));
   }
+  syncRosterTabIndicator(false);
 }
+
+function syncRosterTabIndicator(instant = false) {
+  const bar = document.getElementById("roster-tabs-bar");
+  if (!bar) return;
+  let ind = bar.querySelector(".roster-tab-indicator");
+  if (!ind) {
+    ind = document.createElement("span");
+    ind.className = "roster-tab-indicator";
+    ind.setAttribute("aria-hidden", "true");
+    bar.prepend(ind);
+    bar.classList.add("has-sliding-indicator");
+  }
+  const activeBtn = bar.querySelector(".roster-tab-btn.active");
+  if (!activeBtn || activeBtn.offsetWidth === 0) return;
+  const x = activeBtn.offsetLeft;
+  const w = activeBtn.offsetWidth;
+  if (instant) {
+    ind.style.transition = "none";
+    ind.style.transform = `translateX(${x}px)`;
+    ind.style.width = `${w}px`;
+    ind.getBoundingClientRect();
+    ind.style.transition = "";
+  } else {
+    ind.style.transform = `translateX(${x}px)`;
+    ind.style.width = `${w}px`;
+  }
+}
+
+window.addEventListener("resize", () => syncRosterTabIndicator(true));
 
 function bindRosterTabs() {
   const tabsBar = document.getElementById("roster-tabs-bar");
