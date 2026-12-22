@@ -2265,8 +2265,23 @@ function showInAppToast(data) {
 async function registerServiceWorker() {
   if (!("serviceWorker" in navigator)) return;
   try {
-    const reg = await navigator.serviceWorker.register("./firebase-messaging-sw.js");
+    const reg = await navigator.serviceWorker.register("./firebase-messaging-sw.js", { updateViaCache: "none" });
     console.log("Quill-Q Service Worker registered:", reg.scope);
+    if (typeof reg.update === "function") {
+      reg.update().catch(() => {});
+    }
+
+    // Automatically refresh standalone PWAs once when a newer Service Worker takes over
+    if (!window.__quillSwControllerBound) {
+      window.__quillSwControllerBound = true;
+      const hadController = Boolean(navigator.serviceWorker.controller);
+      let reloadingForSw = false;
+      navigator.serviceWorker.addEventListener("controllerchange", () => {
+        if (!hadController || reloadingForSw) return;
+        reloadingForSw = true;
+        window.location.reload();
+      });
+    }
 
     // Listen for navigation messages sent when user taps on mobile notification
     navigator.serviceWorker.addEventListener("message", (event) => {
