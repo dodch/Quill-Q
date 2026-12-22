@@ -18149,6 +18149,33 @@ body[data-doc-theme="dark"] #view-subjects .subject-card-time {
   border-color: #ddd2f0 !important;
 }
 
+/* Dynamic per-subject custom hex color tint (light & dark mode via color-mix) */
+#view-subjects .bento-subject-card.has-custom-color {
+  background: color-mix(in srgb, var(--subj-color) 14%, #ffffff) !important;
+  border-color: color-mix(in srgb, var(--subj-color) 28%, #e5dfd3) !important;
+}
+
+#view-subjects .bento-subject-card.has-custom-color .subject-card-footer {
+  border-top-color: color-mix(in srgb, var(--subj-color) 18%, transparent);
+}
+
+#view-subjects .bento-subject-card.has-custom-color:hover {
+  border-color: color-mix(in srgb, var(--subj-color) 46%, #d5cebe) !important;
+}
+
+body[data-doc-theme="dark"] #view-subjects .bento-subject-card.has-custom-color {
+  background: color-mix(in srgb, var(--subj-color) 20%, #1d1b18) !important;
+  border-color: color-mix(in srgb, var(--subj-color) 36%, #2f2c27) !important;
+}
+
+body[data-doc-theme="dark"] #view-subjects .bento-subject-card.has-custom-color .subject-card-footer {
+  border-top-color: color-mix(in srgb, var(--subj-color) 24%, rgba(255, 255, 255, 0.08));
+}
+
+body[data-doc-theme="dark"] #view-subjects .bento-subject-card.has-custom-color:hover {
+  border-color: color-mix(in srgb, var(--subj-color) 52%, #3d3933) !important;
+}
+
 /* Clean unread dot on minimalist subject cards */
 #view-subjects .subject-unread-dot {
   top: 12px !important;
@@ -22164,6 +22191,816 @@ body.editor-page[data-doc-theme="dark"] .a4-btn-insert-page:hover {
   border-color: #4d483f !important;
   color: #f0ece3 !important;
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25) !important;
+}
+
+/* =========================================================================
+   Comprehensive Dark Mode Support (Chat, Modals, Profile, Drafts, Editor)
+   ========================================================================= */
+
+/* 1. Chat Header Icon & Live Online Pill */
+body[data-doc-theme="dark"] .chat-header-icon-wrap {
+  background: #1d2836 !important;
+  color: #7eb2ee !important;
+  border: 1px solid rgba(126, 178, 238, 0.18) !important;
+}
+
+body[data-doc-theme="dark"] .chat-header-subtitle {
+  color: #a8a092 !important;
+}
+
+body[data-doc-theme="dark"] .chat-header-subtitle.is-live-online {
+  background: rgba(34, 197, 94, 0.14) !important;
+  color: #4ade80 !important;
+  border: 1px solid rgba(74, 222, 128, 0.22) !important;
+}
+
+/* 2. Generic Modal Close Buttons */
+body[data-doc-theme="dark"] .task-modal-close,
+body[data-doc-theme="dark"] .draft-limit-close {
+  background: #2c2925 !important;
+  color: #e6e1d7 !important;
+  border: 1px solid #3f3b35 !important;
+}
+
+body[data-doc-theme="dark"] .task-modal-close:hover,
+body[data-doc-theme="dark"] .draft-limit-close:hover {
+  background: #38342e !important;
+  color: #ffffff !important;
+}
+
+/* 3. Chat Floating Reaction Picker & Action Trigger */
+body[data-doc-theme="dark"] .chat-reaction-picker {
+  background: #272521 !important;
+  border: 1px solid #3f3b35 !important;
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.5) !important;
+}
+
+body[data-doc-theme="dark"] .chat-reaction-opt:hover {
+  background: rgba(255, 255, 255, 0.08) !important;
+}
+
+body[data-doc-theme="dark"] .chat-reaction-opt.is-selected {
+  background: rgba(96, 165, 250, 0.2) !important;
+  border-color: rgba(96, 165, 250, 0.55) !important;
+  box-shadow: 0 0 0 1px rgba(96, 165, 250, 0.35) !important;
+}
+
+body[data-doc-theme="dark"] .chat-picker-divider {
+  background: #3f3b35 !important;
+}
+
+body[data-doc-theme="dark"] .chat-picker-action-btn {
+  color: #d8d1c5 !important;
+}
+
+body[data-doc-theme="dark"] .chat-picker-action-btn:hover {
+  background: rgba(255, 255, 255, 0.09) !important;
+  color: #ffffff !important;
+}
+
+body[data-doc-theme="dark"] .chat-picker-action-btn.is-pinned-active {
+  background: rgba(245, 158, 11, 0.18) !important;
+  color: #fbbf24 !important;
+}
+
+body[data-doc-theme="dark"] .chat-picker-action-btn.is-danger:hover {
+  background: rgba(239, 68, 68, 0.18) !important;
+  color: #f87171 !important;
+}
+
+body[data-doc-theme="dark"] .chat-react-trigger {
+  background: #2b2925 !important;
+  border: 1px solid #3f3b35 !important;
+  color: #d8d1c5 !important;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.35) !important;
+}
+
+body[data-doc-theme="dark"] .chat-react-trigger:hover,
+body[data-doc-theme="dark"] .chat-react-trigger.always-visible:hover {
+  background: #3a3630 !important;
+  color: #ffffff !important;
+  border-color: #555048 !important;
+}
+
+/* 4. Chat Reaction Pills */
+body[data-doc-theme="dark"] .chat-reaction-pill {
+  background: #2a2723 !important;
+  border-color: #423e38 !important;
+  color: #e8e2d8 !important;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.35) !important;
+}
+
+body[data-doc-theme="dark"] .chat-reaction-pill:hover {
+  background: #35312c !important;
+}
+
+body[data-doc-theme="dark"] .chat-reaction-pill.is-mine {
+  background: #1e2e42 !important;
+  border-color: #3b6ea5 !important;
+  color: #b7d7fb !important;
+}
+
+body[data-doc-theme="dark"] .chat-reaction-pill-count {
+  color: inherit !important;
+}
+
+/* 5. Chat Reactions Modal */
+body[data-doc-theme="dark"] .chat-reactions-modal-card {
+  background: #211f1c !important;
+  border: 1px solid #38342e !important;
+  color: #ede9e0 !important;
+}
+
+body[data-doc-theme="dark"] .chat-reactions-modal-title {
+  color: #f3efe6 !important;
+}
+
+body[data-doc-theme="dark"] .chat-react-tab {
+  background: #2b2925 !important;
+  border: 1px solid #3d3933 !important;
+  color: #d8d1c5 !important;
+}
+
+body[data-doc-theme="dark"] .chat-react-tab.active {
+  background: #e8e2d8 !important;
+  border-color: #e8e2d8 !important;
+  color: #171614 !important;
+}
+
+body[data-doc-theme="dark"] .chat-reactions-person {
+  background: #2a2723 !important;
+  border: 1px solid #3a3630 !important;
+  color: #ede9e0 !important;
+}
+
+body[data-doc-theme="dark"] .chat-reactions-person.is-clickable-profile:hover {
+  background: #34302b !important;
+  border-color: #4d483f !important;
+}
+
+body[data-doc-theme="dark"] .chat-reactions-person-name {
+  color: #f2eee5 !important;
+}
+
+body[data-doc-theme="dark"] .chat-reactions-remove-btn {
+  background: rgba(239, 68, 68, 0.16) !important;
+  color: #fca5a5 !important;
+  border: 1px solid rgba(239, 68, 68, 0.25) !important;
+}
+
+body[data-doc-theme="dark"] .chat-reactions-remove-btn:hover {
+  background: rgba(239, 68, 68, 0.28) !important;
+  color: #fecaca !important;
+}
+
+/* 6. Chat Seen Avatars & Seen By Modal */
+body[data-doc-theme="dark"] .chat-seen-count-tag {
+  background: #2c2925 !important;
+  color: #e6e1d7 !important;
+  border: 1.5px solid #171614 !important;
+}
+
+body[data-doc-theme="dark"] .chat-seen-mini-img {
+  border-color: #171614 !important;
+}
+
+body[data-doc-theme="dark"] .chat-seen-modal-card {
+  background: #211f1c !important;
+  border: 1px solid #38342e !important;
+  color: #ede9e0 !important;
+}
+
+body[data-doc-theme="dark"] .chat-seen-modal-title {
+  color: #f3efe6 !important;
+}
+
+body[data-doc-theme="dark"] .chat-seen-modal-card .chat-seen-item {
+  background: #2a2723 !important;
+  border: 1px solid #3a3630 !important;
+  color: #ede9e0 !important;
+}
+
+body[data-doc-theme="dark"] .chat-seen-item.is-clickable-profile:hover {
+  background: #34302b !important;
+  border-color: #4d483f !important;
+}
+
+body[data-doc-theme="dark"] .chat-seen-user-name {
+  color: #f2eee5 !important;
+}
+
+body[data-doc-theme="dark"] .chat-seen-presence {
+  color: #9e9688 !important;
+}
+
+body[data-doc-theme="dark"] .chat-seen-presence.is-online {
+  color: #4ade80 !important;
+}
+
+body[data-doc-theme="dark"] .chat-seen-time-tag {
+  background: #1c1a17 !important;
+  color: #b8b0a3 !important;
+  border: 1px solid #38342e !important;
+}
+
+/* 7. Chat Pinned Bar, System Notices, Typing, Notice Bar & Media Tip */
+body[data-doc-theme="dark"] .chat-pinned-bar {
+  background: #211f1c !important;
+  border-color: #35322c !important;
+}
+
+body[data-doc-theme="dark"] .chat-pinned-header {
+  color: #e6e1d7 !important;
+}
+
+body[data-doc-theme="dark"] .chat-pinned-item {
+  background: #2a2723 !important;
+  border-color: #3a3630 !important;
+}
+
+body[data-doc-theme="dark"] .chat-pinned-author {
+  color: #f0ece3 !important;
+}
+
+body[data-doc-theme="dark"] .chat-pinned-text {
+  color: #c2bab0 !important;
+}
+
+body[data-doc-theme="dark"] .chat-pinned-toggle {
+  background: #2e2b26 !important;
+  color: #d8d1c5 !important;
+  border-color: #423e37 !important;
+}
+
+body[data-doc-theme="dark"] .chat-pinned-unpin {
+  color: #b8b0a3 !important;
+}
+
+body[data-doc-theme="dark"] .chat-pinned-unpin:hover {
+  background: rgba(255, 255, 255, 0.08) !important;
+  color: #ffffff !important;
+}
+
+body[data-doc-theme="dark"] .chat-system-msg {
+  background: rgba(255, 255, 255, 0.06) !important;
+  color: #b8b0a3 !important;
+  border: 1px solid rgba(255, 255, 255, 0.08) !important;
+}
+
+body[data-doc-theme="dark"] .chat-system-msg.is-clickable:hover {
+  background: rgba(255, 255, 255, 0.1) !important;
+  color: #f0ece3 !important;
+}
+
+body[data-doc-theme="dark"] .chat-typing-bar {
+  color: #a8a092 !important;
+}
+
+body[data-doc-theme="dark"] .chat-notif-notice {
+  background: #26221b !important;
+  border-color: #4a3f2d !important;
+  color: #e6d3ad !important;
+}
+
+body[data-doc-theme="dark"] .chat-notif-notice-btn {
+  background: #e6c07b !important;
+  color: #1a1816 !important;
+}
+
+body[data-doc-theme="dark"] .chat-media-tip {
+  background: #2a2723 !important;
+  border: 1px solid #454038 !important;
+  color: #f0ece3 !important;
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.45) !important;
+}
+
+body[data-doc-theme="dark"] .chat-media-tip::after {
+  background: #2a2723 !important;
+  border-color: #454038 !important;
+}
+
+body[data-doc-theme="dark"] .chat-media-tip-body span {
+  color: #c2bab0 !important;
+}
+
+/* 8. Chat PDF Cards, Attach Buttons, Pending Staging Tray & Inline Edit */
+body[data-doc-theme="dark"] .chat-pdf-card {
+  background: #272521 !important;
+  border-color: #3d3933 !important;
+  color: #ede9e0 !important;
+}
+
+body[data-doc-theme="dark"] .chat-pdf-card:hover:not(.is-expired) {
+  background: #302d28 !important;
+  border-color: #524d44 !important;
+}
+
+body[data-doc-theme="dark"] .chat-pdf-name {
+  color: #f2eee5 !important;
+}
+
+body[data-doc-theme="dark"] .chat-pdf-meta {
+  color: #a8a092 !important;
+}
+
+body[data-doc-theme="dark"] .chat-pdf-dl {
+  color: #d8d1c5 !important;
+}
+
+body[data-doc-theme="dark"] .chat-img-attach-btn {
+  color: #c8c0b2 !important;
+}
+
+body[data-doc-theme="dark"] .chat-img-attach-btn:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.08) !important;
+  color: #ffffff !important;
+}
+
+body[data-doc-theme="dark"] .chat-img-cooldown {
+  color: #a8a092 !important;
+}
+
+body[data-doc-theme="dark"] .chat-pending-images,
+body[data-doc-theme="dark"] .chat-pending-pdf {
+  background: #24221e !important;
+  border-color: #3a3630 !important;
+  color: #ede9e0 !important;
+}
+
+body[data-doc-theme="dark"] .chat-pending-pdf-name {
+  color: #f0ece3 !important;
+}
+
+body[data-doc-theme="dark"] .chat-pending-pdf-size {
+  color: #9e9688 !important;
+}
+
+body[data-doc-theme="dark"] .chat-edit-input {
+  background: #1a1816 !important;
+  color: #f2eee5 !important;
+  border-color: #46423a !important;
+}
+
+body[data-doc-theme="dark"] .chat-edit-cancel {
+  background: #2e2b26 !important;
+  color: #d8d1c5 !important;
+  border-color: #423e37 !important;
+}
+
+/* 9. Full-Screen Member Profile */
+body[data-doc-theme="dark"] .member-profile-fullscreen {
+  background: #171614 !important;
+  color: #ede9e0 !important;
+}
+
+body[data-doc-theme="dark"] .mp-topbar {
+  background: rgba(23, 22, 20, 0.92) !important;
+  border-bottom-color: #2f2c27 !important;
+}
+
+body[data-doc-theme="dark"] .mp-topbar-title {
+  color: #f3efe6 !important;
+}
+
+body[data-doc-theme="dark"] .mp-back-btn {
+  background: #24221e !important;
+  border-color: #3a3630 !important;
+  color: #ede9e0 !important;
+}
+
+body[data-doc-theme="dark"] .mp-back-btn:hover {
+  background: #2e2b26 !important;
+  color: #ffffff !important;
+}
+
+body[data-doc-theme="dark"] .mp-hero-card,
+body[data-doc-theme="dark"] .mp-section {
+  background: #211f1c !important;
+  border: 1px solid #322f2a !important;
+  box-shadow: 0 4px 18px rgba(0, 0, 0, 0.25) !important;
+}
+
+body[data-doc-theme="dark"] .mp-hero-banner {
+  background: linear-gradient(125deg, #33291e 0%, #2b2320 50%, #1d2735 100%) !important;
+}
+
+body[data-doc-theme="dark"] .mp-avatar {
+  border-color: #211f1c !important;
+}
+
+body[data-doc-theme="dark"] .mp-online-dot {
+  border-color: #211f1c !important;
+}
+
+body[data-doc-theme="dark"] .mp-name {
+  color: #f5f1e8 !important;
+}
+
+body[data-doc-theme="dark"] .mp-role-pill,
+body[data-doc-theme="dark"] .mp-presence-pill {
+  background: #2c2925 !important;
+  color: #d8d1c5 !important;
+}
+
+body[data-doc-theme="dark"] .mp-role-pill.role-admin {
+  background: #38221b !important;
+  color: #f09575 !important;
+}
+
+body[data-doc-theme="dark"] .mp-role-pill.role-teacher {
+  background: #1d2b3d !important;
+  color: #7eb2ee !important;
+}
+
+body[data-doc-theme="dark"] .mp-presence-pill.is-online {
+  background: rgba(34, 197, 94, 0.16) !important;
+  color: #4ade80 !important;
+}
+
+body[data-doc-theme="dark"] .mp-section-header {
+  color: #f2eee5 !important;
+}
+
+body[data-doc-theme="dark"] .mp-section-count {
+  background: #2d2a26 !important;
+  color: #c8c0b2 !important;
+}
+
+body[data-doc-theme="dark"] .mp-stat-card {
+  border: 1px solid rgba(255, 255, 255, 0.06) !important;
+}
+
+body[data-doc-theme="dark"] .mp-stat-card.tint-blue {
+  background: #1c2633 !important;
+}
+body[data-doc-theme="dark"] .mp-stat-card.tint-blue .mp-stat-icon {
+  color: #7ab0eb !important;
+}
+
+body[data-doc-theme="dark"] .mp-stat-card.tint-rose {
+  background: #302021 !important;
+}
+body[data-doc-theme="dark"] .mp-stat-card.tint-rose .mp-stat-icon {
+  color: #f28b8b !important;
+}
+
+body[data-doc-theme="dark"] .mp-stat-card.tint-amber {
+  background: #2f271a !important;
+}
+body[data-doc-theme="dark"] .mp-stat-card.tint-amber .mp-stat-icon {
+  color: #e6c07b !important;
+}
+
+body[data-doc-theme="dark"] .mp-stat-card.tint-mint {
+  background: #1c2b22 !important;
+}
+body[data-doc-theme="dark"] .mp-stat-card.tint-mint .mp-stat-icon {
+  color: #72cf95 !important;
+}
+
+body[data-doc-theme="dark"] .mp-stat-icon {
+  background: rgba(255, 255, 255, 0.08) !important;
+}
+
+body[data-doc-theme="dark"] .mp-stat-label {
+  color: #a8a092 !important;
+}
+
+body[data-doc-theme="dark"] .mp-stat-value {
+  color: #f5f1e8 !important;
+}
+
+body[data-doc-theme="dark"] .mp-mochi-meter-card {
+  background: #272521 !important;
+  border: 1px solid #38342e !important;
+}
+
+body[data-doc-theme="dark"] .mp-mochi-meter-label {
+  color: #e6e1d7 !important;
+}
+
+body[data-doc-theme="dark"] .mp-mochi-track {
+  background: #171614 !important;
+}
+
+body[data-doc-theme="dark"] .mp-socks-pill {
+  background: #2e251c !important;
+  color: #f0b882 !important;
+}
+
+body[data-doc-theme="dark"] .mp-socks-pill.is-locked {
+  background: #2c2925 !important;
+  color: #9e9688 !important;
+}
+
+body[data-doc-theme="dark"] .mp-pub-card {
+  background: #272521 !important;
+  border-color: #38342e !important;
+}
+
+body[data-doc-theme="dark"] .mp-pub-card:hover {
+  background: #302d28 !important;
+  border-color: #4d483f !important;
+}
+
+body[data-doc-theme="dark"] .mp-pub-icon {
+  background: #1d2a3a !important;
+  color: #7eb2ee !important;
+}
+
+body[data-doc-theme="dark"] .mp-pub-icon.is-exercise {
+  background: #302618 !important;
+  color: #e6c07b !important;
+}
+
+body[data-doc-theme="dark"] .mp-pub-title {
+  color: #f2eee5 !important;
+}
+
+body[data-doc-theme="dark"] .mp-pub-meta,
+body[data-doc-theme="dark"] .mp-pub-arrow {
+  color: #a8a092 !important;
+}
+
+body[data-doc-theme="dark"] .mp-published-empty {
+  color: #9e9688 !important;
+}
+
+body[data-doc-theme="dark"] .mp-view-more-btn {
+  background: #2a2723 !important;
+  border-color: #423e37 !important;
+  color: #e6e1d7 !important;
+}
+
+body[data-doc-theme="dark"] .mp-view-more-btn:hover {
+  background: #35312c !important;
+  color: #ffffff !important;
+}
+
+body[data-doc-theme="dark"] .mp-skeleton-card {
+  background: #272521 !important;
+  border-color: #35322c !important;
+}
+
+body[data-doc-theme="dark"] .mp-skel {
+  background: #33302a !important;
+}
+
+body[data-doc-theme="dark"] .mp-skel::after {
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.08), transparent) !important;
+}
+
+/* 10. Draft Limit Modal */
+body[data-doc-theme="dark"] .draft-limit-card {
+  background: #211f1c !important;
+  border-color: #38342e !important;
+  color: #ede9e0 !important;
+}
+
+body[data-doc-theme="dark"] .draft-limit-title {
+  color: #f3efe6 !important;
+}
+
+body[data-doc-theme="dark"] .draft-limit-subtitle {
+  color: #b8b0a3 !important;
+}
+
+body[data-doc-theme="dark"] .draft-limit-item {
+  background: #2a2723 !important;
+  border-color: #3d3933 !important;
+}
+
+body[data-doc-theme="dark"] .draft-limit-item:hover {
+  background: #33302b !important;
+  border-color: #4d483f !important;
+}
+
+body[data-doc-theme="dark"] .draft-limit-item-title {
+  color: #f2eee5 !important;
+}
+
+body[data-doc-theme="dark"] .draft-limit-item-excerpt,
+body[data-doc-theme="dark"] .draft-limit-item-meta,
+body[data-doc-theme="dark"] .draft-limit-item-subject,
+body[data-doc-theme="dark"] .draft-limit-empty {
+  color: #a8a092 !important;
+}
+
+body[data-doc-theme="dark"] .draft-limit-actions .task-btn-cancel {
+  background: #2b2925 !important;
+  border-color: #423e37 !important;
+  color: #e6e1d7 !important;
+}
+
+/* 11. Subject Hub Media Preview & Editor Views Pill */
+body[data-doc-theme="dark"] .doc-card-media-preview {
+  background: #1a1816 !important;
+  border-color: #3a3630 !important;
+}
+
+body[data-doc-theme="dark"] .doc-card-views {
+  background: #2b2824 !important;
+  border-color: #3f3b35 !important;
+  color: #c8c0b2 !important;
+}
+
+body[data-doc-theme="dark"] .doc-card-views i {
+  color: #a8a092 !important;
+}
+
+body[data-doc-theme="dark"] .editor-views-pill {
+  background: #26231f !important;
+  border-color: #3d3933 !important;
+  color: #e6e1d7 !important;
+}
+
+body[data-doc-theme="dark"] .editor-views-pill i {
+  color: #b8b0a3 !important;
+}
+
+/* 12. Remaining Global Dark Mode Surfaces (Search, Students, Homeworks, Notifs, Chat stragglers) */
+body[data-doc-theme="dark"] .admin-portal-btn,
+body[data-doc-theme="dark"] .approvals-refresh-btn,
+body[data-doc-theme="dark"] .student-pen-btn {
+  background: #272521 !important;
+  border-color: #3f3b35 !important;
+  color: #e6e1d7 !important;
+}
+
+body[data-doc-theme="dark"] .admin-portal-btn:hover,
+body[data-doc-theme="dark"] .approvals-refresh-btn:hover,
+body[data-doc-theme="dark"] .student-pen-btn:hover {
+  background: #33302b !important;
+  color: #ffffff !important;
+}
+
+body[data-doc-theme="dark"] .admin-user-row,
+body[data-doc-theme="dark"] .student-roster-card {
+  background: #24221e !important;
+  border-color: #35322c !important;
+  color: #ede9e0 !important;
+}
+
+body[data-doc-theme="dark"] .student-roster-card:hover {
+  background: #2c2924 !important;
+  border-color: #46423a !important;
+}
+
+body[data-doc-theme="dark"] .student-banner {
+  background: #26221b !important;
+  border-color: #42392b !important;
+  color: #e6d8be !important;
+}
+
+body[data-doc-theme="dark"] .student-roster-avatar {
+  border-color: #24221e !important;
+}
+
+/* Omni Search / Ctrl+K Modal Footer & Pills */
+body[data-doc-theme="dark"] .omni-search-footer {
+  background: #1c1a17 !important;
+  border-top-color: #322f2a !important;
+  color: #a8a092 !important;
+}
+
+body[data-doc-theme="dark"] .omni-footer-hints {
+  color: #a8a092 !important;
+}
+
+body[data-doc-theme="dark"] .omni-key-pill,
+body[data-doc-theme="dark"] .search-pill {
+  background: #2b2824 !important;
+  border-color: #3f3b35 !important;
+  color: #d8d1c5 !important;
+}
+
+body[data-doc-theme="dark"] .omni-search-clear-btn,
+body[data-doc-theme="dark"] .omni-search-close-btn {
+  background: #2b2824 !important;
+  border-color: #3f3b35 !important;
+  color: #d8d1c5 !important;
+}
+
+body[data-doc-theme="dark"] .omni-search-clear-btn:hover,
+body[data-doc-theme="dark"] .omni-search-close-btn:hover {
+  background: #3a3630 !important;
+  color: #ffffff !important;
+}
+
+body[data-doc-theme="dark"] .search-result-icon {
+  background: #2b2824 !important;
+  border-color: #3d3933 !important;
+  color: #d8d1c5 !important;
+}
+
+body[data-doc-theme="dark"] .search-match {
+  background: rgba(230, 192, 123, 0.25) !important;
+  color: #fce4b3 !important;
+}
+
+body[data-doc-theme="dark"] .search-shortcut-item {
+  background: #26231f !important;
+  border-color: #38342e !important;
+  color: #e6e1d7 !important;
+}
+
+/* Homeworks & Reminders Cards */
+body[data-doc-theme="dark"] .hw-card-homework {
+  background: #23201b !important;
+  border-color: #3d352a !important;
+  color: #ede9e0 !important;
+}
+
+body[data-doc-theme="dark"] .hw-card-reminder {
+  background: #1f2226 !important;
+  border-color: #313842 !important;
+  color: #ede9e0 !important;
+}
+
+body[data-doc-theme="dark"] .hw-empty-icon-wrap {
+  background: #292622 !important;
+  border-color: #3a3630 !important;
+  color: #a8a092 !important;
+}
+
+/* Notifications & Toast Surfaces */
+body[data-doc-theme="dark"] .notif-ios-card {
+  background: #24221e !important;
+  border-color: #3a3630 !important;
+  color: #ede9e0 !important;
+}
+
+body[data-doc-theme="dark"] .notif-icon-alt {
+  background: #2d2a25 !important;
+  color: #e6e1d7 !important;
+}
+
+/* Chat Stragglers */
+body[data-doc-theme="dark"] .chat-edit-box {
+  background: #24221e !important;
+  border-color: #3f3b35 !important;
+}
+
+body[data-doc-theme="dark"] .chat-pending-thumb {
+  background: #1c1a17 !important;
+  border-color: #3d3933 !important;
+}
+
+body[data-doc-theme="dark"] .chat-pending-remove,
+body[data-doc-theme="dark"] .chat-lightbox-close {
+  background: rgba(23, 22, 20, 0.85) !important;
+  border-color: rgba(255, 255, 255, 0.2) !important;
+  color: #ffffff !important;
+}
+
+body[data-doc-theme="dark"] .chat-quick-emoji-btn {
+  background: #2a2723 !important;
+  border-color: #3f3b35 !important;
+  color: #ede9e0 !important;
+}
+
+body[data-doc-theme="dark"] .chat-presence-dot,
+body[data-doc-theme="dark"] .nav-item-unread-dot {
+  border-color: #211f1c !important;
+}
+
+/* Subject Hub Submission Pill */
+body[data-doc-theme="dark"] .doc-card-submission-pill {
+  background: #1e2d3f !important;
+  border-color: #324b6b !important;
+  color: #9ec8f5 !important;
+}
+
+body[data-doc-theme="dark"] .home-quick-arrow {
+  background: rgba(255, 255, 255, 0.08) !important;
+  color: #d8d1c5 !important;
+}
+
+/* Override preset subject card backgrounds whenever a custom hex color is active */
+#view-subjects .bento-subject-card.has-custom-color {
+  background: color-mix(in srgb, var(--subj-color) 16%, #ffffff) !important;
+  border-color: color-mix(in srgb, var(--subj-color) 32%, #e5dfd3) !important;
+}
+
+#view-subjects .bento-subject-card.has-custom-color .subject-card-footer {
+  border-top-color: color-mix(in srgb, var(--subj-color) 20%, transparent) !important;
+}
+
+#view-subjects .bento-subject-card.has-custom-color:hover {
+  border-color: color-mix(in srgb, var(--subj-color) 52%, #d5cebe) !important;
+}
+
+body[data-doc-theme="dark"] #view-subjects .bento-subject-card.has-custom-color {
+  background: color-mix(in srgb, var(--subj-color) 22%, #1d1b18) !important;
+  border-color: color-mix(in srgb, var(--subj-color) 42%, #2f2c27) !important;
+}
+
+body[data-doc-theme="dark"] #view-subjects .bento-subject-card.has-custom-color .subject-card-footer {
+  border-top-color: color-mix(in srgb, var(--subj-color) 26%, rgba(255, 255, 255, 0.08)) !important;
+}
+
+body[data-doc-theme="dark"] #view-subjects .bento-subject-card.has-custom-color:hover {
+  border-color: color-mix(in srgb, var(--subj-color) 58%, #3d3933) !important;
 }
 
 

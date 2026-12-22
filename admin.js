@@ -1575,6 +1575,11 @@
           document.getElementById("input-subject-room").value = subj.room || "";
           document.getElementById("select-subject-icon").value = subj.icon || "writing";
           document.getElementById("select-subject-color").value = subj.bgClass || "card-peach";
+          const editHex = (subj.color && /^#[0-9a-fA-F]{6}$/.test(subj.color)) ? subj.color.toLowerCase() : "#e0835f";
+          const hexInputEl = document.getElementById("input-subject-hex");
+          const hexPickerEl = document.getElementById("input-subject-hex-picker");
+          if (hexInputEl) hexInputEl.value = editHex;
+          if (hexPickerEl) hexPickerEl.value = editHex;
           document.getElementById("form-subject-title").textContent = "Edit Subject: " + subj.name;
           formSubject.style.display = "block";
         });
@@ -1630,6 +1635,10 @@
         document.getElementById("input-subject-room").value = "";
         document.getElementById("select-subject-icon").value = "language";
         document.getElementById("select-subject-color").value = "card-peach";
+        const newHexInputEl = document.getElementById("input-subject-hex");
+        const newHexPickerEl = document.getElementById("input-subject-hex-picker");
+        if (newHexInputEl) newHexInputEl.value = "#e0835f";
+        if (newHexPickerEl) newHexPickerEl.value = "#e0835f";
         document.getElementById("form-subject-title").textContent = "Add New Subject";
         formSubject.style.display = "block";
       });
@@ -1642,6 +1651,38 @@
     }
 
     if (formSubject) {
+      const hexPicker = document.getElementById("input-subject-hex-picker");
+      const hexInput = document.getElementById("input-subject-hex");
+      const presetSelect = document.getElementById("select-subject-color");
+      const presetHexMap = {
+        "card-peach": "#e0835f",
+        "card-yellow": "#e5a93c",
+        "card-green": "#3f9b74",
+        "card-blue": "#4f7fd1",
+        "card-purple": "#9c66c7"
+      };
+      if (hexPicker && hexInput && !hexPicker.dataset.bound) {
+        hexPicker.dataset.bound = "true";
+        hexPicker.addEventListener("input", () => {
+          hexInput.value = hexPicker.value.toLowerCase();
+        });
+        hexInput.addEventListener("input", () => {
+          const val = hexInput.value.trim();
+          if (/^#[0-9a-fA-F]{6}$/.test(val)) {
+            hexPicker.value = val.toLowerCase();
+          }
+        });
+      }
+      if (presetSelect && hexPicker && hexInput && !presetSelect.dataset.boundHex) {
+        presetSelect.dataset.boundHex = "true";
+        presetSelect.addEventListener("change", () => {
+          const pHex = presetHexMap[presetSelect.value];
+          if (pHex) {
+            hexPicker.value = pHex;
+            hexInput.value = pHex;
+          }
+        });
+      }
       formSubject.addEventListener("submit", async (e) => {
         e.preventDefault();
         const classId = document.getElementById("subject-target-class-id").value;
@@ -1651,6 +1692,7 @@
         const room = document.getElementById("input-subject-room").value.trim();
         const icon = document.getElementById("select-subject-icon").value;
         const bgClass = document.getElementById("select-subject-color").value;
+        const rawHex = (document.getElementById("input-subject-hex") ? document.getElementById("input-subject-hex").value.trim() : "");
 
         if (!name) {
           showToast("Subject Name is required", "error");
@@ -1665,13 +1707,17 @@
           "card-purple": "#ba90e8"
         };
 
+        const normalizedHex = /^#[0-9a-fA-F]{6}$/.test(rawHex)
+          ? rawHex.toLowerCase()
+          : (colorMap[bgClass] || "#5bae86");
+
         const subjectPayload = {
           name,
           code,
           room,
           icon,
           bgClass,
-          color: colorMap[bgClass] || "#5bae86"
+          color: normalizedHex
         };
 
         try {

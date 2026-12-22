@@ -23,7 +23,7 @@
   <link rel="stylesheet" href="https://cdn-uicons.flaticon.com/2.6.0/uicons-regular-rounded/css/uicons-regular-rounded.css" />
 
   <!-- Main Stylesheet -->
-  <link rel="stylesheet" href="styles.min.css?v=195" />
+  <link rel="stylesheet" href="styles.min.css?v=210" />
   <script>(function(){try{var p=localStorage.getItem("quill_doc_reading_theme")||"auto";var t=p==="auto"?((window.matchMedia&&window.matchMedia("(prefers-color-scheme: dark)").matches)?"dark":"light"):p;if(t==="dark"){document.documentElement.setAttribute("data-doc-theme","dark");}}catch(e){}})();</script>
 
   <style>
@@ -1567,7 +1567,7 @@
             </select>
           </div>
           <div class="admin-form-group" style="margin: 0;">
-            <label class="admin-form-label" for="select-subject-color">Theme Color</label>
+            <label class="admin-form-label" for="select-subject-color">Theme Preset</label>
             <select class="admin-form-select" id="select-subject-color">
               <option value="card-peach">Warm Peach</option>
               <option value="card-yellow">Sunny Yellow</option>
@@ -1575,6 +1575,14 @@
               <option value="card-blue">Sky Blue</option>
               <option value="card-purple">Soft Lavender</option>
             </select>
+          </div>
+        </div>
+
+        <div class="admin-form-group" style="margin: 0 0 10px;">
+          <label class="admin-form-label" for="input-subject-hex">Custom Color (Hex)</label>
+          <div style="display: flex; align-items: center; gap: 8px;">
+            <input type="color" id="input-subject-hex-picker" value="#e0835f" aria-label="Pick subject color" style="width: 40px; height: 36px; padding: 2px; border: 1.5px solid #d8d0c0; border-radius: 8px; background: #fff; cursor: pointer; flex-shrink: 0;" />
+            <input type="text" class="admin-form-input" id="input-subject-hex" value="#e0835f" maxlength="7" placeholder="#3f9b74" style="font-family: 'Space Mono', monospace; text-transform: lowercase; flex: 1;" />
           </div>
         </div>
 
@@ -1602,9 +1610,9 @@
   <script src="firebase-config.js?v=3"></script>
   <script src="subjects-config.js"></script>
   <script src="custom-dialog.js?v=2"></script>
-  <script src="academic-config.js"></script>
+  <script src="academic-config.js?v=65"></script>
   <script src="profile-manager.js"></script>
-  <script src="admin.js?v=16"></script>
+  <script src="admin.js?v=17"></script>
   <script defer src="winter-snow.js?v=82"></script>
 </body>
 </html>
