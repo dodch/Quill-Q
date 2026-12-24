@@ -32,7 +32,7 @@
   </noscript>
 
   <!-- Stylesheets -->
-  <link rel="stylesheet" href="styles.editor.min.css?v=240" />
+  <link rel="stylesheet" href="styles.editor.min.css?v=241" />
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.22/dist/katex.min.css" crossorigin="anonymous" />
   <script>(function(){try{var p=localStorage.getItem("quill_doc_reading_theme")||"auto";var t=p==="auto"?((window.matchMedia&&window.matchMedia("(prefers-color-scheme: dark)").matches)?"dark":"light"):p;if(t==="dark"){document.documentElement.setAttribute("data-doc-theme","dark");}}catch(e){}})();</script>
 
@@ -396,9 +396,21 @@
       />
     </div>
 
-    <!-- MultiPage BlockNote Mounting Node -->
+    <!-- MultiPage BlockNote Mounting Node (includes 0ms static A4 shimmer skeleton) -->
     <div id="blocknote-editor-container">
-      <!-- MultiPageBlockNoteApp mounts here -->
+      <div class="editor-a4-skeleton" aria-busy="true" aria-label="Loading document">
+        <div class="editor-skel-line is-title"></div>
+        <div class="editor-skel-line is-sub"></div>
+        <div class="editor-skel-gap"></div>
+        <div class="editor-skel-line"></div>
+        <div class="editor-skel-line"></div>
+        <div class="editor-skel-line is-med"></div>
+        <div class="editor-skel-gap"></div>
+        <div class="editor-skel-line"></div>
+        <div class="editor-skel-line is-short"></div>
+        <div class="editor-skel-gap"></div>
+        <div class="editor-skel-line is-block"></div>
+      </div>
     </div>
   </main>
 
@@ -681,7 +693,7 @@
   <script defer src="custom-dialog.js?v=2"></script>
 
   <!-- BlockNote Standalone Editor Controller (lazy-loads React/BlockNote bundle only when needed) -->
-  <script defer src="editor.min.js?v=67"></script>
+  <script defer src="editor.min.js?v=68"></script>
   <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.22/dist/katex.min.js" crossorigin="anonymous"></script>
   <script defer src="latex-math.js?v=3"></script>
   <script>

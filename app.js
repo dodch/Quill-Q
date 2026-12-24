@@ -6619,11 +6619,20 @@ function renderProfileView() {
   if (pFullName) pFullName.textContent = displayName;
   if (pEmail) pEmail.textContent = profile.email || "No email";
   if (pRolePill) {
-    pRolePill.textContent = isAdmin ? "ADMIN" : (isTeacher ? "TEACHER" : "STUDENT");
-    pRolePill.style.background = isAdmin ? "#e89838" : (isTeacher ? "#a9c6ec" : "#98d6aa");
+    const roleClass = isAdmin ? "role-admin" : (isTeacher ? "role-teacher" : "role-student");
+    const roleIcon = isAdmin ? "fi-sr-shield-check" : (isTeacher ? "fi-sr-graduation-cap" : "fi-sr-user");
+    const roleLabel = isAdmin ? "Admin" : (isTeacher ? "Teacher" : "Student");
+    pRolePill.className = `mp-role-pill ${roleClass}`;
+    pRolePill.style.background = "";
+    pRolePill.innerHTML = `<i class="fi ${roleIcon}" aria-hidden="true"></i><span>${roleLabel}</span>`;
   }
   if (pRoleText) pRoleText.textContent = isAdmin ? "Administrator" : (isTeacher ? "Teacher" : "Student");
   if (pAcademicText) pAcademicText.textContent = isAdmin ? "Super Admin" : (profile.academicDetail || "English Business Grp 1");
+  const pAcademicPill = document.getElementById("profile-page-academic-pill");
+  if (pAcademicPill) {
+    const acadIcon = pAcademicPill.querySelector("i");
+    if (acadIcon) acadIcon.className = isAdmin ? "fi fi-rr-crown" : "fi fi-rr-graduation-cap";
+  }
   if (pStatusText) {
     const isApproved = profile.status === "approved" || isAdmin;
     pStatusText.textContent = isApproved ? "Approved" : "Pending Approval";
@@ -8320,14 +8329,17 @@ function openReactionsModal(msgId, initialFilter = "all") {
       return;
     }
 
-    if (activeFilter !== "all" && !counts[activeFilter]) {
+    const reactionTypes = Object.keys(counts).sort((a, b) => counts[b] - counts[a]);
+    if (reactionTypes.length === 1) {
+      activeFilter = reactionTypes[0];
+    } else if (activeFilter !== "all" && !counts[activeFilter]) {
       activeFilter = "all";
     }
 
-    let tabsHtml = `<button type="button" class="chat-react-tab${activeFilter === "all" ? " active" : ""}" data-filter="all">All <span>${entries.length}</span></button>`;
-    Object.keys(counts)
-      .sort((a, b) => counts[b] - counts[a])
-      .forEach((rId) => {
+    let tabsHtml = reactionTypes.length > 1
+      ? `<button type="button" class="chat-react-tab${activeFilter === "all" ? " active" : ""}" data-filter="all">All <span>${entries.length}</span></button>`
+      : "";
+    reactionTypes.forEach((rId) => {
         const meta = CHAT_REACTIONS_MAP[rId];
         tabsHtml += `
           <button type="button" class="chat-react-tab${activeFilter === rId ? " active" : ""}" data-filter="${rId}">
@@ -9537,6 +9549,34 @@ function renderChatMessages(preserveScroll = false) {
     });
   });
 
+  // Smart-position open reaction picker: if the message top is scrolled out of view or tall,
+  // flip the picker BELOW the bubble so users never have to scroll up to see reactions!
+  const openPicker = container.querySelector(".chat-reaction-picker");
+  if (openPicker) {
+    requestAnimationFrame(() => {
+      const cRect = container.getBoundingClientRect();
+      const wrap = openPicker.closest(".chat-msg-content");
+      const bubbleWrap = wrap ? wrap.querySelector(".chat-bubble-wrap") : null;
+      if (bubbleWrap && wrap) {
+        const bRect = bubbleWrap.getBoundingClientRect();
+        const pickerH = openPicker.offsetHeight || 48;
+        const spaceAbove = bRect.top - cRect.top;
+        const spaceBelow = cRect.bottom - bRect.bottom;
+        const isTopClipped = spaceAbove < pickerH + 12;
+        const isTallAndBottomVisible = bRect.height > 180 && spaceBelow >= pickerH + 12;
+        if (isTopClipped || isTallAndBottomVisible) {
+          openPicker.classList.add("is-below-bubble");
+          bubbleWrap.insertAdjacentElement("afterend", openPicker);
+        } else {
+          openPicker.classList.remove("is-below-bubble");
+        }
+      }
+      try {
+        openPicker.scrollIntoView({ block: "nearest", behavior: "smooth" });
+      } catch (e) {}
+    });
+  }
+
   // Bind reaction trigger buttons (smile+ icon) & bubble tap to open picker
   container.querySelectorAll(".chat-react-trigger").forEach((btn) => {
     btn.addEventListener("click", (e) => {
@@ -10093,7 +10133,7 @@ function renderOwnProfileInsights() {
   mount.innerHTML = buildProfileInsightsHtml();
   hydrateProfileInsights(mount, uid, name);
 
-  // Hydrate own Hearts & private 30-day Visitors count in My Profile meta grid
+  // Hydrate own Hearts & private 30-day Visitors pills in My Profile hero
   const likesWrap = document.getElementById("profile-page-likes-text");
   const visitsWrap = document.getElementById("profile-page-visits-text");
   if (db) {
@@ -10104,12 +10144,28 @@ function renderOwnProfileInsights() {
           snap.forEach((doc) => {
             if ((doc.data() || {}).status === "liked") total += 1;
           });
-          const sp = likesWrap.querySelector("span");
-          if (sp) sp.textContent = String(total);
+          const sp = likesWrap.querySelector(".profile-pill-count");
+          if (total > 0) {
+            likesWrap.classList.remove("is-zero");
+            if (sp) {
+              sp.textContent = String(total);
+              sp.style.display = "";
+            }
+          } else {
+            likesWrap.classList.add("is-zero");
+            if (sp) {
+              sp.textContent = "";
+              sp.style.display = "none";
+            }
+          }
         })
         .catch(() => {
-          const sp = likesWrap.querySelector("span");
-          if (sp) sp.textContent = "0";
+          const sp = likesWrap.querySelector(".profile-pill-count");
+          likesWrap.classList.add("is-zero");
+          if (sp) {
+            sp.textContent = "";
+            sp.style.display = "none";
+          }
         });
     }
     if (visitsWrap) {
@@ -10124,11 +10180,11 @@ function renderOwnProfileInsights() {
               : (typeof d.lastVisitAt === "number" ? d.lastVisitAt : 0);
             if (ts >= cutoff) count += 1;
           });
-          const sp = visitsWrap.querySelector("span");
+          const sp = visitsWrap.querySelector(".profile-pill-count");
           if (sp) sp.textContent = String(count);
         })
         .catch(() => {
-          const sp = visitsWrap.querySelector("span");
+          const sp = visitsWrap.querySelector(".profile-pill-count");
           if (sp) sp.textContent = "0";
         });
     }
@@ -10258,9 +10314,9 @@ async function initMemberProfileVisits(screen, targetUid) {
         : (typeof d.lastVisitAt === "number" ? d.lastVisitAt : 0);
       if (ts >= cutoff) count += 1;
     });
-    countEl.textContent = count === 1 ? "1 visitor · 30d" : `${count} visitors · 30d`;
+    countEl.textContent = String(count);
   } catch (e) {
-    if (countEl) countEl.textContent = "0 visitors · 30d";
+    if (countEl) countEl.textContent = "0";
   }
 }
 
@@ -10285,12 +10341,15 @@ async function initMemberProfileLikes(screen, targetUid) {
   const toMs = (v) => (v && v.toMillis) ? v.toMillis() : (typeof v === "number" ? v : 0);
 
   const renderState = () => {
-    countEl.textContent = String(totalLikes);
+    const showCount = totalLikes > 0;
+    countEl.textContent = showCount ? String(totalLikes) : "";
+    countEl.style.display = showCount ? "" : "none";
+    btn.classList.toggle("is-zero", !showCount);
     btn.classList.remove("is-liked", "is-locked", "is-unliked");
     if (isSelf) {
       btn.disabled = true;
       btn.classList.add("is-liked", "is-locked");
-      hintEl.textContent = totalLikes === 1 ? "1 heart" : `${totalLikes} hearts`;
+      hintEl.textContent = totalLikes > 0 ? (totalLikes === 1 ? "1 heart" : `${totalLikes} hearts`) : "";
       return;
     }
     if (!myUid) {
@@ -10492,22 +10551,24 @@ async function openMemberProfileModal({ uid, name, avatar, role }) {
             <span class="mp-presence-pill${presence.online ? " is-online" : ""}" id="mp-presence-pill">
               <span class="mp-presence-dot-inline"></span><span id="mp-presence-text">${escapeChatHTML(presenceLabel)}</span>
             </span>
-            <span class="mp-visitors-pill" id="mp-visitors-pill" style="display: none;" title="Unique profile visitors in the last 30 days">
-              <i class="fi fi-rr-eye" aria-hidden="true"></i><span id="mp-visitors-count">—</span>
-            </span>
           </div>
         </div>
-        <div class="mp-like-wrap" id="mp-like-wrap">
-          <button type="button" class="mp-like-btn" id="mp-like-btn" disabled aria-label="Like profile">
-            <span class="mp-like-heart-wrap" aria-hidden="true">
-              <svg class="mp-like-heart-svg" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                <path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"></path>
-              </svg>
-              <span class="mp-like-burst" id="mp-like-burst"></span>
-            </span>
-            <span class="mp-like-count" id="mp-like-count">0</span>
-          </button>
-          <span class="mp-like-hint" id="mp-like-hint"></span>
+        <div class="mp-hero-actions">
+          <span class="mp-visitors-pill" id="mp-visitors-pill" style="display: none;" title="Unique profile visitors in the last 30 days" aria-label="Unique profile visitors in the last 30 days">
+            <i class="fi fi-rr-eye" aria-hidden="true"></i><span id="mp-visitors-count">—</span>
+          </span>
+          <div class="mp-like-wrap" id="mp-like-wrap">
+            <button type="button" class="mp-like-btn is-zero" id="mp-like-btn" disabled aria-label="Like profile">
+              <span class="mp-like-heart-wrap" aria-hidden="true">
+                <svg class="mp-like-heart-svg" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"></path>
+                </svg>
+                <span class="mp-like-burst" id="mp-like-burst"></span>
+              </span>
+              <span class="mp-like-count" id="mp-like-count" style="display: none;"></span>
+            </button>
+            <span class="mp-like-hint" id="mp-like-hint"></span>
+          </div>
         </div>
       </div>
     </div>

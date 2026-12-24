@@ -10249,6 +10249,13 @@ body.subject-hub-page[data-doc-theme="dark"] .draft-limit-item-meta .doc-card-ba
   box-shadow: 0 2px 8px rgba(26, 24, 22, 0.12);
 }
 
+.chat-react-trigger i,
+.chat-react-trigger svg {
+  display: block;
+  line-height: 1;
+  transform: translate(1px, -0.5px);
+}
+
 @media (hover: none) {
   .chat-react-trigger {
     display: none;
@@ -10544,6 +10551,12 @@ body.subject-hub-page[data-doc-theme="dark"] .draft-limit-item-meta .doc-card-ba
 .chat-reaction-picker {
   animation: chatPickerSpring 0.22s cubic-bezier(0.34, 1.56, 0.64, 1) !important;
   transform-origin: bottom center;
+}
+
+.chat-reaction-picker.is-below-bubble {
+  margin-top: 6px !important;
+  margin-bottom: 4px !important;
+  transform-origin: top center;
 }
 
 @keyframes chatPickerSpring {
@@ -12472,15 +12485,21 @@ body.mp-open {
     grid-template-columns: 1fr 1fr;
   }
   .mp-hero-content {
-    flex-direction: column;
-    text-align: center;
-    padding: 0 18px 20px;
+    flex-direction: row;
+    align-items: flex-start;
+    text-align: left;
+    gap: 12px;
+    padding: 0 14px 16px;
+    margin-top: -26px;
   }
   .mp-hero-info {
-    padding-top: 4px;
+    flex: 1;
+    min-width: 0;
+    padding-top: 30px;
   }
   .mp-badges {
-    justify-content: center;
+    justify-content: flex-start;
+    gap: 6px;
   }
 }
 
@@ -18976,6 +18995,17 @@ body[data-doc-theme="dark"] #view-chat .chat-sender-badge.badge-admin {
   background: rgba(24, 21, 17, 0.34) !important;
   backdrop-filter: blur(6px) !important;
   -webkit-backdrop-filter: blur(6px) !important;
+  z-index: 100000 !important;
+  isolation: isolate;
+}
+
+/* Guarantee no header, tab bar, or FAB ever bleeds above an open modal backdrop */
+body:has(.task-modal-backdrop:not(.view-hidden)) .subject-hub-container,
+body:has(.task-modal-backdrop:not(.view-hidden)) .subject-top-nav,
+body:has(.task-modal-backdrop:not(.view-hidden)) .docs-action-bar,
+body:has(.task-modal-backdrop:not(.view-hidden)) .subject-shared-topbar,
+body:has(.task-modal-backdrop:not(.view-hidden)) #btn-create-document {
+  z-index: 1 !important;
 }
 
 .task-modal-card,
@@ -21791,72 +21821,105 @@ body[data-doc-theme="dark"] #home-notif-section .btn-enable-notifs:hover {
 }
 
 #view-profile .profile-hero-card {
-  background: #fdfcf8;
-  border: 1px solid #e6e1d3;
-  border-radius: 18px;
-  padding: 24px;
-  box-shadow: 0 2px 10px rgba(40, 32, 18, 0.035);
-  display: flex;
-  flex-direction: column;
-  gap: 20px;
+  background: #ffffff;
+  border: 1px solid rgba(26, 24, 22, 0.08);
+  border-radius: 22px;
+  padding: 0;
+  box-shadow: 0 8px 28px rgba(26, 24, 22, 0.06);
+  overflow: hidden;
+  display: block;
 }
 
-#view-profile .profile-hero-top {
+#view-profile .profile-hero-content {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   gap: 18px;
-  flex-wrap: wrap;
+  padding: 0 24px 22px;
+  margin-top: -32px;
+}
+
+#view-profile .profile-avatar-wrap {
+  position: relative;
+  flex-shrink: 0;
 }
 
 #view-profile .profile-avatar-wrap img {
-  width: 72px;
-  height: 72px;
+  width: 84px;
+  height: 84px;
   border-radius: 50%;
   object-fit: cover;
-  border: 2px solid #ffffff;
-  box-shadow: 0 2px 10px rgba(40, 32, 18, 0.12);
+  border: 4px solid #ffffff;
+  box-shadow: 0 6px 18px rgba(26, 24, 22, 0.14);
+  background: #f4f0e8;
   display: block;
 }
 
 #view-profile .profile-identity {
   display: flex;
   flex-direction: column;
-  gap: 3px;
+  gap: 6px;
   min-width: 0;
-}
-
-#view-profile .profile-name-row {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  flex-wrap: wrap;
+  flex: 1;
+  padding-top: 38px;
 }
 
 #view-profile #profile-page-fullname {
   font-family: "Outfit", system-ui, sans-serif;
-  font-size: 21px;
+  font-size: 1.45rem;
   font-weight: 700;
   letter-spacing: -0.02em;
-  color: #1c1917;
+  color: #1a1816;
+  line-height: 1.2;
   margin: 0;
 }
 
-#view-profile #profile-page-role-pill {
-  font-family: "Outfit", system-ui, sans-serif;
-  font-size: 10.5px;
-  font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
-  padding: 3px 9px;
-  border-radius: 999px;
-  border: none;
-  background: #faecd0;
-  color: #9c6112;
+#view-profile .profile-badges {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 7px;
+}
+
+#view-profile .profile-academic-pill i {
+  font-size: 0.78rem;
+  opacity: 0.78;
 }
 
 #view-profile .profile-email-text {
-  font-size: 13.5px;
+  font-size: 0.84rem;
   color: #7c7266;
+  overflow-wrap: anywhere;
+}
+
+#view-profile .profile-hero-actions {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+  padding-top: 40px;
+}
+
+#view-profile .profile-stat-pill {
+  height: 36px;
+  padding: 0 12px;
+  font-size: 0.82rem;
+  box-sizing: border-box;
+}
+
+#view-profile .profile-heart-pill {
+  height: 36px;
+  min-width: 36px;
+  padding: 0 12px;
+  font-size: 0.84rem;
+  box-sizing: border-box;
+  pointer-events: none;
+}
+
+#view-profile .profile-heart-pill.is-zero {
+  width: 36px;
+  padding: 0;
+  justify-content: center;
 }
 
 #view-profile .profile-meta-grid {
@@ -21990,7 +22053,10 @@ body[data-doc-theme="dark"] #view-profile .profile-meta-grid {
   border-top-color: #322f2a !important;
 }
 
-body[data-doc-theme="dark"] #view-profile #profile-page-role-pill,
+body[data-doc-theme="dark"] #view-profile .profile-avatar-wrap img {
+  border-color: #211f1c !important;
+}
+
 body[data-doc-theme="dark"] #view-profile .admin-portal-icon {
   background: #332919 !important;
   color: #e4ae52 !important;
@@ -23724,59 +23790,84 @@ body[data-doc-theme="dark"] .student-tag-role-teacher {
   color: #7eb2ee;
 }
 
-/* 30-day Anonymous Profile Visitors Pill */
+/* Hero Right-Side Actions (Visitors + Heart Pills) */
+.mp-hero-actions {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+  align-self: flex-start;
+  padding-top: 40px;
+}
+
+/* 30-day Anonymous Profile Visitors Pill (Icon + Number only) */
 .mp-visitors-pill {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: 5px;
-  padding: 4px 10px;
+  height: 36px;
+  padding: 0 11px;
   border-radius: 999px;
   background: #f4f1ea;
+  border: 1px solid rgba(26, 24, 22, 0.08);
   color: #5c544b;
   font-family: "Outfit", system-ui, sans-serif;
-  font-size: 0.74rem;
-  font-weight: 600;
+  font-size: 0.82rem;
+  font-weight: 700;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
+  box-sizing: border-box;
 }
 
 .mp-visitors-pill i {
-  font-size: 0.78rem;
+  font-size: 0.88rem;
+  line-height: 1;
   opacity: 0.78;
 }
 
 body[data-doc-theme="dark"] .mp-visitors-pill {
   background: #2c2925;
+  border-color: rgba(255, 255, 255, 0.08);
   color: #d8d1c5;
 }
 
 /* Heart Like Button inside Member Profile Hero Card */
 .mp-like-wrap {
-  margin-left: auto;
+  margin-left: 0;
   display: flex;
   flex-direction: column;
   align-items: flex-end;
-  gap: 4px;
+  gap: 3px;
   flex-shrink: 0;
-  align-self: center;
 }
 
 .mp-like-btn {
   position: relative;
   display: inline-flex;
   align-items: center;
-  gap: 7px;
-  padding: 9px 15px;
+  justify-content: center;
+  gap: 6px;
+  height: 36px;
+  padding: 0 13px;
   border-radius: 999px;
   background: #fff5f7;
   border: 1.5px solid #f7c6d4;
   color: #d6336c;
   font-family: "Outfit", system-ui, sans-serif;
-  font-size: 0.92rem;
+  font-size: 0.88rem;
   font-weight: 700;
+  font-variant-numeric: tabular-nums;
   cursor: pointer;
+  box-sizing: border-box;
   transition: transform 0.22s cubic-bezier(0.34, 1.56, 0.64, 1), background 0.22s ease, border-color 0.22s ease, box-shadow 0.25s ease;
   box-shadow: 0 3px 12px rgba(236, 72, 153, 0.14);
+}
+
+.mp-like-btn.is-zero {
+  width: 36px;
+  padding: 0;
 }
 
 .mp-like-btn:hover:not(:disabled) {
@@ -24002,33 +24093,101 @@ body[data-doc-theme="dark"] .mp-top-blush-sheen {
 }
 
 @media (max-width: 600px) {
-  .mp-like-wrap {
-    margin-left: 0;
-    align-items: center !important;
-    margin-top: 6px;
-  }
-
   .mp-hero-banner {
+    height: 58px !important;
+  }
+
+  .mp-hero-content,
+  #view-profile .profile-hero-content {
+    flex-direction: row !important;
+    align-items: flex-start !important;
+    text-align: left !important;
+    padding: 0 14px 16px !important;
+    gap: 12px !important;
+    margin-top: -26px !important;
+  }
+
+  .mp-avatar,
+  #view-profile .profile-avatar-wrap img {
+    width: 64px !important;
     height: 64px !important;
+    border-width: 3px !important;
   }
 
-  .mp-hero-content {
-    padding: 0 16px 16px !important;
-    gap: 10px !important;
+  .mp-online-dot {
+    width: 14px !important;
+    height: 14px !important;
+    right: 2px !important;
+    bottom: 2px !important;
+    border-width: 2px !important;
   }
 
-  .mp-avatar {
-    width: 72px !important;
-    height: 72px !important;
+  .mp-hero-info,
+  #view-profile .profile-identity {
+    flex: 1 !important;
+    min-width: 0 !important;
+    padding-top: 30px !important;
+    text-align: left !important;
   }
 
-  .mp-name {
-    font-size: 1.25rem !important;
+  .mp-name,
+  #view-profile #profile-page-fullname {
+    font-size: 1.15rem !important;
+    margin-bottom: 5px !important;
   }
 
-  .mp-like-btn {
-    padding: 7px 16px !important;
-    font-size: 0.88rem !important;
+  .mp-badges,
+  #view-profile .profile-badges {
+    justify-content: flex-start !important;
+    gap: 5px !important;
+  }
+
+  .mp-role-pill,
+  .mp-presence-pill {
+    font-size: 0.72rem !important;
+    padding: 3px 9px !important;
+  }
+
+  #view-profile .profile-email-text {
+    font-size: 0.78rem !important;
+  }
+
+  .mp-hero-actions,
+  #view-profile .profile-hero-actions {
+    margin-left: auto !important;
+    padding-top: 30px !important;
+    gap: 6px !important;
+    align-self: flex-start !important;
+  }
+
+  .mp-like-wrap {
+    align-items: flex-end !important;
+    margin-top: 0 !important;
+  }
+
+  .mp-visitors-pill,
+  #view-profile .profile-stat-pill {
+    height: 32px !important;
+    padding: 0 9px !important;
+    font-size: 0.76rem !important;
+  }
+
+  .mp-like-btn,
+  #view-profile .profile-heart-pill {
+    height: 32px !important;
+    padding: 0 10px !important;
+    font-size: 0.8rem !important;
+  }
+
+  .mp-like-btn.is-zero,
+  #view-profile .profile-heart-pill.is-zero {
+    width: 32px !important;
+    min-width: 32px !important;
+    padding: 0 !important;
+  }
+
+  .mp-like-hint {
+    font-size: 0.65rem !important;
   }
 
   .mp-stats-grid {
@@ -25577,6 +25736,66 @@ body.subject-hub-page .docs-grid {
   opacity: 0.48 !important;
   cursor: not-allowed !important;
   box-shadow: none !important;
+}
+
+/* 0ms Static A4 Document Shimmer Skeleton (eliminates blank page flash on doc open) */
+.editor-a4-skeleton {
+  width: 100%;
+  max-width: 820px;
+  min-height: 520px;
+  margin: 8px auto 32px;
+  padding: 40px 36px;
+  border-radius: 14px;
+  border: 1px solid #e6e0d4;
+  background: #ffffff;
+  box-sizing: border-box;
+  box-shadow: 0 8px 26px rgba(26, 24, 22, 0.05);
+}
+
+.editor-skel-line {
+  position: relative;
+  overflow: hidden;
+  height: 14px;
+  border-radius: 7px;
+  background: #efeae0;
+  margin-bottom: 13px;
+}
+
+.editor-skel-line::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  transform: translateX(-100%);
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.65), transparent);
+  animation: rosterShimmer 1.35s infinite;
+}
+
+.editor-skel-line.is-title { height: 28px; width: 62%; margin-bottom: 14px; }
+.editor-skel-line.is-sub { height: 14px; width: 38%; }
+.editor-skel-line.is-med { width: 78%; }
+.editor-skel-line.is-short { width: 54%; }
+.editor-skel-line.is-block { height: 120px; width: 100%; border-radius: 12px; }
+.editor-skel-gap { height: 18px; }
+
+body[data-doc-theme="dark"] .editor-a4-skeleton {
+  background: #211f1c;
+  border-color: #35322c;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.3);
+}
+
+body[data-doc-theme="dark"] .editor-skel-line {
+  background: #302d28;
+}
+
+body[data-doc-theme="dark"] .editor-skel-line::after {
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.07), transparent);
+}
+
+@media (max-width: 640px) {
+  .editor-a4-skeleton {
+    padding: 26px 18px;
+    min-height: 420px;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

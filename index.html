@@ -42,7 +42,7 @@
     <link rel="stylesheet" href="https://cdn-uicons.flaticon.com/2.6.0/uicons-solid-rounded/css/uicons-solid-rounded.css" />
     <link rel="stylesheet" href="https://cdn-uicons.flaticon.com/2.6.0/uicons-regular-rounded/css/uicons-regular-rounded.css" />
   </noscript>
-  <link rel="stylesheet" href="styles.home.min.css?v=242" />
+  <link rel="stylesheet" href="styles.home.min.css?v=245" />
   <script>(function(){try{var p=localStorage.getItem("quill_doc_reading_theme")||"auto";var t=p==="auto"?((window.matchMedia&&window.matchMedia("(prefers-color-scheme: dark)").matches)?"dark":"light"):p;if(t==="dark"){document.documentElement.setAttribute("data-doc-theme","dark");}}catch(e){}})();</script>
 
   <!-- Speculation Rules API for instant 0ms pre-rendering of subject & editor pages -->
@@ -716,39 +716,33 @@
           <!-- Profile Info Card -->
           <div class="profile-cards-grid">
             <div class="profile-hero-card">
-              <div class="profile-hero-top">
+              <div class="mp-hero-banner"></div>
+              <div class="profile-hero-content">
                 <div class="profile-avatar-wrap">
                   <img src="assets/avatar.jpg" alt="User avatar" id="profile-page-avatar" decoding="async" />
                 </div>
                 <div class="profile-identity">
-                  <div class="profile-name-row">
-                    <h3 id="profile-page-fullname">Adam</h3>
-                    <span id="profile-page-role-pill" class="user-role-badge">ADMIN</span>
+                  <h3 id="profile-page-fullname">Adam</h3>
+                  <div class="profile-badges">
+                    <span id="profile-page-role-pill" class="mp-role-pill role-admin"><i class="fi fi-sr-shield-check" aria-hidden="true"></i><span>Admin</span></span>
+                    <span class="mp-presence-pill profile-academic-pill" id="profile-page-academic-pill">
+                      <i class="fi fi-rr-graduation-cap" aria-hidden="true"></i><span id="profile-page-academic-text">Super Admin</span>
+                    </span>
                   </div>
                   <div id="profile-page-email" class="profile-email-text">dotchadam@gmail.com</div>
                 </div>
-              </div>
-
-              <div class="profile-meta-grid">
-                <div class="profile-meta-item">
-                  <span class="profile-meta-label">Role</span>
-                  <span class="profile-meta-value" id="profile-page-role-text">Administrator</span>
-                </div>
-                <div class="profile-meta-item">
-                  <span class="profile-meta-label">Group / Subject</span>
-                  <span class="profile-meta-value" id="profile-page-academic-text">Super Admin</span>
-                </div>
-                <div class="profile-meta-item">
-                  <span class="profile-meta-label">Status</span>
-                  <span class="profile-meta-value profile-status-approved" id="profile-page-status-text">Approved</span>
-                </div>
-                <div class="profile-meta-item">
-                  <span class="profile-meta-label">Hearts</span>
-                  <span class="profile-meta-value" id="profile-page-likes-text" style="display:inline-flex;align-items:center;gap:6px;line-height:1;font-variant-numeric:tabular-nums;"><i class="fi fi-sr-heart" aria-hidden="true" style="display:inline-flex;align-items:center;justify-content:center;font-size:14px;line-height:1;color:#fb7185;transform:translateY(0.5px);"></i><span style="line-height:1;">—</span></span>
-                </div>
-                <div class="profile-meta-item">
-                  <span class="profile-meta-label">Visitors (30d)</span>
-                  <span class="profile-meta-value" id="profile-page-visits-text" style="display:inline-flex;align-items:center;gap:6px;line-height:1;font-variant-numeric:tabular-nums;"><i class="fi fi-rr-eye" aria-hidden="true" style="display:inline-flex;align-items:center;justify-content:center;font-size:14px;line-height:1;opacity:0.8;transform:translateY(0.5px);"></i><span style="line-height:1;">—</span></span>
+                <div class="profile-hero-actions">
+                  <span class="mp-visitors-pill profile-stat-pill" id="profile-page-visits-text" title="Profile visitors (last 30 days)" aria-label="Profile visitors in the last 30 days">
+                    <i class="fi fi-rr-eye" aria-hidden="true"></i><span class="profile-pill-count">—</span>
+                  </span>
+                  <span class="mp-like-btn is-liked is-locked is-zero profile-heart-pill" id="profile-page-likes-text" title="Profile hearts" aria-label="Profile hearts">
+                    <span class="mp-like-heart-wrap" aria-hidden="true">
+                      <svg class="mp-like-heart-svg" viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"></path>
+                      </svg>
+                    </span>
+                    <span class="mp-like-count profile-pill-count" style="display: none;"></span>
+                  </span>
                 </div>
               </div>
             </div>
@@ -1254,7 +1248,7 @@
 
   <script defer src="academic-config.js?v=65"></script>
   <script defer src="profile-manager.js?v=64"></script>
-  <script defer src="app.min.js?v=176"></script>
+  <script defer src="app.min.js?v=179"></script>
   <!-- Mobile-only Homeworks Circular FAB (direct child of body so position: fixed locks to viewport bottom-right) -->
   <div class="hw-mobile-fab-wrap" id="hw-mobile-fab-wrap">
     <div class="hw-mobile-fab-menu" id="hw-mobile-fab-menu" role="menu" aria-label="Add item">

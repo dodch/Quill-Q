@@ -1029,7 +1029,9 @@
       "btn-submit-exercise",
       "btn-highlighter-mode",
       "btn-teacher-pen",
-      "editor-more-dropdown-wrap",
+      "editor-more-mobile-tools",
+      "btn-toggle-type",
+      "btn-delete-doc-menu",
       "btn-publish-doc",
       "btn-save-doc"
     ].forEach((id) => {
@@ -2336,15 +2338,27 @@
     const btnHighlighter = document.getElementById("btn-highlighter-mode");
     const btnNavPen = document.getElementById("btn-teacher-pen");
     const btnCreatePinnedNote = document.getElementById("btn-create-pinned-note");
+    const mobileToolsGroup = document.getElementById("editor-more-mobile-tools");
+    const btnMenuHighlighter = document.getElementById("btn-menu-highlighter");
+    const btnMenuPen = document.getElementById("btn-menu-pen");
+    const btnMenuNote = document.getElementById("btn-menu-note");
+    const btnToggleTypeMenu = document.getElementById("btn-toggle-type");
 
     if (!canEdit) {
-      // Viewer Mode: Hide manual save button, publish button, history buttons, highlighter, pen, and pinned notes
+      // Viewer Mode: Hide manual save button, publish button, history buttons, highlighter, pen, pinned notes, and mobile More editing tools
       if (btnSaveDoc) btnSaveDoc.style.display = "none";
       if (btnPublishDoc) btnPublishDoc.style.display = "none";
       if (historyGroup) historyGroup.style.display = "none";
       if (btnHighlighter) btnHighlighter.style.display = "none";
       if (btnNavPen) btnNavPen.classList.add("view-hidden");
       if (btnCreatePinnedNote) btnCreatePinnedNote.style.display = "none";
+      if (mobileToolsGroup) mobileToolsGroup.style.display = "none";
+      if (btnMenuHighlighter) btnMenuHighlighter.style.display = "none";
+      if (btnMenuPen) btnMenuPen.style.display = "none";
+      if (btnMenuNote) btnMenuNote.style.display = "none";
+      if (btnToggleTypeMenu) btnToggleTypeMenu.classList.add("view-hidden");
+      if (btnDeleteDocMenu) btnDeleteDocMenu.style.display = "none";
+      if (btnDiscardDraftEdits) btnDiscardDraftEdits.style.display = "none";
 
       if (btnUndo) {
         btnUndo.disabled = true;
@@ -2366,12 +2380,20 @@
       updatePublishButton();
       if (historyGroup) historyGroup.style.display = "inline-flex";
       if (btnHighlighter) btnHighlighter.style.display = "inline-flex";
+      const shouldShowPen = Boolean(canEditDocument || reviewingStudent || isStudentWorksheet);
       if (btnNavPen) {
-        const shouldShowPen = Boolean(canEditDocument || reviewingStudent || isStudentWorksheet);
         btnNavPen.classList.toggle("view-hidden", !shouldShowPen);
       }
-      if (btnCreatePinnedNote && canCurrentUserManageNotes()) {
+      const canManageNotes = canCurrentUserManageNotes();
+      if (btnCreatePinnedNote && canManageNotes) {
         btnCreatePinnedNote.style.display = "inline-flex";
+      }
+      if (mobileToolsGroup) mobileToolsGroup.style.display = "";
+      if (btnMenuHighlighter) btnMenuHighlighter.style.display = "";
+      if (btnMenuPen) btnMenuPen.style.display = shouldShowPen ? "" : "none";
+      if (btnMenuNote) btnMenuNote.style.display = canManageNotes ? "" : "none";
+      if (btnDeleteDocMenu) {
+        btnDeleteDocMenu.style.display = (canEditDocument && currentDocId && !isStudentWorksheet && !reviewingStudent) ? "flex" : "none";
       }
       if (btnUndo) {
         btnUndo.title = "Undo (Ctrl+Z)";

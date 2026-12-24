@@ -29,7 +29,7 @@
     <link rel="stylesheet" href="https://cdn-uicons.flaticon.com/2.6.0/uicons-solid-rounded/css/uicons-solid-rounded.css" />
     <link rel="stylesheet" href="https://cdn-uicons.flaticon.com/2.6.0/uicons-regular-rounded/css/uicons-regular-rounded.css" />
   </noscript>
-  <link rel="stylesheet" href="styles.subject.min.css?v=260" />
+  <link rel="stylesheet" href="styles.subject.min.css?v=261" />
   <script>(function(){try{var p=localStorage.getItem("quill_doc_reading_theme")||"auto";var t=p==="auto"?((window.matchMedia&&window.matchMedia("(prefers-color-scheme: dark)").matches)?"dark":"light"):p;if(t==="dark"){document.documentElement.setAttribute("data-doc-theme","dark");}}catch(e){}})();</script>
 
   <style>
@@ -82,7 +82,7 @@
         display: flex !important;
         align-items: center !important;
         justify-content: center !important;
-        z-index: 999999 !important;
+        z-index: 900 !important;
         cursor: pointer !important;
         transform: none !important;
         will-change: transform !important;
@@ -121,7 +121,7 @@
         bottom: calc(92px + env(safe-area-inset-bottom, 0px)) !important;
         top: auto !important;
         left: auto !important;
-        z-index: 999999 !important;
+        z-index: 900 !important;
         transform-origin: bottom right !important;
       }
 
@@ -258,7 +258,7 @@
   </div>
 
   <!-- Modal: Import PDF as Secure A4 Document -->
-  <div class="task-modal-backdrop view-hidden" id="pdf-import-modal" style="z-index: 99998;">
+  <div class="task-modal-backdrop view-hidden" id="pdf-import-modal" style="z-index: 100000;">
     <div class="task-modal-card html-import-modal-card" role="dialog" aria-modal="true" aria-labelledby="pdf-import-modal-title">
       <div class="task-modal-header">
         <div class="task-modal-title" id="pdf-import-modal-title">
@@ -298,7 +298,7 @@
   </div>
 
   <!-- Modal: Import Full-Page HTML Site (e.g. Gemini Download Code) -->
-  <div class="task-modal-backdrop view-hidden" id="html-import-modal" style="z-index: 99998;">
+  <div class="task-modal-backdrop view-hidden" id="html-import-modal" style="z-index: 100000;">
     <div class="task-modal-card html-import-modal-card" role="dialog" aria-modal="true" aria-labelledby="html-import-modal-title">
       <div class="task-modal-header">
         <h3 class="task-modal-title" id="html-import-modal-title">
@@ -375,7 +375,7 @@
   </div>
 
   <!-- Custom Dialog Modal (Replaces browser alert and confirm) -->
-  <div class="task-modal-backdrop view-hidden" id="custom-dialog-modal" style="z-index: 99999;">
+  <div class="task-modal-backdrop view-hidden" id="custom-dialog-modal" style="z-index: 100010;">
     <div class="task-modal-card custom-dialog-card" role="alertdialog" aria-modal="true">
       <div class="custom-dialog-body">
         <div class="custom-dialog-icon" id="custom-dialog-icon">ℹ️</div>
