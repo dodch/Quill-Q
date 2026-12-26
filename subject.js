@@ -1338,6 +1338,9 @@
     }
     isFirstDocsSnapshot = false;
 
+    // Only update cache & render if this snapshot is for the currently active subject
+    if (docPath !== getSubjectDocPath()) return;
+
     const docs = [];
     snapshot.forEach((d) => {
       const data = d.data();
@@ -1346,18 +1349,6 @@
       }
       docs.push({ id: d.id, ...data });
     });
-
-    // On iOS (where Firestore persistence is disabled), an offline snapshot arrives empty with fromCache: true.
-    // Don't wipe valid localStorage-cached docs with an empty offline snapshot!
-    const isOfflineEmptySnap = docs.length === 0 && (
-      (snapshot.metadata && snapshot.metadata.fromCache) ||
-      (typeof navigator !== "undefined" && navigator.onLine === false)
-    );
-    if (isOfflineEmptySnap && allDocumentsCache.length > 0) {
-      isDocsLoading = false;
-      filterAndRenderDocs();
-      return;
-    }
 
     // Sort by createdAt descending (editing a doc should not bump its date or position)
     docs.sort((a, b) => {
@@ -1436,6 +1427,10 @@
       ? `${currentClassId}_${currentSubjectId}`
       : currentSubjectId;
 
+    // Reset previous subject's docs immediately so switching subjects never shows another subject's docs!
+    allDocumentsCache = [];
+    isDocsLoading = true;
+
     // 0ms instant render from persistent localStorage / sessionStorage cache (works offline & across restarts)
     let renderedFromCache = false;
     try {
@@ -1453,7 +1448,7 @@
     } catch (e) {}
 
     // Offline-ready fallback: read from GlobalOmniSearch's persistent class index (quill_q_search_docs_v5_*)
-    // so ANY subject in the class shows its docs immediately offline even if never opened individually!
+    // strictly filtered to the exact active subjectId/docPath.
     if (!renderedFromCache) {
       try {
         const idxClass = currentClassId || "2ang-aff";
@@ -1475,11 +1470,13 @@
       } catch (e) {}
     }
 
-    // Fast 1-read classDocIndex bootstrap when no local cache exists yet (shows grid instantly before full sync)
+    // Fast 1-read classDocIndex bootstrap when no local cache exists yet (strictly guarded to active docPath)
     if (!renderedFromCache && db) {
       const idxClass = currentClassId || "2ang-aff";
+      const expectedDocPath = docPath;
+      const expectedSubjectId = currentSubjectId;
       db.collection("classDocIndex").doc(idxClass).get().then((idxSnap) => {
-        if (docsSnapshotReceived || renderedFromCache || !idxSnap || !idxSnap.exists) return;
+        if (getSubjectDocPath() !== expectedDocPath || docsSnapshotReceived || renderedFromCache || !idxSnap || !idxSnap.exists) return;
         const idxData = idxSnap.data() || {};
         const idxItems = Array.isArray(idxData.items) ? idxData.items : (idxData.docs && typeof idxData.docs === "object" ? Object.values(idxData.docs) : null);
         if (!idxItems) return;
@@ -1487,11 +1484,11 @@
         idxItems.forEach((entry) => {
           if (!entry || !entry.id) return;
           const entrySubj = entry.subjectId || "";
-          if (entrySubj === currentSubjectId || entrySubj === docPath) {
+          if (entrySubj === expectedSubjectId || entrySubj === expectedDocPath) {
             fastDocs.push({ ...entry, isPublished: entry.isPublished !== false });
           }
         });
-        if (fastDocs.length > 0 && !docsSnapshotReceived) {
+        if (fastDocs.length > 0 && !docsSnapshotReceived && getSubjectDocPath() === expectedDocPath) {
           allDocumentsCache = fastDocs;
           isDocsLoading = false;
           renderedFromCache = true;
