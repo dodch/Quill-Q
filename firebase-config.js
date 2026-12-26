@@ -153,6 +153,7 @@ var QuillNet = {
     try {
       if (typeof caches !== "undefined" && typeof caches.delete === "function") {
         await caches.delete("quill-q-fullpages-v1");
+        await caches.delete("quill-q-doc-bodies-v1");
       }
     } catch (e) {}
     try {

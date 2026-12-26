@@ -50,7 +50,7 @@ self.addEventListener('activate', (event) => {
     caches.keys().then((keys) => {
       return Promise.all(
         keys.map((key) => {
-          if (key !== CACHE_NAME && key !== MEDIA_CACHE_NAME && key !== 'quill-q-fullpages-v1' && key !== 'quill-q-prefs') {
+          if (key !== CACHE_NAME && key !== MEDIA_CACHE_NAME && key !== 'quill-q-fullpages-v1' && key !== 'quill-q-doc-bodies-v1' && key !== 'quill-q-prefs') {
             return caches.delete(key);
           }
         })

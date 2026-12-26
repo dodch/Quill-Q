@@ -801,8 +801,10 @@
       titleInput.readOnly = true;
     }
 
-    // Smart persistent document cache (0ms repeat open, only refreshes if updatedAt changed)
+    // Smart persistent document cache using Cache API (50MB+ quota on iOS, handles large docs & images!)
+    // Falls back to localStorage for smaller docs if Cache API is unavailable.
     const DOC_CACHE_PREFIX = "quill_q_doc_cache_v1_";
+    const DOC_BODIES_CACHE_NAME = "quill-q-doc-bodies-v1";
     const DOC_CACHE_MAX_ITEMS = 12;
     const DOC_CACHE_MAX_BYTES = 450 * 1024;
     const getDocTsMs = (val) => {
@@ -817,7 +819,20 @@
       const p = (currentClassId && currentClassId !== "2ang-aff") ? `${currentClassId}_${currentSubjectId}` : (currentSubjectId || "default");
       return `${DOC_CACHE_PREFIX}${p}__${id}`;
     };
-    const readCachedDoc = (id) => {
+    const getDocCacheApiUrl = (id) => `/__quill_doc__/${encodeURIComponent(getDocCacheKey(id))}`;
+    const readCachedDoc = async (id) => {
+      // 1. Check Cache API first (supports large docs with images on iOS Safari)
+      if (typeof caches !== "undefined") {
+        try {
+          const dc = await caches.open(DOC_BODIES_CACHE_NAME);
+          const res = await dc.match(getDocCacheApiUrl(id));
+          if (res) {
+            const parsed = await res.json();
+            if (parsed && typeof parsed === "object" && parsed.data) return parsed;
+          }
+        } catch (e) {}
+      }
+      // 2. Fallback to localStorage
       try {
         const raw = localStorage.getItem(getDocCacheKey(id));
         if (!raw) return null;
@@ -838,7 +853,7 @@
           updatedAt: getDocTsMs(rawData.updatedAt),
           draftUpdatedAt: getDocTsMs(rawData.draftUpdatedAt)
         };
-        // Store large inline htmlContent in Cache API so localStorage stays tiny & fast
+        // Store large inline htmlContent in Cache API so storage stays tidy
         if (isHtmlPage && typeof rawData.htmlContent === "string" && rawData.htmlContent.trim()) {
           const inlineKey = `/__quill_html__/${encodeURIComponent(id)}`;
           if (typeof caches !== "undefined") {
@@ -850,31 +865,39 @@
           normalized._cachedInlineHtmlKey = inlineKey;
         }
         const payload = JSON.stringify({ savedAt: Date.now(), versionMs: normalized.updatedAt || normalized.createdAt || 0, data: normalized });
-        if (payload.length > DOC_CACHE_MAX_BYTES) return;
-        const keys = [];
-        for (let i = 0; i < localStorage.length; i++) {
-          const k = localStorage.key(i);
-          if (k && k.startsWith(DOC_CACHE_PREFIX)) keys.push(k);
+        // Always write to Cache API (no 450KB limit, works reliably on iOS Home Screen!)
+        if (typeof caches !== "undefined") {
+          caches.open(DOC_BODIES_CACHE_NAME).then((dc) => {
+            dc.put(getDocCacheApiUrl(id), new Response(payload, { headers: { "Content-Type": "application/json; charset=utf-8" } }));
+          }).catch(() => {});
         }
-        if (keys.length >= DOC_CACHE_MAX_ITEMS) {
-          const entries = keys.map((k) => {
-            try {
-              const obj = JSON.parse(localStorage.getItem(k) || "{}");
-              return { k, savedAt: Number(obj.savedAt || 0) };
-            } catch (e) {
-              return { k, savedAt: 0 };
-            }
-          }).sort((a, b) => a.savedAt - b.savedAt);
-          while (entries.length >= DOC_CACHE_MAX_ITEMS) {
-            const oldest = entries.shift();
-            if (oldest) localStorage.removeItem(oldest.k);
+        // Mirror small docs to localStorage for synchronous 0ms fallback
+        if (payload.length <= DOC_CACHE_MAX_BYTES) {
+          const keys = [];
+          for (let i = 0; i < localStorage.length; i++) {
+            const k = localStorage.key(i);
+            if (k && k.startsWith(DOC_CACHE_PREFIX)) keys.push(k);
           }
+          if (keys.length >= DOC_CACHE_MAX_ITEMS) {
+            const entries = keys.map((k) => {
+              try {
+                const obj = JSON.parse(localStorage.getItem(k) || "{}");
+                return { k, savedAt: Number(obj.savedAt || 0) };
+              } catch (e) {
+                return { k, savedAt: 0 };
+              }
+            }).sort((a, b) => a.savedAt - b.savedAt);
+            while (entries.length >= DOC_CACHE_MAX_ITEMS) {
+              const oldest = entries.shift();
+              if (oldest) localStorage.removeItem(oldest.k);
+            }
+          }
+          localStorage.setItem(getDocCacheKey(id), payload);
         }
-        localStorage.setItem(getDocCacheKey(id), payload);
       } catch (e) {}
     };
 
-    const cachedEntry = readCachedDoc(docId);
+    const cachedEntry = await readCachedDoc(docId);
     const cachedData = cachedEntry && cachedEntry.data ? cachedEntry.data : null;
     const isSuperAdminInit = isSuperAdminUser(currentProfile, currentUser);
     const isTeacherInit = currentProfile && (currentProfile.role === "teacher" || isSuperAdminInit);
