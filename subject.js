@@ -2191,40 +2191,49 @@
           }
         } catch (e) {}
 
-        try {
-          const userRef = db.collection("users").doc(user.uid);
-          const userDoc = window.QuillNet
-            ? await window.QuillNet.fetchDocResilient(userRef, 8000)
-            : await userRef.get();
-          if (userDoc.exists) {
-            currentProfile = userDoc.data();
-            try { localStorage.setItem("quill_q_profile", JSON.stringify(currentProfile)); } catch (e) {}
-            if (currentProfile.status !== "approved" && !isSuperAdminUser(currentProfile, user)) {
-              if (window.QuillNet && typeof window.QuillNet.wipeOfflineCache === "function") {
-                await window.QuillNet.wipeOfflineCache();
-              } else {
-                try { sessionStorage.clear(); } catch (e) {}
+        // Fast path: if cachedProfile is already approved, don't block subject grid render on a profile round-trip.
+        // The live onSnapshot revocation watcher above immediately refreshes profile & enforces any revocation.
+        const hasApprovedCachedProfile = Boolean(
+          cachedProfile && (cachedProfile.status === "approved" || isSuperAdminUser(cachedProfile, user))
+        );
+        if (hasApprovedCachedProfile) {
+          currentProfile = cachedProfile;
+        } else {
+          try {
+            const userRef = db.collection("users").doc(user.uid);
+            const userDoc = window.QuillNet
+              ? await window.QuillNet.fetchDocResilient(userRef, 8000)
+              : await userRef.get();
+            if (userDoc.exists) {
+              currentProfile = userDoc.data();
+              try { localStorage.setItem("quill_q_profile", JSON.stringify(currentProfile)); } catch (e) {}
+              if (currentProfile.status !== "approved" && !isSuperAdminUser(currentProfile, user)) {
+                if (window.QuillNet && typeof window.QuillNet.wipeOfflineCache === "function") {
+                  await window.QuillNet.wipeOfflineCache();
+                } else {
+                  try { sessionStorage.clear(); } catch (e) {}
+                }
+                window.location.replace("index.html");
+                return;
               }
-              window.location.replace("index.html");
-              return;
+            } else if (cachedProfile) {
+              currentProfile = cachedProfile;
+            } else {
+              currentProfile = {
+                displayName: user.displayName || user.email.split("@")[0],
+                email: user.email,
+                role: "student",
+                status: "pending"
+              };
             }
-          } else if (cachedProfile) {
-            currentProfile = cachedProfile;
-          } else {
-            currentProfile = {
-              displayName: user.displayName || user.email.split("@")[0],
+          } catch (e) {
+            console.warn("Could not load user profile:", e);
+            currentProfile = cachedProfile || {
               email: user.email,
-              role: "student",
-              status: "pending"
+              role: isSuperAdminUser(null, user) ? "admin" : "student",
+              status: isSuperAdminUser(null, user) ? "approved" : "pending"
             };
           }
-        } catch (e) {
-          console.warn("Could not load user profile:", e);
-          currentProfile = cachedProfile || {
-            email: user.email,
-            role: isSuperAdminUser(null, user) ? "admin" : "student",
-            status: isSuperAdminUser(null, user) ? "approved" : "pending"
-          };
         }
 
         // Auto-recover connection when network comes back online

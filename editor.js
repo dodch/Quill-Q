@@ -4724,31 +4724,40 @@
           }
         } catch (e) {}
 
-        try {
-          const userRef = db.collection("users").doc(user.uid);
-          const userDoc = window.QuillNet
-            ? await window.QuillNet.fetchDocResilient(userRef, 8000)
-            : await userRef.get();
-          if (userDoc.exists) {
-            currentProfile = userDoc.data();
-            try { localStorage.setItem("quill_q_profile", JSON.stringify(currentProfile)); } catch (e) {}
-          } else if (cachedProfile) {
-            currentProfile = cachedProfile;
-          } else {
-            currentProfile = {
-              displayName: user.displayName || user.email.split("@")[0],
+        // Fast path: if cachedProfile is already approved, don't block doc render on a network profile round-trip.
+        // The live onSnapshot revocation watcher below immediately refreshes profile & enforces any revocation.
+        const hasApprovedCachedProfile = Boolean(
+          cachedProfile && (cachedProfile.status === "approved" || isSuperAdminUser(cachedProfile, user))
+        );
+        if (hasApprovedCachedProfile) {
+          currentProfile = cachedProfile;
+        } else {
+          try {
+            const userRef = db.collection("users").doc(user.uid);
+            const userDoc = window.QuillNet
+              ? await window.QuillNet.fetchDocResilient(userRef, 8000)
+              : await userRef.get();
+            if (userDoc.exists) {
+              currentProfile = userDoc.data();
+              try { localStorage.setItem("quill_q_profile", JSON.stringify(currentProfile)); } catch (e) {}
+            } else if (cachedProfile) {
+              currentProfile = cachedProfile;
+            } else {
+              currentProfile = {
+                displayName: user.displayName || user.email.split("@")[0],
+                email: user.email,
+                role: isSuperAdminUser(null, user) ? "admin" : "student",
+                status: isSuperAdminUser(null, user) ? "approved" : "pending"
+              };
+            }
+          } catch (e) {
+            console.warn("Could not load user profile:", e);
+            currentProfile = cachedProfile || {
               email: user.email,
               role: isSuperAdminUser(null, user) ? "admin" : "student",
               status: isSuperAdminUser(null, user) ? "approved" : "pending"
             };
           }
-        } catch (e) {
-          console.warn("Could not load user profile:", e);
-          currentProfile = cachedProfile || {
-            email: user.email,
-            role: isSuperAdminUser(null, user) ? "admin" : "student",
-            status: isSuperAdminUser(null, user) ? "approved" : "pending"
-          };
         }
 
         // Enforce account approval before loading or rendering any document
