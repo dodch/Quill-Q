@@ -830,13 +830,25 @@
     };
     const writeCachedDoc = (id, rawData) => {
       try {
-        if (!rawData || rawData.renderMode === "html_page" || rawData.renderMode === "pdf_doc") return;
+        if (!rawData || rawData.renderMode === "pdf_doc") return;
+        const isHtmlPage = rawData.renderMode === "html_page";
         const normalized = {
           ...rawData,
           createdAt: getDocTsMs(rawData.createdAt),
           updatedAt: getDocTsMs(rawData.updatedAt),
           draftUpdatedAt: getDocTsMs(rawData.draftUpdatedAt)
         };
+        // Store large inline htmlContent in Cache API so localStorage stays tiny & fast
+        if (isHtmlPage && typeof rawData.htmlContent === "string" && rawData.htmlContent.trim()) {
+          const inlineKey = `/__quill_html__/${encodeURIComponent(id)}`;
+          if (typeof caches !== "undefined") {
+            caches.open("quill-q-fullpages-v1").then((c) => {
+              c.put(inlineKey, new Response(rawData.htmlContent, { headers: { "Content-Type": "text/html; charset=utf-8" } }));
+            }).catch(() => {});
+          }
+          delete normalized.htmlContent;
+          normalized._cachedInlineHtmlKey = inlineKey;
+        }
         const payload = JSON.stringify({ savedAt: Date.now(), versionMs: normalized.updatedAt || normalized.createdAt || 0, data: normalized });
         if (payload.length > DOC_CACHE_MAX_BYTES) return;
         const keys = [];
@@ -868,14 +880,20 @@
     const isTeacherInit = currentProfile && (currentProfile.role === "teacher" || isSuperAdminInit);
     const canInstantRenderCache = Boolean(
       cachedData &&
-      cachedData.renderMode !== "html_page" &&
       cachedData.renderMode !== "pdf_doc" &&
       !((cachedData.docType || "document") === "exercise" && !isTeacherInit && !(currentUser && cachedData.authorId === currentUser.uid))
     );
     let renderedFromCache = false;
     let cachedVersionMs = cachedEntry ? Number(cachedEntry.versionMs || 0) : 0;
 
-    if (canInstantRenderCache) {
+    if (canInstantRenderCache && cachedData.renderMode === "html_page") {
+      renderedFromCache = true;
+      loadedDocumentData = { id: docId, ...cachedData };
+      if (!currentClassId && cachedData.classId) currentClassId = cachedData.classId;
+      currentDocType = cachedData.docType || "document";
+      canEditDocument = Boolean(isSuperAdminInit || (currentUser && cachedData.authorId === currentUser.uid));
+      enterHtmlPageMode(cachedData, canEditDocument).catch(() => {});
+    } else if (canInstantRenderCache) {
       renderedFromCache = true;
       loadedDocumentData = { id: docId, ...cachedData };
       if (!currentClassId && cachedData.classId) currentClassId = cachedData.classId;
@@ -942,7 +960,6 @@
         serverVersionMs > 0 &&
         cachedVersionMs > 0 &&
         serverVersionMs <= cachedVersionMs &&
-        data.renderMode !== "html_page" &&
         data.renderMode !== "pdf_doc" &&
         !((data.docType || "document") === "exercise" && !(currentProfile && (currentProfile.role === "teacher" || isSuperAdminUser(currentProfile, currentUser))) && !(currentUser && data.authorId === currentUser.uid))
       );
@@ -2132,15 +2149,33 @@
     renderAuthorBadge(loadedDocumentData);
     syncTopBarSpacer();
 
-    // Load HTML content (inline in Firestore or fetched from R2 URL)
+    // Load HTML content (inline in Firestore, cached in Cache API, or fetched from R2 URL with persistent cache)
     let rawHtml = "";
     try {
       if (typeof data.htmlContent === "string" && data.htmlContent.trim()) {
         rawHtml = data.htmlContent;
+      } else if (data._cachedInlineHtmlKey && typeof caches !== "undefined") {
+        const htmlCache = await caches.open("quill-q-fullpages-v1");
+        const cachedRes = await htmlCache.match(data._cachedInlineHtmlKey);
+        if (cachedRes) rawHtml = await cachedRes.text();
+        else throw new Error("Cached HTML page not found.");
       } else if (data.htmlUrl) {
-        const res = await fetch(data.htmlUrl);
-        if (!res.ok) throw new Error(`Could not fetch HTML page (${res.status})`);
-        rawHtml = await res.text();
+        if (typeof caches !== "undefined") {
+          const htmlCache = await caches.open("quill-q-fullpages-v1");
+          const cachedRes = await htmlCache.match(data.htmlUrl);
+          if (cachedRes) {
+            rawHtml = await cachedRes.text();
+          } else {
+            const res = await fetch(data.htmlUrl);
+            if (!res.ok) throw new Error(`Could not fetch HTML page (${res.status})`);
+            rawHtml = await res.clone().text();
+            try { await htmlCache.put(data.htmlUrl, res); } catch (ce) {}
+          }
+        } else {
+          const res = await fetch(data.htmlUrl);
+          if (!res.ok) throw new Error(`Could not fetch HTML page (${res.status})`);
+          rawHtml = await res.text();
+        }
       } else {
         throw new Error("This page has no HTML content stored.");
       }

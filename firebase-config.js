@@ -150,6 +150,11 @@ var QuillNet = {
       }
     } catch (e) {}
     try {
+      if (typeof caches !== "undefined" && typeof caches.delete === "function") {
+        await caches.delete("quill-q-fullpages-v1");
+      }
+    } catch (e) {}
+    try {
       if (typeof firebase !== "undefined" && firebase.apps && firebase.apps.length && typeof firebase.firestore === "function") {
         const fdb = firebase.firestore();
         await fdb.terminate();
