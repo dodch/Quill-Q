@@ -50,21 +50,22 @@ function initFirebase() {
     }
   }
 
-  // Skip IndexedDB multi-tab persistence on iOS Safari / WebKit to prevent infamous
-  // orphaned-lease deadlocks that leave the app hanging indefinitely after backgrounding.
+  // Enable Firestore offline persistence on all platforms.
+  // On iOS Safari / Home Screen PWA, use single-tab mode (synchronizeTabs: false) to avoid
+  // multi-tab IndexedDB lease deadlocks while still caching docs & queries offline.
   if (firestoreDb && !_firestorePersistenceInitialized && typeof window !== "undefined") {
     _firestorePersistenceInitialized = true;
-    if (!isIosWebKit) {
-      try {
-        firestoreDb.enablePersistence({ synchronizeTabs: true }).catch((err) => {
-          if (err.code === "failed-precondition") {
-            console.log("Firestore persistence: active in primary tab.");
-          } else if (err.code === "unimplemented") {
-            console.log("Firestore persistence: browser does not support persistence.");
-          }
-        });
-      } catch (pErr) {}
-    }
+    try {
+      firestoreDb.enablePersistence(isIosWebKit ? { synchronizeTabs: false } : { synchronizeTabs: true }).catch((err) => {
+        if (err.code === "failed-precondition") {
+          console.log("Firestore persistence: active in another tab.");
+        } else if (err.code === "unimplemented") {
+          console.log("Firestore persistence: browser does not support persistence.");
+        } else {
+          console.warn("Firestore persistence warning:", err);
+        }
+      });
+    } catch (pErr) {}
 
     // Wake stalled Firestore sockets automatically when returning online or from iOS bfcache/sleep
     var lastHiddenAt = 0;
