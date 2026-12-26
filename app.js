@@ -11260,10 +11260,14 @@ function connectFullChatStream() {
         const shouldScrollBottom = initialLoad || isMyNewMsg || (hasNewBottomMsg && isNearBottom);
         renderChatMessages(!shouldScrollBottom);
       } else {
-        chatMessagesCache = [];
-        hasMoreOldMessages = false;
-        oldestChatDoc = null;
-        renderChatMessages();
+        // Don't wipe cached chat messages when offline (Firestore emits empty fromCache snapshot on iOS)
+        const isOfflineEmpty = (snapshot.metadata && snapshot.metadata.fromCache) || (typeof navigator !== "undefined" && navigator.onLine === false);
+        if (!isOfflineEmpty || chatMessagesCache.length === 0) {
+          chatMessagesCache = [];
+          hasMoreOldMessages = false;
+          oldestChatDoc = null;
+          renderChatMessages();
+        }
       }
 
       const unread = messages.filter((msg) => {

@@ -1347,6 +1347,18 @@
       docs.push({ id: d.id, ...data });
     });
 
+    // On iOS (where Firestore persistence is disabled), an offline snapshot arrives empty with fromCache: true.
+    // Don't wipe valid localStorage-cached docs with an empty offline snapshot!
+    const isOfflineEmptySnap = docs.length === 0 && (
+      (snapshot.metadata && snapshot.metadata.fromCache) ||
+      (typeof navigator !== "undefined" && navigator.onLine === false)
+    );
+    if (isOfflineEmptySnap && allDocumentsCache.length > 0) {
+      isDocsLoading = false;
+      filterAndRenderDocs();
+      return;
+    }
+
     // Sort by createdAt descending (editing a doc should not bump its date or position)
     docs.sort((a, b) => {
       const rawA = a.createdAt || a.updatedAt;
@@ -1431,7 +1443,7 @@
       const cachedRaw = localStorage.getItem(cacheKey) || sessionStorage.getItem(cacheKey);
       if (cachedRaw) {
         const parsed = JSON.parse(cachedRaw);
-        if (Array.isArray(parsed)) {
+        if (Array.isArray(parsed) && parsed.length > 0) {
           allDocumentsCache = parsed;
           isDocsLoading = false;
           filterAndRenderDocs();
@@ -1439,6 +1451,29 @@
         }
       }
     } catch (e) {}
+
+    // Offline-ready fallback: read from GlobalOmniSearch's persistent class index (quill_q_search_docs_v5_*)
+    // so ANY subject in the class shows its docs immediately offline even if never opened individually!
+    if (!renderedFromCache) {
+      try {
+        const idxClass = currentClassId || "2ang-aff";
+        const idxKey = `quill_q_search_docs_v5_${idxClass}`;
+        const rawIdx = localStorage.getItem(idxKey) || sessionStorage.getItem(idxKey);
+        if (rawIdx) {
+          const parsedIdx = JSON.parse(rawIdx);
+          const idxItems = parsedIdx && Array.isArray(parsedIdx.items) ? parsedIdx.items : [];
+          const fastDocs = idxItems
+            .filter((entry) => entry && entry.id && (entry.subjectId === currentSubjectId || entry.subjectId === docPath))
+            .map((entry) => ({ ...entry, isPublished: entry.isPublished !== false }));
+          if (fastDocs.length > 0) {
+            allDocumentsCache = fastDocs;
+            isDocsLoading = false;
+            filterAndRenderDocs();
+            renderedFromCache = true;
+          }
+        }
+      } catch (e) {}
+    }
 
     // Fast 1-read classDocIndex bootstrap when no local cache exists yet (shows grid instantly before full sync)
     if (!renderedFromCache && db) {

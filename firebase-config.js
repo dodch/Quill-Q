@@ -142,7 +142,7 @@ var QuillNet = {
         const toRemove = [];
         for (let i = 0; i < localStorage.length; i++) {
           const k = localStorage.key(i);
-          if (k && (k.startsWith("quill_q_doc_cache_") || k.startsWith("quill_q_subject_docs_") || k.startsWith("quill_q_search_index"))) {
+          if (k && (k.startsWith("quill_q_doc_cache_") || k.startsWith("quill_q_subject_docs_") || k.startsWith("quill_q_search_docs_") || k.startsWith("quill_q_chat_cache_"))) {
             toRemove.push(k);
           }
         }
