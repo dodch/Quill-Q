@@ -4,7 +4,8 @@
 importScripts('https://www.gstatic.com/firebasejs/10.13.0/firebase-app-compat.js');
 importScripts('https://www.gstatic.com/firebasejs/10.13.0/firebase-messaging-compat.js');
 
-const CACHE_NAME = 'quill-q-static-v16';
+const CACHE_NAME = 'quill-q-static-v17';
+const MEDIA_CACHE_NAME = 'quill-q-media-v1';
 const PRECACHE_ASSETS = [
   './',
   './index.html',
@@ -49,7 +50,7 @@ self.addEventListener('activate', (event) => {
     caches.keys().then((keys) => {
       return Promise.all(
         keys.map((key) => {
-          if (key !== CACHE_NAME) {
+          if (key !== CACHE_NAME && key !== MEDIA_CACHE_NAME && key !== 'quill-q-fullpages-v1' && key !== 'quill-q-prefs') {
             return caches.delete(key);
           }
         })
@@ -79,7 +80,34 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Never intercept Firebase, Auth, Cloudflare Worker, external CDNs, or SW itself
+  // Cache read-only static fonts, Flaticon UIcons, and R2 media images for iOS offline support
+  const isCacheableExternalStatic = (
+    url.hostname === 'fonts.googleapis.com' ||
+    url.hostname === 'fonts.gstatic.com' ||
+    url.hostname === 'cdn-uicons.flaticon.com' ||
+    (url.hostname.includes('workers.dev') && url.pathname.startsWith('/media/')) ||
+    (url.hostname.includes('r2.dev') && /\.(png|jpe?g|webp|gif|svg)$/i.test(url.pathname))
+  );
+  if (isCacheableExternalStatic) {
+    event.respondWith(
+      caches.open(MEDIA_CACHE_NAME).then(async (cache) => {
+        const cached = await cache.match(req);
+        if (cached) return cached;
+        try {
+          const networkRes = await fetch(req);
+          if (networkRes && (networkRes.status === 200 || networkRes.type === 'opaque')) {
+            cache.put(req, networkRes.clone());
+          }
+          return networkRes;
+        } catch (err) {
+          return cached || Response.error();
+        }
+      })
+    );
+    return;
+  }
+
+  // Never intercept Firebase, Auth, Cloudflare Worker API, external CDNs, or SW itself
   if (
     url.origin !== self.location.origin ||
     url.hostname.includes('googleapis.com') ||
