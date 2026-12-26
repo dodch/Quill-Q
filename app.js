@@ -390,10 +390,11 @@ function renderHomeRecentItems(activeClass, clsShort) {
       return;
     }
 
-    // Try instant sessionStorage cache before hitting Firestore
+    // Try instant sessionStorage / persistent localStorage cache before hitting Firestore (works offline on iOS PWA)
     let renderedFromCache = false;
     try {
-      const cachedRaw = sessionStorage.getItem(GlobalOmniSearch.CACHE_KEY_PREFIX + targetClass);
+      const rKey = GlobalOmniSearch.CACHE_KEY_PREFIX + targetClass;
+      const cachedRaw = sessionStorage.getItem(rKey) || localStorage.getItem(rKey);
       if (cachedRaw) {
         const parsed = JSON.parse(cachedRaw);
         if (parsed && Array.isArray(parsed.items) && parsed.items.length) {
@@ -4731,13 +4732,14 @@ const GlobalOmniSearch = {
 
     const storageKey = this.CACHE_KEY_PREFIX + activeClass;
 
-    // Check sessionStorage cache for 0ms instant startup
+    // Check sessionStorage / persistent localStorage cache for 0ms instant startup (ignores TTL when offline on iOS)
     if (!force) {
       try {
-        const cachedRaw = sessionStorage.getItem(storageKey);
+        const cachedRaw = sessionStorage.getItem(storageKey) || localStorage.getItem(storageKey);
         if (cachedRaw) {
           const parsed = JSON.parse(cachedRaw);
-          if (parsed && Array.isArray(parsed.items) && (now - parsed.timestamp < this.CACHE_TTL_MS)) {
+          const isOffline = (typeof navigator !== "undefined" && navigator.onLine === false);
+          if (parsed && Array.isArray(parsed.items) && parsed.items.length && (isOffline || (now - parsed.timestamp < this.CACHE_TTL_MS))) {
             this.docsIndex = parsed.items;
             this.hasDocsLoaded = true;
             this.loadedClassId = activeClass;
@@ -4777,10 +4779,12 @@ const GlobalOmniSearch = {
               this.loadedClassId = activeClass;
               this.lastFetchTime = Date.now();
               try {
-                sessionStorage.setItem(storageKey, JSON.stringify({
+                const serializedIdx = JSON.stringify({
                   timestamp: this.lastFetchTime,
                   items: this.docsIndex
-                }));
+                });
+                try { sessionStorage.setItem(storageKey, serializedIdx); } catch (e) {}
+                try { localStorage.setItem(storageKey, serializedIdx); } catch (e) {}
               } catch (e) {}
               return this.docsIndex;
             }
@@ -4888,10 +4892,12 @@ const GlobalOmniSearch = {
       this.lastFetchTime = Date.now();
 
       try {
-        sessionStorage.setItem(storageKey, JSON.stringify({
+        const serializedIdx = JSON.stringify({
           timestamp: this.lastFetchTime,
           items: this.docsIndex
-        }));
+        });
+        try { sessionStorage.setItem(storageKey, serializedIdx); } catch (e) {}
+        try { localStorage.setItem(storageKey, serializedIdx); } catch (e) {}
       } catch (e) {}
 
       // Best-effort populate the lightweight 1-read metadata index for future visits

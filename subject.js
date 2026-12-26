@@ -1446,10 +1446,10 @@
       db.collection("classDocIndex").doc(idxClass).get().then((idxSnap) => {
         if (docsSnapshotReceived || renderedFromCache || !idxSnap || !idxSnap.exists) return;
         const idxData = idxSnap.data() || {};
-        const idxDocsMap = idxData.docs && typeof idxData.docs === "object" ? idxData.docs : null;
-        if (!idxDocsMap) return;
+        const idxItems = Array.isArray(idxData.items) ? idxData.items : (idxData.docs && typeof idxData.docs === "object" ? Object.values(idxData.docs) : null);
+        if (!idxItems) return;
         const fastDocs = [];
-        Object.values(idxDocsMap).forEach((entry) => {
+        idxItems.forEach((entry) => {
           if (!entry || !entry.id) return;
           const entrySubj = entry.subjectId || "";
           if (entrySubj === currentSubjectId || entrySubj === docPath) {
