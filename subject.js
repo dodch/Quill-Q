@@ -930,9 +930,9 @@
           <div class="doc-card-footer">
             <div class="doc-card-author">
               <div class="doc-card-avatars-wrap">
-                <img src="${escapeHtml(authorAvatar)}" alt="${escapeHtml(authorName)}" class="doc-card-avatar doc-avatar-author" title="Author: ${escapeHtml(authorName)}" referrerpolicy="no-referrer" onerror="this.src='assets/avatar.jpg'" />
+                <img src="${escapeHtml(authorAvatar)}" alt="${escapeHtml(authorName)}" class="doc-card-avatar doc-avatar-author" title="Author: ${escapeHtml(authorName)}" loading="lazy" decoding="async" referrerpolicy="no-referrer" onerror="this.src='assets/avatar.jpg'" />
                 ${isEditedByOther ? `
-                  <img src="${escapeHtml(lastEditorAvatar)}" alt="${escapeHtml(lastEditorName)}" class="doc-card-avatar doc-avatar-editor" title="Edited by: ${escapeHtml(lastEditorName)}" referrerpolicy="no-referrer" onerror="this.src='assets/avatar.jpg'" />
+                  <img src="${escapeHtml(lastEditorAvatar)}" alt="${escapeHtml(lastEditorName)}" class="doc-card-avatar doc-avatar-editor" title="Edited by: ${escapeHtml(lastEditorName)}" loading="lazy" decoding="async" referrerpolicy="no-referrer" onerror="this.src='assets/avatar.jpg'" />
                 ` : ""}
               </div>
               <div class="doc-card-meta">
@@ -1378,7 +1378,9 @@
         updatedAt: d.updatedAt && d.updatedAt.toMillis ? d.updatedAt.toMillis() : d.updatedAt,
         createdAt: d.createdAt && d.createdAt.toMillis ? d.createdAt.toMillis() : d.createdAt
       }));
-      sessionStorage.setItem(getSubjectDocsCacheKey(docPath), JSON.stringify(lightweight));
+      const cacheStr = JSON.stringify(lightweight);
+      try { localStorage.setItem(getSubjectDocsCacheKey(docPath), cacheStr); } catch (e) {}
+      try { sessionStorage.setItem(getSubjectDocsCacheKey(docPath), cacheStr); } catch (e) {}
     } catch (e) {}
     filterAndRenderDocs();
   }
@@ -1422,10 +1424,11 @@
       ? `${currentClassId}_${currentSubjectId}`
       : currentSubjectId;
 
-    // 0ms instant render from session cache if available
+    // 0ms instant render from persistent localStorage / sessionStorage cache (works offline & across restarts)
     let renderedFromCache = false;
     try {
-      const cachedRaw = sessionStorage.getItem(getSubjectDocsCacheKey(docPath));
+      const cacheKey = getSubjectDocsCacheKey(docPath);
+      const cachedRaw = localStorage.getItem(cacheKey) || sessionStorage.getItem(cacheKey);
       if (cachedRaw) {
         const parsed = JSON.parse(cachedRaw);
         if (Array.isArray(parsed)) {
@@ -1436,6 +1439,31 @@
         }
       }
     } catch (e) {}
+
+    // Fast 1-read classDocIndex bootstrap when no local cache exists yet (shows grid instantly before full sync)
+    if (!renderedFromCache && db) {
+      const idxClass = currentClassId || "2ang-aff";
+      db.collection("classDocIndex").doc(idxClass).get().then((idxSnap) => {
+        if (docsSnapshotReceived || renderedFromCache || !idxSnap || !idxSnap.exists) return;
+        const idxData = idxSnap.data() || {};
+        const idxDocsMap = idxData.docs && typeof idxData.docs === "object" ? idxData.docs : null;
+        if (!idxDocsMap) return;
+        const fastDocs = [];
+        Object.values(idxDocsMap).forEach((entry) => {
+          if (!entry || !entry.id) return;
+          const entrySubj = entry.subjectId || "";
+          if (entrySubj === currentSubjectId || entrySubj === docPath) {
+            fastDocs.push({ ...entry, isPublished: entry.isPublished !== false });
+          }
+        });
+        if (fastDocs.length > 0 && !docsSnapshotReceived) {
+          allDocumentsCache = fastDocs;
+          isDocsLoading = false;
+          renderedFromCache = true;
+          filterAndRenderDocs();
+        }
+      }).catch(() => {});
+    }
 
     // Show shimmer skeleton cards only if no cached docs were rendered
     if (!renderedFromCache && docsGrid) {

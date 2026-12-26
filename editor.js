@@ -800,7 +800,114 @@
       titleInput.placeholder = "Loading...";
       titleInput.readOnly = true;
     }
-    if (editorContainer) {
+
+    // Smart persistent document cache (0ms repeat open, only refreshes if updatedAt changed)
+    const DOC_CACHE_PREFIX = "quill_q_doc_cache_v1_";
+    const DOC_CACHE_MAX_ITEMS = 12;
+    const DOC_CACHE_MAX_BYTES = 450 * 1024;
+    const getDocTsMs = (val) => {
+      if (!val) return 0;
+      if (typeof val === "number") return val;
+      if (typeof val.toMillis === "function") return val.toMillis();
+      if (typeof val.seconds === "number") return val.seconds * 1000;
+      const parsed = new Date(val).getTime();
+      return Number.isFinite(parsed) ? parsed : 0;
+    };
+    const getDocCacheKey = (id) => {
+      const p = (currentClassId && currentClassId !== "2ang-aff") ? `${currentClassId}_${currentSubjectId}` : (currentSubjectId || "default");
+      return `${DOC_CACHE_PREFIX}${p}__${id}`;
+    };
+    const readCachedDoc = (id) => {
+      try {
+        const raw = localStorage.getItem(getDocCacheKey(id));
+        if (!raw) return null;
+        const parsed = JSON.parse(raw);
+        if (!parsed || typeof parsed !== "object" || !parsed.data) return null;
+        return parsed;
+      } catch (e) {
+        return null;
+      }
+    };
+    const writeCachedDoc = (id, rawData) => {
+      try {
+        if (!rawData || rawData.renderMode === "html_page" || rawData.renderMode === "pdf_doc") return;
+        const normalized = {
+          ...rawData,
+          createdAt: getDocTsMs(rawData.createdAt),
+          updatedAt: getDocTsMs(rawData.updatedAt),
+          draftUpdatedAt: getDocTsMs(rawData.draftUpdatedAt)
+        };
+        const payload = JSON.stringify({ savedAt: Date.now(), versionMs: normalized.updatedAt || normalized.createdAt || 0, data: normalized });
+        if (payload.length > DOC_CACHE_MAX_BYTES) return;
+        const keys = [];
+        for (let i = 0; i < localStorage.length; i++) {
+          const k = localStorage.key(i);
+          if (k && k.startsWith(DOC_CACHE_PREFIX)) keys.push(k);
+        }
+        if (keys.length >= DOC_CACHE_MAX_ITEMS) {
+          const entries = keys.map((k) => {
+            try {
+              const obj = JSON.parse(localStorage.getItem(k) || "{}");
+              return { k, savedAt: Number(obj.savedAt || 0) };
+            } catch (e) {
+              return { k, savedAt: 0 };
+            }
+          }).sort((a, b) => a.savedAt - b.savedAt);
+          while (entries.length >= DOC_CACHE_MAX_ITEMS) {
+            const oldest = entries.shift();
+            if (oldest) localStorage.removeItem(oldest.k);
+          }
+        }
+        localStorage.setItem(getDocCacheKey(id), payload);
+      } catch (e) {}
+    };
+
+    const cachedEntry = readCachedDoc(docId);
+    const cachedData = cachedEntry && cachedEntry.data ? cachedEntry.data : null;
+    const isSuperAdminInit = isSuperAdminUser(currentProfile, currentUser);
+    const isTeacherInit = currentProfile && (currentProfile.role === "teacher" || isSuperAdminInit);
+    const canInstantRenderCache = Boolean(
+      cachedData &&
+      cachedData.renderMode !== "html_page" &&
+      cachedData.renderMode !== "pdf_doc" &&
+      !((cachedData.docType || "document") === "exercise" && !isTeacherInit && !(currentUser && cachedData.authorId === currentUser.uid))
+    );
+    let renderedFromCache = false;
+    let cachedVersionMs = cachedEntry ? Number(cachedEntry.versionMs || 0) : 0;
+
+    if (canInstantRenderCache) {
+      renderedFromCache = true;
+      loadedDocumentData = { id: docId, ...cachedData };
+      if (!currentClassId && cachedData.classId) currentClassId = cachedData.classId;
+      currentDocType = cachedData.docType || "document";
+      canEditDocument = Boolean(isSuperAdminInit || (currentUser && cachedData.authorId === currentUser.uid));
+      setupDocTypeUI();
+      renderAuthorBadge(loadedDocumentData);
+      applyEditingPermissions(canEditDocument, cachedData.authorName);
+      const useDraftCached = Boolean(canEditDocument && isDocumentPublished(cachedData) && cachedData.hasUnpublishedEdits);
+      const cachedTitle = (useDraftCached && typeof cachedData.draftTitle === "string") ? cachedData.draftTitle : cachedData.title;
+      const cachedContent = (useDraftCached && typeof cachedData.draftContent === "string") ? cachedData.draftContent : cachedData.content;
+      const cachedPinned = (useDraftCached && Array.isArray(cachedData.draftPinnedNotes)) ? cachedData.draftPinnedNotes : cachedData.pinnedNotes;
+      const cachedAnnotations = (useDraftCached && cachedData.draftAnnotations && typeof cachedData.draftAnnotations === "object")
+        ? cachedData.draftAnnotations
+        : (cachedData.annotations || null);
+      if (titleInput && cachedTitle) {
+        titleInput.value = cachedTitle;
+        document.title = `${cachedTitle} – Quill-Q ${canEditDocument ? "Editor" : "Reader"}`;
+      }
+      if (Array.isArray(cachedPinned)) {
+        pinnedNotesCache = cachedPinned;
+        savePinnedNotes();
+        renderPinnedNotes();
+      } else {
+        loadPinnedNotes();
+      }
+      mountReactBlockNote(cachedContent, canEditDocument, cachedAnnotations);
+      if (canEditDocument) {
+        updateSaveStatus("saved");
+        updatePublishButton();
+      }
+    } else if (editorContainer) {
       editorContainer.innerHTML = `
         <div class="a4-page-sheet" style="pointer-events: none;">
           <div style="display: flex; flex-direction: column; gap: 16px; padding-top: 8px;">
@@ -820,6 +927,7 @@
         : await docRef.get();
 
       if (!snapshot.exists) {
+        if (renderedFromCache) return;
         showToast("Document not found. Creating a fresh document.", "error");
         canEditDocument = true;
         applyEditingPermissions(true);
@@ -828,6 +936,21 @@
       }
 
       const data = snapshot.data();
+      const serverVersionMs = getDocTsMs(data.updatedAt) || getDocTsMs(data.createdAt) || 0;
+      const isFreshUnchanged = Boolean(
+        renderedFromCache &&
+        serverVersionMs > 0 &&
+        cachedVersionMs > 0 &&
+        serverVersionMs <= cachedVersionMs &&
+        data.renderMode !== "html_page" &&
+        data.renderMode !== "pdf_doc" &&
+        !((data.docType || "document") === "exercise" && !(currentProfile && (currentProfile.role === "teacher" || isSuperAdminUser(currentProfile, currentUser))) && !(currentUser && data.authorId === currentUser.uid))
+      );
+      if (isFreshUnchanged) {
+        initDocViewsAndLivePresence(snapshot.id);
+        return;
+      }
+      writeCachedDoc(snapshot.id, data);
       loadedDocumentData = { id: snapshot.id, ...data };
       initDocViewsAndLivePresence(snapshot.id);
       if (!currentClassId && data.classId) {
@@ -979,6 +1102,10 @@
           try { sessionStorage.clear(); } catch (e) {}
         }
         window.location.replace("index.html");
+        return;
+      }
+      if (renderedFromCache) {
+        showToast("Offline: showing saved copy of this document.", "info");
         return;
       }
       showToast("Error loading document: " + err.message, "error");

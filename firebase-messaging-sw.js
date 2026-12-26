@@ -4,17 +4,28 @@
 importScripts('https://www.gstatic.com/firebasejs/10.13.0/firebase-app-compat.js');
 importScripts('https://www.gstatic.com/firebasejs/10.13.0/firebase-messaging-compat.js');
 
-const CACHE_NAME = 'quill-q-static-v14';
+const CACHE_NAME = 'quill-q-static-v15';
 const PRECACHE_ASSETS = [
   './',
   './index.html',
+  './subject.html',
+  './editor.html',
   './styles.home.min.css',
+  './styles.subject.min.css',
+  './styles.editor.min.css',
+  './firebase-config.js',
+  './subjects-config.js',
+  './custom-dialog.js',
   './academic-config.js',
   './profile-manager.js',
   './app.min.js',
+  './subject.min.js',
+  './editor.min.js',
+  './libs/firebase-modular.bundle.js',
   './manifest.json',
   './assets/favicon.svg',
   './assets/icon-192.png',
+  './assets/avatar.jpg',
   './assets/landingpageuni.webp'
 ];
 
@@ -109,14 +120,18 @@ self.addEventListener('fetch', (event) => {
     event.respondWith(
       caches.open(CACHE_NAME).then(async (cache) => {
         try {
-          const networkRes = await fetchWithTimeout(req, 4500);
+          const networkRes = await fetchWithTimeout(req, req.mode === 'navigate' ? 3500 : 4500);
           if (networkRes && networkRes.status === 200) {
             cache.put(req, networkRes.clone());
           }
           return networkRes;
         } catch (err) {
-          const cached = await cache.match(req);
+          const cached = await cache.match(req) || await cache.match(req, { ignoreSearch: true });
           if (cached) return cached;
+          if (req.mode === 'navigate') {
+            const shell = await cache.match('./index.html');
+            if (shell) return shell;
+          }
           throw err;
         }
       })

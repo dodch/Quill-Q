@@ -138,6 +138,18 @@ var QuillNet = {
   wipeOfflineCache: async function () {
     try { sessionStorage.clear(); } catch (e) {}
     try {
+      if (typeof localStorage !== "undefined") {
+        const toRemove = [];
+        for (let i = 0; i < localStorage.length; i++) {
+          const k = localStorage.key(i);
+          if (k && (k.startsWith("quill_q_doc_cache_") || k.startsWith("quill_q_subject_docs_"))) {
+            toRemove.push(k);
+          }
+        }
+        toRemove.forEach((k) => localStorage.removeItem(k));
+      }
+    } catch (e) {}
+    try {
       if (typeof firebase !== "undefined" && firebase.apps && firebase.apps.length && typeof firebase.firestore === "function") {
         const fdb = firebase.firestore();
         await fdb.terminate();
