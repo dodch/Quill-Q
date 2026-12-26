@@ -1437,18 +1437,31 @@
       }
     } catch (e) {}
 
-    // Show loading skeleton only if no cached docs were rendered
+    // Show shimmer skeleton cards only if no cached docs were rendered
     if (!renderedFromCache && docsGrid) {
       isDocsLoading = true;
-      docsGrid.innerHTML = `
-        <div class="doc-card" style="opacity: 0.6; pointer-events: none;">
+      const titleVariants = ["", " is-mid", " is-short"];
+      docsGrid.setAttribute("aria-busy", "true");
+      docsGrid.innerHTML = Array.from({ length: 6 }, (_, i) => `
+        <div class="doc-card doc-card-skeleton" aria-hidden="true">
           <div class="doc-card-top">
-            <span class="doc-card-badge">Loading...</span>
+            <span class="doc-skel doc-skel-badge${i % 2 === 1 ? " is-wide" : ""}"></span>
+            <span class="doc-skel doc-skel-pill"></span>
           </div>
-          <h3 class="doc-card-title">Fetching subject documents...</h3>
-          <p class="doc-card-excerpt">Synchronizing with Quill-Q server...</p>
+          <div class="doc-skel-body">
+            <div class="doc-skel doc-skel-title${titleVariants[i % titleVariants.length]}"></div>
+            <div class="doc-skel doc-skel-line"></div>
+            <div class="doc-skel doc-skel-line is-short"></div>
+          </div>
+          <div class="doc-skel-footer">
+            <div class="doc-skel-author">
+              <span class="doc-skel doc-skel-avatar"></span>
+              <span class="doc-skel doc-skel-meta"></span>
+            </div>
+            <span class="doc-skel doc-skel-date"></span>
+          </div>
         </div>
-      `;
+      `).join("");
     }
 
     const docRef = db.collection("subjects").doc(docPath).collection("documents");

@@ -2341,9 +2341,28 @@ async function sendSystemNotification(title, options = {}, onClick = null) {
   }
 }
 
+// Deduplicates notifications across Firestore listeners and foreground FCM onMessage
+const _recentNotifKeys = new Map();
+function markNotificationSeen(key, windowMs = 8000) {
+  if (!key) return false;
+  const now = Date.now();
+  // Prune stale entries lazily
+  if (_recentNotifKeys.size > 80) {
+    for (const [k, ts] of _recentNotifKeys.entries()) {
+      if (now - ts > 15000) _recentNotifKeys.delete(k);
+    }
+  }
+  const prev = _recentNotifKeys.get(key);
+  if (prev && now - prev < windowMs) return true;
+  _recentNotifKeys.set(key, now);
+  return false;
+}
+
 function showBrowserNotification(task) {
   if (!("Notification" in window)) return;
   if (Notification.permission !== "granted") return;
+  // Don't pop an OS/browser banner when the user is already inside the active web app
+  if (!document.hidden) return;
 
   try {
     const isReminder = task.type === "reminder";
@@ -2376,6 +2395,9 @@ function showBrowserNotification(task) {
 }
 
 function triggerNewTaskNotification(task) {
+  const dedupeKey = task && task.id ? `quill-task-${task.id}` : "";
+  if (dedupeKey && markNotificationSeen(dedupeKey, 10000)) return;
+  if (task && task.desc) markNotificationSeen(`body:${task.desc.trim().toLowerCase()}`, 4000);
   playNotificationChime();
   showInAppToast(task);
   showBrowserNotification(task);
@@ -2502,6 +2524,7 @@ async function broadcastPushNotification({ title, body, url, targetView, tag, ta
     const profile = currentProfile;
     const defaultGroup = targetGroup || (profile ? getUserGroup(profile) : "grp1");
     const isApproval = (targetView === "approvals");
+    const isClassWide = isApproval || targetView === "chat" || targetGroup === "all" || targetGroup === null;
 
     // Resolve full absolute URL with subpath so GitHub Pages never 404s
     let resolvedUrl = url || "./index.html";
@@ -2523,7 +2546,7 @@ async function broadcastPushNotification({ title, body, url, targetView, tag, ta
       body: body || "",
       url: resolvedUrl,
       targetView: targetView || "home",
-      targetGroup: isApproval ? null : defaultGroup,
+      targetGroup: isClassWide ? null : defaultGroup,
       targetRole: targetRole || (isApproval ? "teacher" : null),
       tag: tag || ("quill-" + Date.now()),
       senderId: user ? user.uid : null,
@@ -2576,6 +2599,12 @@ async function registerDeviceFCMToken() {
         const targetView = data.targetView || "home";
         const targetUrl = data.url || "./index.html";
         if (targetView === "chat" && (chatSoundMuted || isChatViewActive)) {
+          return;
+        }
+        // Skip duplicate foreground toast if a Firestore listener already alerted for this event
+        const tagKey = data.tag || "";
+        const bodyKey = body ? `body:${body.trim().toLowerCase()}` : "";
+        if ((tagKey && markNotificationSeen(tagKey, 10000)) || (bodyKey && markNotificationSeen(bodyKey, 4000))) {
           return;
         }
         if (typeof showInAppToast === "function") {
@@ -8643,11 +8672,12 @@ async function sendChatImageFile(file) {
     playChatSendPop();
 
     if (typeof broadcastPushNotification === "function") {
-      const groupLabel = (currentChatGroup || "grp1") === "grp2" ? "Group 2 Chat" : "Group 1 Chat";
+      const groupLabel = "Class Chat";
       broadcastPushNotification({
         title: `📷 ${senderName} (${groupLabel})`,
         body: caption || "Sent a photo",
         targetView: "chat",
+        targetGroup: null,
         tag: `chat-msg-${Date.now()}`
       });
     }
@@ -8902,6 +8932,7 @@ async function flushPendingChatImages(captionText) {
         title: `📷 ${senderName} (${groupLabel})`,
         body: caption || (items.length > 1 ? `Sent ${items.length} photos` : "Sent a photo"),
         targetView: "chat",
+        targetGroup: null,
         tag: `chat-msg-${Date.now()}`
       });
     }
@@ -9070,6 +9101,7 @@ async function sendChatPdfFile(file, captionOverride) {
         title: `📄 ${senderName} (${groupLabel})`,
         body: caption || `Shared PDF: ${payload.pdfName}`,
         targetView: "chat",
+        targetGroup: null,
         tag: `chat-msg-${Date.now()}`
       });
     }
@@ -11247,28 +11279,31 @@ function connectFullChatStream() {
             const newMsg = change.doc.data();
             if (newMsg && newMsg.userId !== myUid && newMsg.type !== "system") {
               if (!chatSoundMuted) {
+                const msgBody = newMsg.text || (newMsg.imageUrl ? "Sent a photo" : (newMsg.pdfName ? `Sent ${newMsg.pdfName}` : "Sent a message"));
+                const msgTag = "chat-msg-" + (change.doc.id || "");
+                // Only dedupe Firestore chat messages by unique doc ID so rapid identical texts ("ok", "hi") always alert
+                if (change.doc.id && markNotificationSeen(msgTag, 10000)) return;
+                markNotificationSeen(`body:${msgBody.trim().toLowerCase()}`, 4000);
                 playNotificationChime();
                 if (!isChatViewActive) {
                   showInAppToast({
                     title: `${newMsg.userName || "Classmate"} (Class Chat)`,
-                    message: newMsg.text || (newMsg.imageUrl ? "Sent a photo" : (newMsg.pdfName ? `Sent ${newMsg.pdfName}` : "Sent a message")),
+                    message: msgBody,
                     type: "chat"
                   });
                 }
-                if (typeof Notification !== "undefined" && Notification.permission === "granted") {
-                  if (document.hidden || !isChatViewActive) {
-                    sendSystemNotification(`${newMsg.userName || "Classmate"} (Class Chat)`, {
-                      body: newMsg.text || "Sent a message",
-                      icon: "assets/icon-192.png",
-                      badge: "assets/favicon-32x32-light.png",
-                      tag: "chat-msg-" + (change.doc.id || Date.now()),
-                      data: { url: "./index.html", targetView: "chat" }
-                    }, () => {
-                      window.focus();
-                      const navChat = document.getElementById("nav-chat");
-                      if (navChat) navChat.click();
-                    });
-                  }
+                if (typeof Notification !== "undefined" && Notification.permission === "granted" && document.hidden) {
+                  sendSystemNotification(`${newMsg.userName || "Classmate"} (Class Chat)`, {
+                    body: msgBody,
+                    icon: "assets/icon-192.png",
+                    badge: "assets/favicon-32x32-light.png",
+                    tag: msgTag || ("chat-msg-" + Date.now()),
+                    data: { url: "./index.html", targetView: "chat" }
+                  }, () => {
+                    window.focus();
+                    const navChat = document.getElementById("nav-chat");
+                    if (navChat) navChat.click();
+                  });
                 }
               }
             }
@@ -11434,6 +11469,7 @@ async function sendChatMessage(text) {
           title: `💬 ${senderName} (Class Chat)`,
           body: cleanText,
           targetView: "chat",
+          targetGroup: null,
           url: "./index.html",
           tag: "chat-msg-" + docRef.id
         });
@@ -11747,6 +11783,34 @@ function initChatManager() {
       stopChatTyping();
     });
     window.addEventListener("pagehide", stopChatTyping);
+
+    // Paste images directly from clipboard (screenshots, copied images) into chat staging
+    textarea.addEventListener("paste", (e) => {
+      const cd = e.clipboardData || window.clipboardData;
+      if (!cd) return;
+      const pastedImages = [];
+      if (cd.items && cd.items.length > 0) {
+        for (let i = 0; i < cd.items.length; i++) {
+          const item = cd.items[i];
+          if (item.kind === "file" && item.type && item.type.startsWith("image/")) {
+            const file = item.getAsFile();
+            if (file) pastedImages.push(file);
+          }
+        }
+      } else if (cd.files && cd.files.length > 0) {
+        for (let i = 0; i < cd.files.length; i++) {
+          const file = cd.files[i];
+          if (file && file.type && file.type.startsWith("image/")) {
+            pastedImages.push(file);
+          }
+        }
+      }
+      if (pastedImages.length > 0) {
+        const hasText = cd.types && Array.from(cd.types).includes("text/plain") && cd.getData("text/plain").trim().length > 0;
+        if (!hasText) e.preventDefault();
+        stageChatImageFiles(pastedImages);
+      }
+    });
 
     // Enter to submit (Shift+Enter for newline) — sends staged images & PDFs with caption!
     textarea.addEventListener("keydown", (e) => {

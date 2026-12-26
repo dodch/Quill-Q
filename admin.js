@@ -967,7 +967,6 @@
         </div>
       `;
     }).join("");
-    renderAdminMembersShowMore(listEl, remainingMembers);
 
     // Attach Event Listeners to slot buttons
     slotsList.querySelectorAll(".btn-slot-edit").forEach((btn) => {
@@ -1439,7 +1438,6 @@
           </div>
         `;
       }).join("");
-    renderAdminMembersShowMore(listEl, remainingMembers);
 
       // Bind buttons
       grid.querySelectorAll(".btn-edit-class").forEach((btn) => {
@@ -1561,7 +1559,6 @@
           </div>
         `;
       }).join("");
-    renderAdminMembersShowMore(listEl, remainingMembers);
 
       // Bind edit subject
       subjectsListEl.querySelectorAll(".btn-edit-subject").forEach((btn) => {
@@ -2330,7 +2327,6 @@
               </label>
             `;
           }).join("");
-    renderAdminMembersShowMore(listEl, remainingMembers);
         }
 
         modalTeacherClasses.classList.remove("view-hidden");

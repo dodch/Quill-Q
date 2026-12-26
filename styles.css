@@ -25960,6 +25960,149 @@ body[data-doc-theme="dark"] .is-roster-count-skel::after {
   background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.08), transparent);
 }
 
+/* Subject Page Document Grid Shimmer Skeleton */
+@keyframes docCardShimmer {
+  100% {
+    transform: translateX(100%);
+  }
+}
+
+.doc-card.doc-card-skeleton {
+  pointer-events: none;
+  cursor: default;
+  animation: none;
+  background: #ffffff;
+  border-color: rgba(26, 24, 22, 0.1);
+  box-shadow: 0 2px 10px rgba(26, 24, 22, 0.04);
+  justify-content: space-between;
+  gap: 14px;
+}
+
+.doc-card.doc-card-skeleton:hover,
+.doc-card.doc-card-skeleton:active {
+  transform: none;
+  box-shadow: 0 2px 10px rgba(26, 24, 22, 0.04);
+}
+
+.doc-skel {
+  position: relative;
+  overflow: hidden;
+  background: #ece6dc;
+  border-radius: 8px;
+}
+
+.doc-skel::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  transform: translateX(-100%);
+  background: linear-gradient(90deg, transparent 0%, rgba(255, 255, 255, 0.68) 50%, transparent 100%);
+  animation: docCardShimmer 1.35s infinite ease-in-out;
+}
+
+.doc-skel-badge {
+  width: 78px;
+  height: 22px;
+  border-radius: 999px;
+}
+
+.doc-skel-badge.is-wide {
+  width: 102px;
+}
+
+.doc-skel-pill {
+  width: 54px;
+  height: 20px;
+  border-radius: 999px;
+}
+
+.doc-skel-body {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  flex: 1;
+}
+
+.doc-skel-title {
+  height: 18px;
+  width: 78%;
+  border-radius: 7px;
+}
+
+.doc-skel-title.is-short {
+  width: 56%;
+}
+
+.doc-skel-title.is-mid {
+  width: 68%;
+}
+
+.doc-skel-line {
+  height: 12px;
+  width: 96%;
+  border-radius: 6px;
+}
+
+.doc-skel-line.is-short {
+  width: 72%;
+}
+
+.doc-skel-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding-top: 10px;
+  border-top: 1px solid rgba(26, 24, 22, 0.06);
+}
+
+.doc-skel-author {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.doc-skel-avatar {
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.doc-skel-meta {
+  width: 92px;
+  height: 11px;
+  border-radius: 6px;
+}
+
+.doc-skel-date {
+  width: 58px;
+  height: 11px;
+  border-radius: 6px;
+}
+
+html[data-doc-theme="dark"] .doc-card.doc-card-skeleton,
+body[data-doc-theme="dark"] .doc-card.doc-card-skeleton {
+  background: #1f1d1a;
+  border-color: rgba(255, 255, 255, 0.08);
+  box-shadow: none;
+}
+
+html[data-doc-theme="dark"] .doc-skel,
+body[data-doc-theme="dark"] .doc-skel {
+  background: #302d28;
+}
+
+html[data-doc-theme="dark"] .doc-skel::after,
+body[data-doc-theme="dark"] .doc-skel::after {
+  background: linear-gradient(90deg, transparent 0%, rgba(255, 255, 255, 0.08) 50%, transparent 100%);
+}
+
+html[data-doc-theme="dark"] .doc-skel-footer,
+body[data-doc-theme="dark"] .doc-skel-footer {
+  border-top-color: rgba(255, 255, 255, 0.06);
+}
+
 
 
 

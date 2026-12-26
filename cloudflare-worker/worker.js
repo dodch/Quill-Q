@@ -382,9 +382,13 @@ async function fetchSubscriberTokens(projectId, accessToken, excludeUserId, targ
     const userIdVal = doc.fields.userId?.stringValue;
     const userRole = (doc.fields.userRole?.stringValue || "student").toLowerCase();
     const tokenGroup = doc.fields.group?.stringValue || "grp1";
+    const chatMuted = Boolean(doc.fields.chatMuted?.booleanValue);
 
     // 1. Don't send push notification to the author that created the item
     if (excludeUserId && userIdVal === excludeUserId) continue;
+
+    // 1b. Respect chat mute preference for chat push notifications
+    if (targetView === "chat" && chatMuted) continue;
 
     // 2. Strict Role & Approvals Filter:
     // If targetRole is "admin": ONLY admins receive it!
@@ -400,9 +404,9 @@ async function fetchSubscriberTokens(projectId, accessToken, excludeUserId, targ
     }
 
     // 3. Group isolation filter for students:
-    // If targetGroup is provided and recipient is a student whose group differs, skip!
-    // Teachers and Admins always receive notifications across both groups.
-    if (targetGroup && userRole === "student" && tokenGroup !== targetGroup) {
+    // If targetGroup is provided (and not "all") and recipient is a student whose group differs, skip!
+    // Teachers and Admins always receive notifications across all groups.
+    if (targetGroup && targetGroup !== "all" && userRole === "student" && tokenGroup !== targetGroup) {
       continue;
     }
 
@@ -428,6 +432,7 @@ async function sendFcmPush(projectId, accessToken, token, { title, body, url, ta
     } catch (e) {}
   }
 
+  const resolvedTag = tag || ("quill-" + Date.now());
   const payload = {
     message: {
       token: token,
@@ -440,7 +445,7 @@ async function sendFcmPush(projectId, accessToken, token, { title, body, url, ta
         body: body || "",
         url: url || "./index.html",
         targetView: targetView || "home",
-        tag: tag || ("quill-" + Date.now())
+        tag: resolvedTag
       },
       webpush: {
         headers: {
@@ -451,8 +456,8 @@ async function sendFcmPush(projectId, accessToken, token, { title, body, url, ta
           body: body || "",
           icon: `${iconBase}/assets/icon-192.png`,
           badge: `${iconBase}/assets/favicon-32x32-light.png`,
-          tag: tag,
-          renotify: true
+          tag: resolvedTag,
+          renotify: false
         },
         ...(isHttpsLink ? { fcm_options: { link: url } } : {})
       }

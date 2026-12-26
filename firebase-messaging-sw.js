@@ -209,6 +209,10 @@ async function formatAndShowNotification(payload) {
 // Handle background messages delivered when browser/app is closed or phone is locked
 messaging.onBackgroundMessage((payload) => {
   console.log('[firebase-messaging-sw.js] Received background message:', payload);
+  // Avoid double-display when FCM already auto-displays a `notification` payload
+  if (payload && payload.notification && (payload.notification.title || payload.notification.body)) {
+    return;
+  }
   return formatAndShowNotification(payload);
 });
 

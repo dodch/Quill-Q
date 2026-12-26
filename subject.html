@@ -29,7 +29,7 @@
     <link rel="stylesheet" href="https://cdn-uicons.flaticon.com/2.6.0/uicons-solid-rounded/css/uicons-solid-rounded.css" />
     <link rel="stylesheet" href="https://cdn-uicons.flaticon.com/2.6.0/uicons-regular-rounded/css/uicons-regular-rounded.css" />
   </noscript>
-  <link rel="stylesheet" href="styles.subject.min.css?v=261" />
+  <link rel="stylesheet" href="styles.subject.min.css?v=262" />
   <script>(function(){try{var p=localStorage.getItem("quill_doc_reading_theme")||"auto";var t=p==="auto"?((window.matchMedia&&window.matchMedia("(prefers-color-scheme: dark)").matches)?"dark":"light"):p;if(t==="dark"){document.documentElement.setAttribute("data-doc-theme","dark");}}catch(e){}})();</script>
 
   <style>
@@ -245,14 +245,61 @@
     </div>
 
     <!-- Documents Grid Container -->
-    <main class="docs-grid" id="docs-grid">
-      <!-- Loading Skeleton Cards -->
-      <div class="doc-card" style="opacity: 0.6; pointer-events: none;">
+    <main class="docs-grid" id="docs-grid" aria-busy="true">
+      <!-- Shimmer Skeleton Cards -->
+      <div class="doc-card doc-card-skeleton" aria-hidden="true">
         <div class="doc-card-top">
-          <span class="doc-card-badge">Loading...</span>
+          <span class="doc-skel doc-skel-badge"></span>
+          <span class="doc-skel doc-skel-pill"></span>
         </div>
-        <h3 class="doc-card-title">Fetching subject documents...</h3>
-        <p class="doc-card-excerpt">Connecting to Quill-Q secure repository...</p>
+        <div class="doc-skel-body">
+          <div class="doc-skel doc-skel-title"></div>
+          <div class="doc-skel doc-skel-line"></div>
+          <div class="doc-skel doc-skel-line is-short"></div>
+        </div>
+        <div class="doc-skel-footer">
+          <div class="doc-skel-author">
+            <span class="doc-skel doc-skel-avatar"></span>
+            <span class="doc-skel doc-skel-meta"></span>
+          </div>
+          <span class="doc-skel doc-skel-date"></span>
+        </div>
+      </div>
+      <div class="doc-card doc-card-skeleton" aria-hidden="true">
+        <div class="doc-card-top">
+          <span class="doc-skel doc-skel-badge is-wide"></span>
+          <span class="doc-skel doc-skel-pill"></span>
+        </div>
+        <div class="doc-skel-body">
+          <div class="doc-skel doc-skel-title is-mid"></div>
+          <div class="doc-skel doc-skel-line"></div>
+          <div class="doc-skel doc-skel-line is-short"></div>
+        </div>
+        <div class="doc-skel-footer">
+          <div class="doc-skel-author">
+            <span class="doc-skel doc-skel-avatar"></span>
+            <span class="doc-skel doc-skel-meta"></span>
+          </div>
+          <span class="doc-skel doc-skel-date"></span>
+        </div>
+      </div>
+      <div class="doc-card doc-card-skeleton" aria-hidden="true">
+        <div class="doc-card-top">
+          <span class="doc-skel doc-skel-badge"></span>
+          <span class="doc-skel doc-skel-pill"></span>
+        </div>
+        <div class="doc-skel-body">
+          <div class="doc-skel doc-skel-title is-short"></div>
+          <div class="doc-skel doc-skel-line"></div>
+          <div class="doc-skel doc-skel-line is-short"></div>
+        </div>
+        <div class="doc-skel-footer">
+          <div class="doc-skel-author">
+            <span class="doc-skel doc-skel-avatar"></span>
+            <span class="doc-skel doc-skel-meta"></span>
+          </div>
+          <span class="doc-skel doc-skel-date"></span>
+        </div>
       </div>
     </main>
   </div>
@@ -404,7 +451,7 @@
   <script defer src="academic-config.js?v=64"></script>
   <script defer src="subjects-config.js"></script>
   <script defer src="custom-dialog.js?v=2"></script>
-  <script defer src="subject.min.js?v=63"></script>
+  <script defer src="subject.min.js?v=64"></script>
   <script>
     (function(){
       var loadSnow = function(){
