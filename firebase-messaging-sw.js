@@ -4,7 +4,7 @@
 importScripts('https://www.gstatic.com/firebasejs/10.13.0/firebase-app-compat.js');
 importScripts('https://www.gstatic.com/firebasejs/10.13.0/firebase-messaging-compat.js');
 
-const CACHE_NAME = 'quill-q-static-v15';
+const CACHE_NAME = 'quill-q-static-v16';
 const PRECACHE_ASSETS = [
   './',
   './index.html',
@@ -32,9 +32,14 @@ const PRECACHE_ASSETS = [
 self.addEventListener('install', (event) => {
   event.waitUntil(
     caches.open(CACHE_NAME).then((cache) => {
-      return cache.addAll(PRECACHE_ASSETS).catch((err) => {
-        console.warn('PWA Precache partial note:', err);
-      });
+      // Cache each asset individually so one failing file on iOS never aborts the entire offline shell
+      return Promise.allSettled(
+        PRECACHE_ASSETS.map((asset) =>
+          cache.add(asset).catch((err) => {
+            console.warn('PWA Precache skipped:', asset, err);
+          })
+        )
+      );
     }).then(() => self.skipWaiting())
   );
 });
@@ -97,13 +102,20 @@ self.addEventListener('fetch', (event) => {
   if (isVersionedBundle) {
     event.respondWith(
       caches.open(CACHE_NAME).then(async (cache) => {
-        const cached = await cache.match(req);
-        if (cached) return cached;
-        const networkRes = await fetch(req);
-        if (networkRes && networkRes.status === 200) {
-          cache.put(req, networkRes.clone());
+        const exactCached = await cache.match(req);
+        if (exactCached) return exactCached;
+        try {
+          const networkRes = await fetchWithTimeout(req, 5000);
+          if (networkRes && networkRes.status === 200) {
+            cache.put(req, networkRes.clone());
+          }
+          return networkRes;
+        } catch (err) {
+          // Offline fallback: match precached unversioned bundle so iOS Home Screen still boots
+          const fallbackCached = await cache.match(req, { ignoreSearch: true });
+          if (fallbackCached) return fallbackCached;
+          throw err;
         }
-        return networkRes;
       })
     );
     return;
